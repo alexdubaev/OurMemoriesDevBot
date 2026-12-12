@@ -10,7 +10,7 @@ import { BrandLogo } from '@/components/BrandLogo'
 import { Button } from '@/components/ui/button'
 import { Typography } from '@/components/typography'
 import { composerInitialChildIds, FeedPage, InlineError, normalizeChildFilter, SeenBatchQueue, type ChildFilter, type FeedFilter } from '@/features/feed'
-import { GiftsPage } from '@/features/gifts'
+import { GiftsPage, GuestGiftsPage } from '@/features/gifts'
 import { AuthContext, shouldKeepHostAuthPreloader, useHostAuthHandoff, type HostAuthProvider } from '@/features/auth'
 import { BootPreloader } from '@/features/app'
 import {
@@ -38,7 +38,7 @@ import type { TelegramInsets } from '@/platform/telegram/host-bridge'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiRequestError, type AuthenticatedTransport } from '@/platform/api'
 import { isMaxVideoUploadAcceptanceLaunch, readMaxRuntimeDiagnostic, shouldShowMaxRuntimeDiagnostic, type MaxRuntimeDiagnostic } from '@/platform/max/host-bridge'
-import { createMaxBrowserLink, maxBrowserLinkChallengeId } from '@/platform/max/host-bridge'
+import { readMaxGiftLaunch, createMaxBrowserLink, maxBrowserLinkChallengeId } from '@/platform/max/host-bridge'
 import { ThemeProvider } from '@/features/theme'
 import { claimWelcome, WelcomeSplash } from '@/features/welcome'
 import { memberAvatarUpdatedEvent, MemberAvatarDirectoryProvider } from '@/features/avatar'
@@ -79,6 +79,8 @@ function AppContent({ hostBridge }: AppProps) {
     ? hostBridge.kind
     : null
   const initData = hostBridge.rawAuthData()
+  const giftLaunch = hostBridge.kind === 'max' ? readMaxGiftLaunch(initData, typeof window === 'undefined' ? undefined : window) : null
+  const giftIntent = giftLaunch !== null
   // This is only a UI routing hint from the raw signed-data envelope. The server verifies
   // Telegram's HMAC and the one-use link token before changing account identity.
   const telegramLinkIntent = hostBridge.kind === 'telegram' && hasTelegramLinkIntent(initData)
@@ -86,7 +88,7 @@ function AppContent({ hostBridge }: AppProps) {
     auth,
     initData,
     isHostAvailable: hostBridge.isAvailable,
-    forceAuth: Boolean(maxBrowserChallengeId || explicitInviteIntent || telegramLinkIntent),
+    forceAuth: Boolean(maxBrowserChallengeId || giftIntent || explicitInviteIntent || telegramLinkIntent),
     provider: hostAuthProvider,
   })
   const hostAuthState = useMemo(() => auth && hostAuthProvider ? {
@@ -98,8 +100,8 @@ function AppContent({ hostBridge }: AppProps) {
     isAuthBootstrapping: auth.isBootstrapping,
     isAuthPending: isHostAuthPending,
     isHostAvailable: hostBridge.isAvailable,
-    forceAuth: Boolean(maxBrowserChallengeId || explicitInviteIntent || telegramLinkIntent),
-  } : null, [auth, authAttemptKey, explicitInviteIntent, hasStartedHostAuth, hostAuthProvider, initData, isHostAuthPending, maxBrowserChallengeId, startedHostAuthKey, hostBridge.isAvailable, telegramLinkIntent])
+    forceAuth: Boolean(maxBrowserChallengeId || giftIntent || explicitInviteIntent || telegramLinkIntent),
+  } : null, [auth, authAttemptKey, explicitInviteIntent, giftIntent, hasStartedHostAuth, hostAuthProvider, initData, isHostAuthPending, maxBrowserChallengeId, startedHostAuthKey, hostBridge.isAvailable, telegramLinkIntent])
 
   const [hostLayout, setHostLayout] = useState<HostLayoutSnapshot>(() => readHostLayout(hostBridge))
   useEffect(() => {
@@ -161,7 +163,7 @@ function AppContent({ hostBridge }: AppProps) {
       }} type="button"><Typography variant="memoryButton">Повторить</Typography></Button>
     </section>
   </main>
-  if (explicitInviteIntent && initData && hostAuthError) return <main className="mx-auto min-h-screen min-h-dvh max-w-[var(--layout-max-width)] px-7 py-10" role="alert" style={style}>
+  if ((explicitInviteIntent || giftIntent) && initData && hostAuthError) return <main className="mx-auto min-h-screen min-h-dvh max-w-[var(--layout-max-width)] px-7 py-10" role="alert" style={style}>
     <BrandLogo className="w-[148px]" />
     <div className="mt-8"><InlineError onRetry={resetHostAuth} /></div>
     <Typography className="mt-3" tone="muted" variant="memoryMeta">Не удалось подтвердить вход через MAX. Повторите попытку.</Typography>
@@ -181,6 +183,11 @@ function AppContent({ hostBridge }: AppProps) {
       </main>
     )
   }
+  if (giftLaunch) return <GuestGiftsPage
+    key={auth.user.id + ':' + (giftLaunch.token ?? '')}
+    token={initData && startedHostAuthKey === authAttemptKey && auth.externalIdentityProvider === 'max' ? giftLaunch.token : null}
+    hostBridge={hostBridge} transport={auth.transport} style={style}
+  />
   if (hostBridge.kind === 'browser' && (auth.externalIdentityProvider !== 'max' || auth.sessionError)) {
     return <BrowserLinkLogin style={style} />
   }

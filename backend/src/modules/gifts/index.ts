@@ -5,6 +5,7 @@ import type { IdempotencyExecutor, PrismaTransactionClient } from '../../idempot
 import type { AuthHttpEnv } from '../auth'
 import type { FamilyAccess } from '../families'
 import { GiftService } from './application/gift-service'
+import { PrismaGiftSharing } from './infrastructure/prisma-gift-sharing'
 import { PrismaGiftRepository } from './infrastructure/prisma-gift-repository'
 import { createGiftRoutes } from './transport/routes'
 import { createGiftMetadataProvider } from './infrastructure/gift-metadata'
@@ -33,5 +34,5 @@ export function createGiftsModule({
   now?: () => Date
 }) {
   const service = new GiftService(familyAccess, new PrismaGiftRepository(db, idempotencyExecutor), metadataProvider, now)
-  return { routes: createGiftRoutes({ requireAuth, service }) }
+  return { routes: createGiftRoutes({ requireAuth, service, sharing: new PrismaGiftSharing(db, familyAccess, now) }) }
 }

@@ -23,3 +23,15 @@ export interface GiftRepository {
   ): Promise<GiftDto>
 }
 export type GiftMetadataProvider = { resolve(url: string): Promise<GiftMetadataResponse> }
+
+export type GuestChange = { action: 'reserve' | 'cancel'; giftId: string; expectedVersion: number }
+export interface GiftSharing {
+  create(scope: FamilyScope): Promise<{ token: string }>
+  list(scope: FamilyScope): Promise<{ shares: Array<{
+    id: string; name: string | null; createdAt: string; expiresAt: string
+  }> }>
+  revoke(scope: FamilyScope, id: string): Promise<void>
+  visit(identityId: string, token: string, change?: GuestChange): Promise<{ gifts: Array<{
+    id: string; title: string; url: string; price: string | null; version: number; status: 'mine' | 'taken' | 'free'
+  }> }>
+}

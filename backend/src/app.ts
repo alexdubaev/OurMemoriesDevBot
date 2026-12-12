@@ -186,6 +186,7 @@ export function createApp({
     app.use('/api/uploads/*', middleware)
     app.use('/api/v1/families/*', middleware)
     app.use('/api/v1/invites/*', middleware)
+    app.use('/api/v1/gift-guest/*', middleware)
   }
   app.get('/', (c) => {
     return c.json({

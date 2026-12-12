@@ -3,6 +3,10 @@ import type { MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import {
   apiErrorSchema,
+  giftShareCreatedSchema,
+  giftSharesResponseSchema,
+  guestGiftsResponseSchema,
+  guestReservationRequestSchema,
   createGiftRequestSchema,
   deleteGiftHeadersSchema,
   giftListResponseSchema,
@@ -15,8 +19,9 @@ import {
   idempotencyKeyHeadersSchema,
   updateGiftRequestSchema,
 } from '@web-app-demo/contracts'
-import type { ZodType } from 'zod'
-import { errorResponse, requestIdFrom, validationErrorHook } from '../../../http/errors'
+import { z, type ZodType } from 'zod'
+import type { GiftSharing } from '../application/ports'
+import { AppError, errorResponse, requestIdFrom, validationErrorHook } from '../../../http/errors'
 import { createFixedWindowRateLimit } from '../../../http/security'
 import type { AuthHttpEnv } from '../../auth'
 import type { GiftService } from '../application/gift-service'
@@ -91,7 +96,7 @@ const unmarkBought = createRoute({
 
 /** Gift lists and their reservations are family-private; no shared cache may keep them. */
 export const giftPrivacyMiddleware: MiddlewareHandler = async (c, next) => {
-  if (/^\/api\/v1\/families\/[^/]+\/gifts(?:\/[^/]+(?:\/(?:reservation|purchase))?)?\/?$/.test(c.req.path))
+  if (/^\/api\/v1\/(?:families\/[^/]+\/gifts|gift-guest)(?:\/|$)/.test(c.req.path))
     c.header('Cache-Control', 'private, no-store')
   await next()
 }
@@ -99,9 +104,11 @@ export const giftPrivacyMiddleware: MiddlewareHandler = async (c, next) => {
 export function createGiftRoutes({
   requireAuth,
   service,
+  sharing,
   metadataRateLimitMax = 12,
 }: {
   requireAuth: MiddlewareHandler<AuthHttpEnv>
+  sharing: GiftSharing
   service: GiftService
   metadataRateLimitMax?: number
 }) {
@@ -110,7 +117,7 @@ export function createGiftRoutes({
     maxSize: 16 * 1024,
     onError: (c) => c.json(errorResponse('BAD_REQUEST', 'Слишком большой запрос', requestIdFrom(c)), 413),
   })
-  for (const path of ['/families/:familyId/gifts', '/families/:familyId/gifts/*']) {
+  for (const path of ['/gift-guest/*', '/families/:familyId/gifts', '/families/:familyId/gifts/*']) {
     routes.use(path, requireAuth)
     routes.use(path, limit)
   }
@@ -133,6 +140,45 @@ export function createGiftRoutes({
     principal: { userId: user.id, sessionId: user.sessionId },
     familyId,
   })
+
+  const sharePath = '/families/{familyId}/gifts/shares'
+  routes.openapi(createRoute({
+    method: 'get', path: sharePath, security, request: { params: giftsParamsSchema },
+    responses: { ...errors, 200: { content: json(giftSharesResponseSchema), description: 'Owner access list' } },
+  }), async (c) => c.json(await executeGift(() => sharing.list(scope(c.var.user, c.req.valid('param').familyId))), 200))
+  routes.openapi(createRoute({
+    method: 'post', path: sharePath, security,
+    request: { params: giftsParamsSchema, body: { content: json(z.object({}).strict()), required: true } },
+    responses: { ...errors, 201: { content: json(giftShareCreatedSchema), description: 'One personal invitation' } },
+  }), async (c) => c.json(await executeGift(() => sharing.create(scope(c.var.user, c.req.valid('param').familyId))), 201))
+  routes.openapi(createRoute({
+    method: 'delete', path: '/families/{familyId}/gifts/shares/{shareId}', security,
+    request: { params: giftsParamsSchema.extend({ shareId: z.uuid() }) },
+    responses: { ...errors, 204: { description: 'Access revoked' } },
+  }), async (c) => {
+    const { familyId, shareId } = c.req.valid('param')
+    await executeGift(() => sharing.revoke(scope(c.var.user, familyId), shareId))
+    return c.body(null, 204)
+  })
+
+  const maxIdentity = (user: AuthHttpEnv['Variables']['user']) => {
+    if (user.externalIdentity?.provider !== 'max') throw new AppError(403, 'ROLE_FORBIDDEN', 'Откройте ссылку в MAX')
+    return user.externalIdentity.id
+  }
+  const guestResponses = { ...errors, 200: { content: json(guestGiftsResponseSchema), description: 'Guest list' } }
+  routes.openapi(createRoute({
+    method: 'post', path: '/gift-guest/open', security, responses: guestResponses,
+    request: { body: { content: json(giftShareCreatedSchema), required: true } },
+  }), async (c) => c.json(await executeGift(() => sharing.visit(maxIdentity(c.var.user), c.req.valid('json').token)), 200))
+  for (const action of ['reserve', 'cancel'] as const) {
+    routes.openapi(createRoute({
+      method: 'post', path: `/gift-guest/${action}`, security, responses: guestResponses,
+      request: { body: { content: json(guestReservationRequestSchema), required: true } },
+    }), async (c) => {
+      const { token, giftId, expectedVersion } = c.req.valid('json')
+      return c.json(await executeGift(() => sharing.visit(maxIdentity(c.var.user), token, { action, giftId, expectedVersion })), 200)
+    })
+  }
 
   routes.openapi(list, async (c) =>
     c.json(await executeGift(() => service.list(scope(c.var.user, c.req.valid('param').familyId))), 200))

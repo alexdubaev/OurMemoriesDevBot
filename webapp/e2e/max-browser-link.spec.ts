@@ -75,3 +75,28 @@ test('MAX Mini App signs in with verified initData and loads the current session
   expect((await currentUser).status()).toBe(200)
   expect((await page.context().cookies()).some((cookie) => cookie.name === 'web_app_demo_refresh' && cookie.httpOnly)).toBe(true)
 })
+
+test('MAX wishlist launch opens only guest actions and releases the current reservation', async ({ page }) => {
+  const token = 'w'.repeat(43)
+  const gift = { id: randomUUID(), title: 'Паровоз', price: null, url: 'https://shop.example/gift' }
+  const familyRequests: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/api/v1/families')) familyRequests.push(request.url())
+  })
+  let version = 1
+  await page.route('**/api/v1/gift-guest/*', async (route) => {
+    const action = route.request().url().split('/').pop()
+    expect(route.request().postDataJSON()).toEqual(action === 'open' ? { token } : { token, giftId: gift.id, expectedVersion: version })
+    if (action !== 'open') version++
+    await route.fulfill({ json: { gifts: [{ ...gift, version, status: action === 'reserve' ? 'mine' : 'free' }] } })
+  })
+  await page.addInitScript((initData) => {
+    Object.defineProperty(window, 'WebApp', { value: { initData, version: '1', platform: 'web', ready() {} } })
+  }, signedMaxInitData('wish_' + token))
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Открыть вишлист' }).click()
+  await page.getByRole('button', { name: 'Забронировать' }).click()
+  await page.getByRole('button', { name: 'Снять бронь' }).click()
+  await expect(page.getByRole('button', { name: 'Забронировать' })).toBeVisible()
+  expect(familyRequests).toEqual([])
+})

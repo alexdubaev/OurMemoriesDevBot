@@ -1,5 +1,8 @@
 import {
   giftMetadataResponseSchema,
+  giftSharesResponseSchema,
+  giftShareCreatedSchema,
+  guestGiftsResponseSchema,
   giftListResponseSchema,
   giftMutationResponseSchema,
   type CreateGiftRequest,
@@ -79,3 +82,27 @@ export const reserveGift = versionAction('POST', 'reservation')
 export const cancelGiftReservation = versionAction('DELETE', 'reservation')
 export const markGiftBought = versionAction('POST', 'purchase')
 export const unmarkGiftBought = versionAction('DELETE', 'purchase')
+
+export function loadGiftShares(transport: AuthenticatedTransport, familyId: string, signal?: AbortSignal) {
+  return transport.request(`${giftsPath(familyId)}/shares`, giftSharesResponseSchema, { signal, timeoutMs: 15_000 })
+}
+
+export function createGiftShare(transport: AuthenticatedTransport, familyId: string) {
+  return transport.request(`${giftsPath(familyId)}/shares`, giftShareCreatedSchema, { method: 'POST', body: {}, timeoutMs: 15_000 })
+}
+
+export async function revokeGiftShare(transport: AuthenticatedTransport, familyId: string, shareId: string) {
+  await transport.raw(`${giftsPath(familyId)}/shares/${encodeURIComponent(shareId)}`, { method: 'DELETE', timeoutMs: 15_000 })
+}
+
+export function guestGifts(
+  transport: AuthenticatedTransport,
+  token: string,
+  change?: { action: 'reserve' | 'cancel'; giftId: string; expectedVersion: number },
+) {
+  return transport.request(`/api/v1/gift-guest/${change?.action ?? 'open'}`, guestGiftsResponseSchema, {
+    method: 'POST',
+    body: change ? { token, giftId: change.giftId, expectedVersion: change.expectedVersion } : { token },
+    timeoutMs: 15_000,
+  })
+}

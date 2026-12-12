@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createMaxHostBridge, readMaxInviteLaunch } from '../src/platform/max/host-bridge'
+import { createMaxGiftLink, createMaxHostBridge, readMaxGiftLaunch, readMaxInviteLaunch, readMaxRuntimeDiagnostic } from '../src/platform/max/host-bridge'
 
 const signedToken = 's'.repeat(43)
 const unsafeToken = 'u'.repeat(43)
@@ -129,5 +129,32 @@ describe('MAX invite launch parameter precedence', () => {
     expect(readMaxInviteLaunch(malformed)).toEqual({ kind: 'invalid' })
     expect(createMaxHostBridge(malformed).inviteLaunch?.()).toEqual({ kind: 'invalid' })
     expect(readMaxInviteLaunch(otherFlow)).toEqual({ kind: 'none' })
+  })
+})
+
+describe('MAX wishlist invitations', () => {
+  test('roundtrips only the signed launch token, independently of family invitations', () => {
+    const url = createMaxGiftLink(signedToken, 'memoly_bot')!
+    const payload = new URL(url).searchParams.get('startapp')
+    const initData = `start_param=${payload}`
+    expect(readMaxGiftLaunch(initData, { location: { search: `?startapp=wish_${unsafeToken}` } })).toEqual({ token: signedToken })
+    expect(bridge({ initData }).inviteToken()).toBeNull()
+    expect(readMaxGiftLaunch(`start_param=invite_${signedToken}`, null)).toBeNull()
+    expect(createMaxGiftLink(signedToken, 'invalid/bot')).toBeNull()
+  })
+
+  test('never binds a guest via ambiguous, malformed or unsigned launch data', () => {
+    const host = { location: { search: `?WebAppStartParam=wish_${unsafeToken}` } }
+    for (const data of [null, 'start_param=wish_short', `start_param=wish_${signedToken}&start_param=other`]) {
+      expect(readMaxGiftLaunch(data, host)).toEqual({ token: null })
+    }
+  })
+
+  test('redacts wishlist secrets in the maximum-detail runtime diagnostic', () => {
+    const diagnostic = readMaxRuntimeDiagnostic({
+      WebApp: { initData: `start_param=wish_${signedToken}`, initDataUnsafe: { start_param: `wish_${unsafeToken}` } },
+      location: { search: `?WebAppStartParam=wish_${documentedToken}` },
+    })
+    for (const token of [signedToken, unsafeToken, documentedToken]) expect(JSON.stringify(diagnostic)).not.toContain(token)
   })
 })

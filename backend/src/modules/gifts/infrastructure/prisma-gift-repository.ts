@@ -152,18 +152,21 @@ export class PrismaGiftRepository implements GiftRepository {
     return this.db.$transaction(async (tx) => {
       const actor = await lockScope(tx, scope)
       const row = await lockGift(tx, scope, giftId)
-      const reservedByName = row.reservedByUserId
+      const guest = await tx.guestReservation.findUnique({ where: { giftId } })
+      const reservedByName = guest ? 'Гость' : row.reservedByUserId
         ? (await memberNames(tx, scope, [row.reservedByUserId])).get(row.reservedByUserId) ?? null
         : null
       const decision = decide({
         version: row.version,
-        reservedByUserId: row.reservedByUserId,
+        reservedByUserId: guest?.shareId ?? row.reservedByUserId,
         reservedByName,
-        reservedAt: row.reservedAt,
+        reservedAt: guest?.reservedAt ?? row.reservedAt,
         boughtAt: row.boughtAt,
       }, actor)
       let current: GiftRow = row
       if (decision) {
+        // A guest has a distinct holder id. Only owner cancellation can change that reservation.
+        if (guest) await tx.guestReservation.delete({ where: { giftId } })
         const changed = await tx.gift.updateMany({
           where: { id: giftId, familyId: scope.familyId, version: row.version },
           data: { ...decision, version: { increment: 1 } },
@@ -181,7 +184,7 @@ export class PrismaGiftRepository implements GiftRepository {
  * Shares the user, the active family and the live membership for the whole transaction, so a
  * concurrent member removal either waits for this change or makes it fail with 404.
  */
-async function lockScope(tx: PrismaTransactionClient, scope: FamilyScope): Promise<GiftActor> {
+export async function lockScope(tx: PrismaTransactionClient, scope: FamilyScope): Promise<GiftActor> {
   const user = await tx.$queryRaw<Array<{ id: string }>>`
     SELECT id FROM users WHERE id=${scope.principal.userId}::uuid FOR SHARE`
   if (!user.length) throw missingFamily()
@@ -247,6 +250,13 @@ async function project(tx: PrismaTransactionClient, scope: FamilyScope, rows: Gi
   if (!rows.length) return []
   const names = await memberNames(tx, scope, rows.flatMap((row) =>
     row.reservedByUserId ? [row.createdByUserId, row.reservedByUserId] : [row.createdByUserId]))
+  const guests = new Map((await tx.guestReservation.findMany({
+    where: { giftId: { in: rows.map((row) => row.id) } },
+    select: { giftId: true, shareId: true, reservedAt: true },
+  })).map(({ giftId, shareId, reservedAt }) => [giftId, {
+    userId: shareId, name: 'Гость',
+    reservedAt: reservedAt.toISOString(), boughtAt: null,
+  }]))
   const nameOf = (userId: string) => names.get(userId) ?? 'Участник семьи'
   return rows.map((row) => ({
     id: row.id,
@@ -263,7 +273,7 @@ async function project(tx: PrismaTransactionClient, scope: FamilyScope, rows: Gi
           reservedAt: row.reservedAt.toISOString(),
           boughtAt: row.boughtAt?.toISOString() ?? null,
         }
-      : null,
+      : guests.get(row.id) ?? null,
     version: row.version,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

@@ -12,6 +12,7 @@ import { isActivePrivateCacheIdentity, privateCacheIdentityGeneration, privateFa
 
 import { cancelGiftReservation, deleteGift, markGiftBought, reserveGift, unmarkGiftBought } from './api'
 import { GiftCard, type GiftActionKind } from './GiftCard'
+import { GiftSharing } from './GiftSharing'
 import { GiftPagePresentation } from './GiftPagePresentation'
 import { GiftFormSheet, type GiftFormTarget } from './GiftForm'
 import { giftFailureMessage, isGiftStateConflict, reservationConflictMessage, splitGifts, type GiftViewer } from './model'
@@ -217,6 +218,7 @@ export function GiftsPage({
     </>}>
       <>
 
+      {active && isOwner && gifts ? <GiftSharing familyId={familyId} key={scopeKey} onRevoke={() => void refresh()} transport={transport} /> : null}
       {notice ? <Typography aria-live="polite" as="p" className="gifts-notice" role="status" variant="memoryCaption">{notice}</Typography> : null}
 
       {query.isError && gifts ? (

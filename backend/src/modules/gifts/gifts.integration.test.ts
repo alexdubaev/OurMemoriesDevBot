@@ -112,6 +112,150 @@ describe('Gift wishlist API', () => {
     expect((await api(outsider, 'POST', reservation(otherFamily.id, giftId), { expectedVersion: 1 })).status).toBe(404)
   })
 
+  test('one MAX profile claims the link across sessions without gaining any family access', async () => {
+    const { owner, family, full } = await familyWithMembers()
+    const item = await createGift(owner, family.id, 'Мяч')
+    await api(full, 'POST', reservation(family.id, item.id), { expectedVersion: 1 })
+    const shares = `${gifts(family.id)}/shares`
+    expect((await api(full, 'POST', shares, {})).status).toBe(403)
+    expect((await api(full, 'GET', shares)).status).toBe(403)
+    const token = await createShare(owner, family.id)
+    const first = await maxGuest('Анна')
+    const second = await maxGuest('Борис')
+    const open = (user: User) => api(user, 'POST', '/api/v1/gift-guest/open', { token })
+    expect((await open({ ...first, token: '' })).status).toBe(401)
+    expect((await open(await newSession(first.userId, null))).status).toBe(403)
+
+    const results = await Promise.all([open(first), open(second)])
+    expect(results.map((result) => result.status).sort()).toEqual([200, 404])
+    const [winner, loser] = results[0]!.status === 200 ? [first, second] as const : [second, first] as const
+    const accepted = results.find((result) => result.status === 200)!
+    expect(accepted.headers.get('cache-control')).toBe('private, no-store')
+    expect(accepted.body).toEqual({ gifts: [{
+      id: item.id, title: 'Мяч', url: 'https://shop.example/item', price: null, status: 'taken', version: 2,
+    }] })
+    const listed = await api(owner, 'GET', shares)
+    expect(listed.body.shares).toHaveLength(1)
+    expect(listed.body.shares[0].name).toBe(winner.name)
+    expect(JSON.stringify(listed.body)).not.toContain(token)
+    expect((await open(loser)).status).toBe(404)
+    expect((await open(await newSession(winner.userId, winner.identityId))).body).toEqual(accepted.body)
+    expect(await prisma.familyMember.count({ where: { userId: winner.userId } })).toBe(0)
+    for (const suffix of ['gifts', 'members', 'albums', 'memories', `media/${item.photoMediaId}/content?variant=original`]) {
+      expect((await api(winner, 'GET', `/api/v1/families/${family.id}/${suffix}`)).status).toBe(404)
+    }
+    expect((await api(winner, 'PATCH', gift(family.id, item.id), { title: 'Правка', expectedVersion: 2 })).status).toBe(404)
+    const cancel = await api(winner, 'POST', '/api/v1/gift-guest/cancel', { token, giftId: item.id, expectedVersion: 2 })
+    expect(cancel.status).toBe(409)
+    expect(JSON.stringify(cancel.body)).not.toContain('Папа')
+  })
+
+  test('guest reservations are exclusive, cancellable only by their holder or owner, and released on revocation', async () => {
+    const { owner, full, family } = await familyWithMembers()
+    const item = await createGift(owner, family.id, 'Мишка')
+    const guests = [await maxGuest('Иван'), await maxGuest('Зоя')]
+    const links = []
+    for (const user of guests) {
+      const token = await createShare(owner, family.id)
+      expect((await api(user, 'POST', '/api/v1/gift-guest/open', { token })).status).toBe(200)
+      links.push({
+        user,
+        open: () => api(user, 'POST', '/api/v1/gift-guest/open', { token }),
+        change: (action: 'reserve' | 'cancel', expectedVersion: number, giftId = item.id) =>
+          api(user, 'POST', `/api/v1/gift-guest/${action}`, { token, giftId, expectedVersion }),
+      })
+    }
+    const results = await Promise.all(links.map((link) => link.change('reserve', 1)))
+    expect(results.map((result) => result.status).sort()).toEqual([200, 409])
+    const index = results.findIndex((result) => result.status === 200)
+    const holder = links[index]!
+    const other = links[1 - index]!
+    expect((await holder.open()).body.gifts[0].status).toBe('mine')
+    expect((await other.open()).body.gifts[0].status).toBe('taken')
+    expect((await other.change('cancel', 2)).status).toBe(409)
+    const memberView = await api(full, 'GET', gifts(family.id))
+    expect(memberView.body.gifts[0].reservation.name).toBe('Гость')
+    // Pre-sharing recovery code attempts this write without consulting guest reservations.
+    await expect(Promise.resolve(prisma.gift.update({
+      where: { id: item.id }, data: { reservedByUserId: full.userId, reservedAt: new Date() },
+    }))).rejects.toThrow('Gift already reserved')
+    const path = reservation(family.id, item.id)
+    expect((await api(full, 'POST', path, { expectedVersion: 2 })).status).toBe(409)
+    expect((await api(full, 'DELETE', path, { expectedVersion: 2 })).status).toBe(403)
+    expect((await holder.change('cancel', 2)).body.gifts[0].status).toBe('free')
+    expect((await holder.change('reserve', 3)).body.gifts[0].status).toBe('mine')
+
+    const unrelated = await createGift(owner, family.id, 'Пазл')
+    expect((await other.change('reserve', 1, unrelated.id)).status).toBe(200)
+    const shares = `${gifts(family.id)}/shares`
+    const listed = await api(owner, 'GET', shares)
+    const share = listed.body.shares.find((entry: { name: string }) => entry.name === holder.user.name)
+    const revokePath = `${shares}/${share.id}`
+    expect((await api(full, 'DELETE', revokePath)).status).toBe(403)
+    expect((await api(owner, 'DELETE', revokePath)).status).toBe(204)
+    expect((await holder.open()).status).toBe(404)
+    expect((await holder.change('reserve', 5)).status).toBe(404)
+    expect((await other.open()).body.gifts).toContainEqual(expect.objectContaining({ id: unrelated.id, status: 'mine' }))
+    const reclaimed = await api(full, 'POST', path, { expectedVersion: 5 })
+    expect(reclaimed.status).toBe(200)
+  })
+
+  test('guest and family reservations race for a single place and the link cannot book another family’s gifts', async () => {
+    const { owner, family, viewer } = await familyWithMembers()
+    const item = await createGift(owner, family.id, 'Паровоз')
+    const anotherOwner = await admittedUser('Другой', subject())
+    const anotherFamily = await createFamily(anotherOwner, 'Другая')
+    const anotherItem = await createGift(anotherOwner, anotherFamily.id, 'Книга')
+    const guest = await maxGuest('Вера')
+    const token = await createShare(owner, family.id)
+    expect((await api(guest, 'POST', '/api/v1/gift-guest/open', { token })).status).toBe(200)
+    const reserve = (giftId: string) => api(guest, 'POST', '/api/v1/gift-guest/reserve', { token, giftId, expectedVersion: 1 })
+    expect((await reserve(anotherItem.id)).status).toBe(404)
+    const [familyResult, guestResult] = await Promise.all([
+      api(viewer, 'POST', reservation(family.id, item.id), { expectedVersion: 1 }), reserve(item.id),
+    ])
+    expect([familyResult.status, guestResult.status].sort()).toEqual([200, 409])
+    const opened = await api(guest, 'POST', '/api/v1/gift-guest/open', { token })
+    expect(opened.body.gifts).toEqual([expect.objectContaining({ id: item.id, status: guestResult.status === 200 ? 'mine' : 'taken' })])
+    expect(JSON.stringify(guestResult.body)).not.toContain('Бабушка')
+    expect((await api(owner, 'DELETE', reservation(family.id, item.id), { expectedVersion: 2 })).status).toBe(200)
+    expect((await api(guest, 'POST', '/api/v1/gift-guest/open', { token })).body.gifts[0].status).toBe('free')
+  })
+
+  test('a pending invitation expires but an accepted profile keeps access', async () => {
+    const { owner, family } = await familyWithMembers()
+    const guest = await maxGuest('Кира')
+    const accepted = await createShare(owner, family.id)
+    const pending = await createShare(owner, family.id)
+    const open = (token: string) => api(guest, 'POST', '/api/v1/gift-guest/open', { token })
+    expect((await open(accepted)).status).toBe(200)
+    await prisma.giftShare.updateMany({ where: { familyId: family.id }, data: { expiresAt: new Date(Date.now() - 60_000) } })
+    expect((await open(pending)).status).toBe(404)
+    expect((await open(accepted)).status).toBe(200)
+  })
+
+  async function createShare(owner: User, familyId: string): Promise<string> {
+    const created = await api(owner, 'POST', `${gifts(familyId)}/shares`, {})
+    expect(created.status).toBe(201)
+    expect(created.headers.get('cache-control')).toBe('private, no-store')
+    expect(created.body.token).toMatch(/^[a-zA-Z0-9_-]{43}$/)
+    return created.body.token
+  }
+
+  async function maxGuest(name: string) {
+    const user = await prisma.user.create({ data: { email: null, displayName: name } })
+    const identity = await prisma.externalIdentity.create({ data: { userId: user.id, provider: 'max', subject: subject() } })
+    return { ...await newSession(user.id, identity.id), identityId: identity.id, name }
+  }
+
+  async function newSession(userId: string, externalIdentityId: string | null): Promise<User> {
+    const session = await prisma.authSession.create({ data: {
+      userId, externalIdentityId, refreshTokenHash: randomUUID(), refreshTokenFamilyHash: randomUUID(),
+      expiresAt: new Date(Date.now() + 600_000),
+    } })
+    return { userId, token: await signAccessToken({ sub: userId, sessionId: session.id }, env) }
+  }
+
   test('wishlist follows the oldest live child and profile removal preserves gifts by refusing deletion', async () => {
     const { owner, family } = await familyWithMembers()
     const youngest = await prisma.child.create({ data: {
