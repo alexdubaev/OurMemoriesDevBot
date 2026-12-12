@@ -860,7 +860,7 @@ rollback_source_compatibility_profile() {
 				# Feed date bounds; schema-67 roundtrip preserved legacy cursors and writes across this recovery pair.
 				"$MONTH_PHOTO_RECOVERY_SHA:$MONTH_PHOTO_RECOVERY_RUNTIME_FINGERPRINT:dba4a948588aae96b750d9215e89b0ffc67524d9485a3fa02934349e571e43a8:s3-album-month-photos"
 				# Schema 68 adds isolated wishlist grants. The SQL fence rejects conflicting legacy bookings.
-				"$MONTH_PHOTO_RECOVERY_SHA:$MONTH_PHOTO_RECOVERY_RUNTIME_FINGERPRINT:6c40498290f005e47dc8d7fc0e481cea6edd9a45e37085f128994c67827c3c40:s3-album-month-photos") ;;
+				"$MONTH_PHOTO_RECOVERY_SHA:$MONTH_PHOTO_RECOVERY_RUNTIME_FINGERPRINT:c84429471a47c5f28c3a4d5b8a51f20b95c118dfac30713db66e37b72cd44374:s3-album-month-photos") ;;
 		e383d79269a3595f4c6cabedf167335aea042cf3)
 			attestations=("3fce2739205da927b95eb3379b1d066b61282965:3d021aa1eb5160c8022ad5da3189ee30d6738bcb967f752458bef38145509857:candidate") ;;
 		3fce2739205da927b95eb3379b1d066b61282965)
