@@ -255,15 +255,15 @@ export function readMaxRuntimeDiagnostic(host: unknown): MaxRuntimeDiagnostic {
     webAppPresent,
     initDataPresent: raw !== null,
     signedStartParamPresent: signed.present,
-    signedStartParamValue: signed.value,
+    signedStartParamValue: redactGuestLink(signed.value),
     initDataUnsafePresent: isRecord(webApp?.initDataUnsafe),
     unsafeStartParamPresent: unsafe.present,
-    unsafeStartParamValue: unsafe.value,
+    unsafeStartParamValue: redactGuestLink(unsafe.value),
     webAppStartParamPresent: documented.present,
-    webAppStartParamValue: documented.value,
+    webAppStartParamValue: redactGuestLink(documented.value),
     locationPathname: stringValue(browserHost?.location?.pathname),
     locationQueryKeys: queryKeys(browserHost?.location?.search),
-    resolvedStartParam: resolved,
+    resolvedStartParam: redactGuestLink(resolved),
     isMaxVideoUploadAcceptanceLaunch: isMaxVideoUploadAcceptanceLaunch(host),
   }
 }
@@ -289,6 +289,34 @@ export function maxBrowserLinkChallengeId(host: unknown): string | null {
   const signed = startParamResult(rawInitData(webApp))
   const match = signed.value?.match(/^browser_(\d{24})$/)
   return signed.present && match ? match[1] ?? null : null
+}
+
+function redactGuestLink(value: string | null) {
+  return value?.startsWith('wish_') ? null : value
+}
+
+export function createMaxGiftLink(token: string, username: string | undefined) {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token) || !isValidMaxBotUsername(username)) return null
+  return `https://max.ru/${username}?startapp=wish_${token}`
+}
+
+/** A launch hint can select an error screen, but only the authenticated envelope can select a list. */
+export function readMaxGiftLaunch(initData: string | null, host: unknown): { token: string | null } | null {
+  const signed = queryStartParamResult(initData, 'start_param')
+  const browser = isRecord(host) ? host as BrowserHost : null
+  const webApp = isRecord(browser?.WebApp) ? browser.WebApp as MaxWebApp : null
+  const carriers = [
+    signed, unsafeStartParamResult(webApp),
+    queryStartParamResult(browser?.location?.search, 'WebAppStartParam'),
+    queryStartParamResult(browser?.location?.search, 'startapp'),
+  ]
+  for (const carrier of carriers) {
+    if (carrier.values.some((value) => value.startsWith('wish_'))) {
+      return { token: signed.value?.match(/^wish_([A-Za-z0-9_-]{43})$/)?.[1] ?? null }
+    }
+    if (carrier.value) return null
+  }
+  return null
 }
 
 export function createMaxBrowserLink(startParam: string, username: string | undefined) {

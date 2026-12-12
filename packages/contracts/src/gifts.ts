@@ -108,3 +108,20 @@ export type GiftVersionRequest = z.infer<typeof giftVersionRequestSchema>
 export type GiftMutationResponse = z.infer<typeof giftMutationResponseSchema>
 export type GiftMetadataRequest = z.infer<typeof giftMetadataRequestSchema>
 export type GiftMetadataResponse = z.infer<typeof giftMetadataResponseSchema>
+
+const shareToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/)
+export const giftShareCreatedSchema = z.object({ token: shareToken }).strict()
+export const giftSharesResponseSchema = z.object({
+  shares: z.array(z.object({
+    id: giftUuidSchema, name: z.string().nullable(), createdAt: isoSchema, expiresAt: isoSchema,
+  }).strict()),
+}).strict()
+export const guestReservationRequestSchema = giftShareCreatedSchema.extend({
+  giftId: giftUuidSchema, expectedVersion: versionSchema,
+})
+export const guestGiftsResponseSchema = z.object({
+  gifts: z.array(z.object({
+    id: giftUuidSchema, title: giftTitleSchema, url: giftUrlSchema, price: giftPriceSchema.nullable(),
+    version: versionSchema, status: z.enum(['free', 'mine', 'taken']),
+  }).strict()),
+}).strict()

@@ -45,6 +45,7 @@ model User {
 }
 
 model ExternalIdentity {
+  giftShares GiftShare[]
   id        String                   @id @default(dbgenerated("uuidv7()")) @db.Uuid
   userId    String                   @map("user_id") @db.Uuid
   provider  ExternalIdentityProvider
@@ -646,6 +647,7 @@ model FamilyMember {
 }
 
 model Child {
+  giftShares GiftShare[]
   id            String      @id @default(dbgenerated("uuidv7()")) @db.Uuid
   familyId      String      @map("family_id") @db.Uuid
   displayName   String      @map("display_name")
@@ -963,6 +965,7 @@ model MemoryComment {
 }
 
 model Gift {
+  guestReservation GuestReservation?
   id               String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
   familyId         String       @map("family_id") @db.Uuid
   childId          String       @map("child_id") @db.Uuid
@@ -1711,4 +1714,32 @@ model AuthSession {
   @@index([externalIdentityId], map: "auth_sessions_external_identity_id_idx")
   @@index([expiresAt], map: "auth_sessions_expires_at_idx")
   @@map("auth_sessions")
+}
+
+model GiftShare {
+  id         String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tokenHash  String   @unique @map("token_hash")
+  familyId   String   @map("family_id") @db.Uuid
+  childId    String   @map("child_id") @db.Uuid
+  identityId String?  @map("identity_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(3)
+  child      Child    @relation(fields: [childId, familyId], references: [id, familyId], onDelete: Cascade)
+  identity   ExternalIdentity? @relation(fields: [identityId], references: [id], onDelete: Cascade)
+  reservations GuestReservation[]
+
+  @@index([familyId, childId])
+  @@index([identityId])
+  @@map("gift_shares")
+}
+
+model GuestReservation {
+  giftId     String @id @map("gift_id") @db.Uuid
+  shareId    String @map("share_id") @db.Uuid
+  reservedAt DateTime @map("reserved_at") @db.Timestamptz(3)
+  gift       Gift @relation(fields: [giftId], references: [id], onDelete: Cascade)
+  share      GiftShare @relation(fields: [shareId], references: [id], onDelete: Cascade)
+
+  @@index([shareId])
+  @@map("guest_reservations")
 }
