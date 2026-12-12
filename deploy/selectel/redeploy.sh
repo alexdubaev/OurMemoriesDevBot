@@ -1198,11 +1198,12 @@ try {
  const base=parse(process.env.MEMOLY_S3_MONTH_BASELINE),candidate=parse(process.env.MEMOLY_S3_MONTH_CANDIDATE),phase=process.env.MEMOLY_S3_MONTH_PHASE;
 	 const suffix={name:'20261105110000_album_month_photos',lf:'9d7e49ece81feb98cffd937c8b98475e28ca07dcd58b73e7aa2775711f86c87d',crlf:'64dfcc65f5c88ef1268b22e339e7ef934c077012da29df3fe37e6fdc08bd7340'};
  const collectionSuffix={name:'20261107100000_all_album_photo_collections',lf:'d0213506ff9bd58684d0f1a5703c4a2b563e3eceaeedb525150da896ac046e5d',crlf:'b39ace95a6500768fe9f7fabea5f9f7d7174bce6c7e25d216e520816c76786e2'};
- if(!['pre-sql','complete'].includes(phase)||base.length!==65||![66,67].includes(candidate.length)||base.some((r,i)=>r.name!==candidate[i]?.name||r.lf!==candidate[i]?.lf||r.crlf!==candidate[i]?.crlf)||JSON.stringify(candidate[65])!==JSON.stringify(suffix)||(candidate.length===67&&JSON.stringify(candidate[66])!==JSON.stringify(collectionSuffix))) throw Error('unmeasured catalog');
+ const guestSuffix={name:'20261212120000_gift_shares',lf:'2b83e112b7c1bc6c30c08dfa8307d059e2761d0595ee8d107758318c6b43bc6d',crlf:'9cb4b356db88d7e5eece55a98a6dd321e62094ef03e6cd4cc11d2133e09c26ca'};
+ if(!['pre-sql','complete'].includes(phase)||base.length!==65||![66,67,68].includes(candidate.length)||base.some((r,i)=>r.name!==candidate[i]?.name||r.lf!==candidate[i]?.lf||r.crlf!==candidate[i]?.crlf)||JSON.stringify(candidate[65])!==JSON.stringify(suffix)||(candidate.length>=67&&JSON.stringify(candidate[66])!==JSON.stringify(collectionSuffix))||(candidate.length===68&&JSON.stringify(candidate[67])!==JSON.stringify(guestSuffix))) throw Error('unmeasured catalog');
  await db.connect(); await db.query('BEGIN READ ONLY');
  const {rows}=await db.query('SELECT migration_name,checksum,finished_at,rolled_back_at FROM _prisma_migrations ORDER BY migration_name');
  const count=phase==='complete'?candidate.length:rows.length;
- if(![65,66,67].includes(count)||count>candidate.length||rows.length!==count||rows.some((r,i)=>!r.finished_at||r.rolled_back_at||r.migration_name!==candidate[i]?.name||![candidate[i]?.lf,candidate[i]?.crlf].includes(r.checksum))) throw Error('ledger');
+ if(![65,66,67,68].includes(count)||count>candidate.length||rows.length!==count||rows.some((r,i)=>!r.finished_at||r.rolled_back_at||r.migration_name!==candidate[i]?.name||![candidate[i]?.lf,candidate[i]?.crlf].includes(r.checksum))) throw Error('ledger');
  const {rows:s}=await db.query(`SELECT
   to_regclass('public.album_entry_comments') IS NOT NULL comments,
   to_regclass('public.album_entry_reactions') IS NOT NULL reactions,
@@ -1235,7 +1236,18 @@ try {
     x.coverraw!==month||x.nextposraw!==month||x.coverfkraw!==month||x.nextcheckraw!==month||x.coveridxraw!==month||x.pageidxraw!==month||
     x.startposraw!==month||x.opcountraw!==month||x.monthtriggerraw!==month||x.monthfunctionraw!==month||
     (month&&(!x.covertype||!x.nextpostype||!x.coverfkvalid||!x.nextcheckvalid||!x.coveridxvalid||!x.pageidxvalid||!x.startpostype||!x.opcounttype||!x.monthtriggervalid||!x.monthfunctionvalid))||
-    (rows.length===67&&x.sourcefencebody!=='1c778ba8d5dc21453f750bc41b0de668')) throw Error('schema');
+    (rows.length>=67&&x.sourcefencebody!=='1c778ba8d5dc21453f750bc41b0de668')) throw Error('schema');
+ const {rows:[guest]}=await db.query(`SELECT
+   to_regclass('public.gift_shares') IS NOT NULL shares,
+   to_regclass('public.guest_reservations') IS NOT NULL bookings,
+   to_regprocedure('public.protect_guest_reservation()') IS NOT NULL fn,
+   EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='public.gifts'::regclass AND tgname='gifts_guest_reservation_fence') fence,
+   EXISTS(SELECT 1 FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid
+     WHERE t.tgrelid='public.gifts'::regclass AND t.tgname='gifts_guest_reservation_fence'
+       AND NOT t.tgisinternal AND t.tgenabled='O' AND t.tgtype=19 AND t.tgqual IS NULL
+       AND t.tgattr::text=(SELECT attnum::text FROM pg_attribute WHERE attrelid='public.gifts'::regclass AND attname='reserved_by_user_id')
+       AND p.oid=to_regprocedure('public.protect_guest_reservation()') AND md5(replace(p.prosrc,chr(13),''))='3ec8800135322fdfb14e6dce19d17128') valid`);
+ if(Object.values(guest).some(value=>value!==(count===68))) throw Error('guest reservation recovery fence');
  await db.query('COMMIT');
 } catch { process.exitCode=1; } finally { await db.end().catch(()=>{}); }
 MEMOLY_S3_MONTH_HISTORY_JS

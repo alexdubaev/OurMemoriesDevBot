@@ -173,6 +173,12 @@ describe('Gift wishlist API', () => {
     expect((await holder.open()).body.gifts[0].status).toBe('mine')
     expect((await other.open()).body.gifts[0].status).toBe('taken')
     expect((await other.change('cancel', 2)).status).toBe(409)
+    const memberView = await api(full, 'GET', gifts(family.id))
+    expect(memberView.body.gifts[0].reservation.name).toBe('Гость')
+    // Pre-sharing recovery code attempts this write without consulting guest reservations.
+    await expect(prisma.gift.update({
+      where: { id: item.id }, data: { reservedByUserId: full.userId, reservedAt: new Date() },
+    })).rejects.toThrow('Gift already reserved')
     const path = reservation(family.id, item.id)
     expect((await api(full, 'POST', path, { expectedVersion: 2 })).status).toBe(409)
     expect((await api(full, 'DELETE', path, { expectedVersion: 2 })).status).toBe(403)

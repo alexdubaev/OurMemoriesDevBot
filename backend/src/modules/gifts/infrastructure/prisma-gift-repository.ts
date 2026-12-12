@@ -252,9 +252,9 @@ async function project(tx: PrismaTransactionClient, scope: FamilyScope, rows: Gi
     row.reservedByUserId ? [row.createdByUserId, row.reservedByUserId] : [row.createdByUserId]))
   const guests = new Map((await tx.guestReservation.findMany({
     where: { giftId: { in: rows.map((row) => row.id) } },
-    include: { share: { select: { identity: { select: { user: { select: { displayName: true } } } } } } },
-  })).map(({ giftId, shareId, share, reservedAt }) => [giftId, {
-    userId: shareId, name: share.identity?.user.displayName?.trim() || 'Гость',
+    select: { giftId: true, shareId: true, reservedAt: true },
+  })).map(({ giftId, shareId, reservedAt }) => [giftId, {
+    userId: shareId, name: 'Гость',
     reservedAt: reservedAt.toISOString(), boughtAt: null,
   }]))
   const nameOf = (userId: string) => names.get(userId) ?? 'Участник семьи'
