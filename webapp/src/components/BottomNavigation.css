@@ -103,7 +103,7 @@
   .astryx-nav-list.nimbus-nav {
     display: inline-flex;
     min-height: 0;
-    width: min(100%, 480px);
+    width: min(100%, 440px);
     gap: 2px;
     padding: 6px;
     pointer-events: auto;
