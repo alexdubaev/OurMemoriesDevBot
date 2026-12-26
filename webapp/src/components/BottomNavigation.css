@@ -103,7 +103,7 @@
   .astryx-nav-list.nimbus-nav {
     display: inline-flex;
     min-height: 0;
-    max-width: 100%;
+    width: min(100%, 480px);
     gap: 2px;
     padding: 6px;
     pointer-events: auto;
@@ -112,10 +112,11 @@
   .nimbus-nav > .astryx-nav-item {
     position: relative;
     z-index: 1;
-    flex-direction: row;
-    gap: 8px;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 3px;
     height: 44px;
-    padding: 0 clamp(8px, 2vw, 16px);
+    padding: 0;
     border-radius: 999px;
     color: var(--n-fg-soft);
     transition: color .25s;
@@ -127,10 +128,15 @@
     background: transparent;
   }
 
-  .nimbus-nav > .astryx-nav-item > [data-slot='typography'] {
-    font-size: .875rem;
-    font-weight: 500;
-    line-height: 1;
+  .nimbus-nav > .astryx-nav-item > .nimbus-label[data-slot='typography'] {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    font-size: clamp(.625rem, 3vw, .75rem);
+    font-weight: 600;
+    line-height: 1.15;
     white-space: nowrap;
   }
 
@@ -144,13 +150,5 @@
   .nimbus-nav > .astryx-nav-item:focus-visible {
     outline: 2px solid var(--astryx-focus);
     outline-offset: 2px;
-  }
-}
-
-@media (width <= 520px) {
-  .nimbus-nav > .astryx-nav-item {
-    width: 44px;
-    flex: 0 0 44px;
-    padding: 0;
   }
 }
