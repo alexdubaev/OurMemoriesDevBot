@@ -189,7 +189,11 @@ describe('Gift wishlist API', () => {
     const path = '/api/v1/families/' + family.id + '/questions/' + family.childId
     const call = (user: User, body: unknown) => api(user, 'POST', path, body, undefined, {}, preview)
     expect((await call(viewer, { action: 'open' })).status).toBe(403)
-    expect((await call(owner, { action: 'open' })).body.question).toBeNull()
+    const first = await Promise.all(Array.from({ length: 8 }, () => call(owner, { action: 'open' })))
+    for (const result of first) {
+      expect(result.status).toBe(200)
+      expect(result.body).toMatchObject({ question: null, days: 0, turn: first[0]!.body.turn })
+    }
     const { turn, question } = (await call(owner, { action: 'schedule', days: 7 })).body
     expect(question).toBeTruthy()
     const answer = { action: 'answer', turn, text: 'Солнышко' }

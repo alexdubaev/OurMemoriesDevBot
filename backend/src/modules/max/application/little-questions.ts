@@ -37,7 +37,10 @@ export function littleQuestions(db: DbClient, access: FamilyAccess, clock = () =
     const where = { familyId_userId_childId: key }
     const initial = { position: 0, epoch, intervalDays: 0, dueAt: null, turn: randomUUID() }
     let row = await db.littleQuestion.findUnique({ where })
-    if (!row) row = await db.littleQuestion.upsert({ where, create: { ...key, ...initial }, update: {} })
+    if (!row) {
+      await db.littleQuestion.createMany({ data: [{ ...key, ...initial }], skipDuplicates: true })
+      row = await db.littleQuestion.findUniqueOrThrow({ where })
+    }
     if (row.epoch !== epoch) {
       if (row.epoch > epoch) throw stale()
       await db.littleQuestion.updateMany({ where: { ...key, epoch: row.epoch, member: { membershipEpoch: epoch } }, data: initial })
