@@ -1,6 +1,27 @@
 import { expect, test } from 'bun:test'
 
 import { createMaxWebhook } from './transport/webhook'
+import { parseGiftShare } from './application/gift-share'
+import { normalizeMaxUpdate } from './transport/update-mapping'
+
+test('Ozon shares with a space before a single link work with and without a MAX preview', () => {
+  for (const [title, url] of [
+    ['Новогодний подарок сладкий для детей в садик и школу, мягкая игрушка 500 гр с конфетами Аленка, Рот Фронт, Бабаевский, Яшкино, Символ 2027, ДедМорозовик', 'https://ozon.ru/t/HMhuh0j'],
+    ['Светящиеся игрушки для ванной Транспорт для детей от 1 лет, загораются при контакте с водой', 'https://ozon.ru/t/8LQ4fWw'],
+  ] as const) {
+    for (const attachments of [[], [{ type: 'share', payload: { url } }]]) {
+      const event = normalizeMaxUpdate({ update_type: 'message_created', timestamp: 1757844000000, message: {
+        sender: { user_id: 77 }, recipient: { chat_id: 900, chat_type: 'dialog', user_id: 900 },
+        body: { mid: 'gift', text: title + ' ' + url, attachments },
+      } })
+      if (event.kind !== 'message_created') throw new Error('Expected message')
+      expect(event.attachments).toEqual([])
+      expect(parseGiftShare(event.text, event.giftPreview)).toMatchObject({ url, title: title.slice(0, 120).trim() })
+    }
+  }
+  expect(parseGiftShare('Сегодня купили https://ozon.ru/t/abc')).toBeNull()
+  expect(parseGiftShare('Игрушки для ванной https://ozon.ru/t/abc и ещё текст')).toBeNull()
+})
 
 const secret = 'test-only-webhook-secret'
 const valid = JSON.stringify({ update_type: 'bot_started', timestamp: 1700000000000, chat_id: 1, user: { user_id: 2 }, payload: null })
