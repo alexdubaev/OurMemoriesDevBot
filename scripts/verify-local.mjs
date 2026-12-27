@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { posix, relative, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { performance } from 'node:perf_hooks'
+import { releaseFacts, reviewKey, requireReview, installer, settings, shareParser, shopReader } from './release-risk.mjs'
 
 // The root tests/ directory holds repository and Selectel release-guard suites.
 // Package-local tests (webapp/tests, website/tests) follow their package profile.
@@ -248,11 +249,21 @@ function bunSummary(output) {
   }
 }
 
-export function explainChanges(paths, { repositoryRoot = process.cwd() } = {}) {
+export function explainChanges(paths, { repositoryRoot = process.cwd(), facts = new Map() } = {}) {
   const reasons = [...new Set(paths)].sort().map((path) => {
     const result = (profile, rule, message) => ({ path, profile, rule, message })
     if (!path || /[\\\r\n\t]/.test(path) || path.startsWith('/') || path.split('/').some((part) => !part || part === '.' || part === '..')) {
       return result('review-required', 'invalid-path', 'Ambiguous changed path; establish its repository-relative identity.')
+    }
+    const fact = facts.get(path)
+    if (fact === 'accepted-test-only') return result('fast', fact, 'Already merged TEST input, absent from production images.')
+    if (fact === 'exact-binding') return result('fast', fact, 'Only the measured executable binding changed. Independent compatibility review required.')
+    if (fact === 'bounded-settings') return result('fast', fact, 'Literal settings only. Run MAX share regressions.')
+    if (fact === 'review-parser') return result('standard', fact, 'Review parser changes for side effects, contracts and trust boundaries before release.')
+    if (path === settings) return result('full', 'unbounded-settings', 'Unverified settings or executable settings changes.')
+    if (path === shopReader) return result('full', 'protected-fetch', 'Network, image handling or unresolved shop reader changes.')
+    if (/^backend\/src\/(?:[^/]+\/)*(?:prisma-[^/]+|[^/]*-repository|ports|routes|[^/]+-service)\.ts$/i.test(path)) {
+      return result('full', 'protected-boundary', 'Persistence, service or contract boundary.')
     }
     if (AUTOPILOT_METADATA.test(path)) {
       return result('fast', 'autopilot-metadata', 'Autopilot run record; not read by the build, tests or release tooling.')
@@ -329,10 +340,10 @@ function validateReason(reason) {
   return reason.trim()
 }
 
-export function selectProfile({ paths, requested, reason }) {
+export function selectProfile({ paths, requested, reason, facts }) {
   if (requested !== undefined) assertProfile(requested)
   if (reason !== undefined) reason = validateReason(reason)
-  const { required, reasons } = explainChanges(paths)
+  const { required, reasons } = explainChanges(paths, { facts })
   if (required === 'review-required') {
     throw new Error(`REVIEW_REQUIRED: verification scope is unresolved. No checks were started.\n${formatReasons(reasons)}\nReview the listed paths and add a narrow tested classification rule; --profile cannot bypass unresolved scope.`)
   }
@@ -355,6 +366,9 @@ export function planFor(profile, paths = [], base = 'refs/remotes/origin/main', 
     : paths
   const browserJourneys = changedBrowserJourneys(journeyPaths, repositoryRoot)
   const commands = [['Git whitespace and patch validation', ['git', ['diff', '--check', `${base}...HEAD`]]], ['Working tree whitespace validation', ['git', ['diff', '--check', 'HEAD']]]]
+  if (profile === 'fast' && paths.includes(settings)) {
+    commands.push(['MAX share tests', ['bun', ['test', './backend/src/modules/max/webhook.test.ts']]])
+  }
   if (profile === 'fast') {
     if (paths.some((path) => /^(webapp\/(?:public\/assets|src\/assets)\/|assets\/)/i.test(path) && RASTER_ASSET.test(path))) {
       commands.push(['Frontend production build', ['bun', ['run', 'build:webapp']]])
@@ -450,6 +464,14 @@ function relatedBackendTests(paths, repositoryRoot) {
     if (/\.test\.[cm]?[jt]sx?$/i.test(changed)) {
       const relativePath = changed.replace(/^backend\//, '')
       if (existsSync(resolve(repositoryRoot, changed))) files.add(relativePath)
+      continue
+    }
+    if (changed === shareParser || changed === settings) {
+      files.add('src/modules/max/webhook.test.ts')
+      continue
+    }
+    if (changed === shopReader) {
+      files.add('src/modules/gifts/infrastructure/gift-metadata.test.ts')
       continue
     }
     const normalized = changed.replaceAll('\\', '/')
@@ -724,7 +746,7 @@ function parseArgs(args) {
   return out
 }
 
-function changedPaths(requestedBase) {
+export function changedPaths(requestedBase, frontendBase) {
   const remote = git(['rev-parse', '--verify', 'refs/remotes/origin/main'])
   const trustedBase = git(['merge-base', remote, 'HEAD'])
   let base = trustedBase
@@ -737,7 +759,14 @@ function changedPaths(requestedBase) {
   }
   try {
     // Preserve both sides of renames and use the existing unambiguous Git path parser.
-    return { base, paths: changedNames(base) }
+    const bases = new Set([base, trustedBase])
+    if (frontendBase !== undefined) {
+      if (!requestedBase) throw Error('A frontend base requires the live backend --base')
+      bases.add(validateFrontendLineage(requestedBase).base)
+      bases.add(validateFrontendLineage(frontendBase).base)
+    }
+    const paths = [...new Set([...bases].flatMap(changedNames))].sort()
+    return { base, bases: [...bases], paths, facts: releaseFacts(paths, bases) }
   } catch (error) {
     throw new Error(`REVIEW_REQUIRED: cannot determine changed paths: ${error.message}`)
   }
@@ -799,8 +828,13 @@ async function main() {
     console.log(`\nFRONTEND verification passed (${((performance.now() - started) / 1000).toFixed(1)}s).`)
     return
   }
-  const { base, paths } = changedPaths(options.base)
-  const selection = selectProfile({ paths, requested: options.profile, reason: options.reason })
+  const { base, bases, paths, facts } = changedPaths(options.base, options.frontendBase)
+  const selection = selectProfile({ paths, facts, requested: options.profile, reason: options.reason })
+  if (selection.profile !== 'full' && (facts.has(installer) || [...facts.values()].includes('review-parser'))) {
+    const key = reviewKey(bases)
+    if (options.dryRun) console.log('Review required: RELEASE_KEY=' + key)
+    else console.log('Reviewed by', requireReview(key))
+  }
   const snapshot = sourceSnapshot()
   const plan = planFor(selection.profile, paths, base)
   console.log(`Profile: ${selection.profile} (minimum required: ${selection.required})`)
