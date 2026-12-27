@@ -362,13 +362,6 @@ function parseJson<T>(bytes: Buffer | string): T | null {
   try { return JSON.parse(bytes.toString()) as T } catch { return null }
 }
 
-export async function thumbnail(value: string) {
-  const clean = await normalizeImage(Buffer.from(value, 'base64'))
-  const bytes = await sharp(clean).resize(360, 360, { fit: 'inside' }).webp({ quality: 72 }).toBuffer()
-  if (bytes.length > 130_000) throw Error('Large image')
-  return bytes.toString('base64')
-}
-
 async function normalizeImage(bytes: Buffer): Promise<Buffer> {
   if (!isSupportedRasterHeader(bytes)) throw new Error('Unsupported product image format')
   const image = sharp(bytes, { failOn: 'error', limitInputPixels: MAX_PIXELS, pages: 1 })
@@ -378,6 +371,13 @@ async function normalizeImage(bytes: Buffer): Promise<Buffer> {
   const output = await image.rotate().resize({ width: 1000, height: 1000, fit: 'inside', withoutEnlargement: true }).webp({ quality: 82 }).toBuffer()
   if (output.byteLength > MAX_IMAGE_OUTPUT_BYTES) throw new Error('Product image too large')
   return output
+}
+
+export async function thumbnail(value: string) {
+  const clean = await normalizeImage(Buffer.from(value, 'base64'))
+  const bytes = await sharp(clean).resize(360, 360, { fit: 'inside' }).webp({ quality: 72 }).toBuffer()
+  if (bytes.length > 130_000) throw Error('Large image')
+  return bytes.toString('base64')
 }
 
 export function isSupportedRasterHeader(bytes: Buffer): boolean {
