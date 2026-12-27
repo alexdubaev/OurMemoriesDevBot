@@ -1,0 +1,34 @@
+http://test.memoly.ru {
+    header Cache-Control "no-store"
+    header X-Robots-Tag "noindex, nofollow"
+    request_header -X-Preview-User
+    handle /api/v1/auth/preview {
+        basic_auth {
+            test {$TEST_HASH}
+        }
+        request_body {
+            max_size 128
+        }
+        reverse_proxy api:3000 {
+            header_up -Authorization
+            header_up X-Preview-User {http.auth.user.id}
+            header_up X-Forwarded-Proto https
+        }
+    }
+    @backend path /api/* /storage/*
+    handle @backend {
+        reverse_proxy api:3000 {
+            header_up -X-Preview-User
+            header_up X-Forwarded-Proto https
+        }
+    }
+    handle {
+        forward_auth api:3000 {
+            uri /_gate
+            header_up -Authorization
+        }
+        root * /preview/current
+        try_files {path} /index.html
+        file_server
+    }
+}
