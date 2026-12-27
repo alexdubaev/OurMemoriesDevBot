@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { createMaxWebhook } from './transport/webhook'
+import { giftCommand, ozonMinWords } from '../../bot-settings'
 import { parseGiftShare } from './application/gift-share'
 import { normalizeMaxUpdate } from './transport/update-mapping'
 
@@ -19,6 +20,9 @@ test('Ozon shares with a space before a single link work with and without a MAX 
       expect(parseGiftShare(event.text, event.giftPreview)).toMatchObject({ url, title: title.slice(0, 120).trim() })
     }
   }
+  expect(parseGiftShare(giftCommand + ' https://ozon.ru/t/abc')?.shop).toBe('Ozon')
+  expect(parseGiftShare(giftCommand + ' https://shop.example/item')).toBeNull()
+  expect(parseGiftShare('Товар '.repeat(ozonMinWords) + 'https://ozon.ru/t/abc')?.shop).toBe('Ozon')
   expect(parseGiftShare('Сегодня купили https://ozon.ru/t/abc')).toBeNull()
   expect(parseGiftShare('Игрушки для ванной https://ozon.ru/t/abc и ещё текст')).toBeNull()
 })
