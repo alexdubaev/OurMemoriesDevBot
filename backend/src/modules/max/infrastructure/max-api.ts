@@ -152,6 +152,24 @@ export function createMaxApi(token: string, options: { fetch?: FetchLike } = {})
       }, signal)
       return normalizeSentVideoMessage(value)
     },
+    async getGiftPreview(input, signal) {
+      if (!input.messageId || input.messageId.length > 512) return null
+      const query = new URLSearchParams({ message_ids: input.messageId })
+      const data = await request(`/messages?${query}`, { method: 'GET' }, signal)
+      if (!isRecord(data) || !Array.isArray(data.messages) || data.messages.length !== 1) return null
+      const msg: unknown = data.messages[0]
+      if (!isRecord(msg) || msg.link != null || !isRecord(msg.sender) || !isRecord(msg.recipient)
+        || msg.recipient.chat_type !== 'dialog' || !isPositiveSafeInteger(msg.sender.user_id)
+        || !isPositiveSafeInteger(msg.recipient.user_id) || String(msg.sender.user_id) !== input.senderId
+        || String(msg.recipient.user_id) !== input.recipientId || !isRecord(msg.body)
+        || msg.body.mid !== input.messageId || !Array.isArray(msg.body.attachments)
+        || msg.body.attachments.length !== 1) return null
+      const share: unknown = msg.body.attachments[0]
+      if (!isRecord(share) || share.type !== 'share' || !isRecord(share.payload)
+        || share.payload.url !== input.url || typeof share.image_url !== 'string'
+        || share.image_url.length > 4096) return null
+      return share.image_url
+    },
     async getMessage(messageId, signal) {
       // TODO(post-MVP MAX history import): Add history listing only after provider validation proves no-gap pagination and a durable checkpoint; see docs/mvp/plans/mixed-media-max-import/POST_MVP_MAX_HISTORICAL_IMPORT.md.
       if (typeof messageId !== 'string' || messageId.length === 0 || messageId.length > 512) throw new MaxProviderError()

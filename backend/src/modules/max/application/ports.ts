@@ -63,6 +63,7 @@ export type MaxApiPort = {
   uploadImage?(input: MaxImageUploadInput, signal?: AbortSignal): Promise<{ token: string }>
   sendMediaMessage?(input: MaxSendMediaMessageInput, signal?: AbortSignal): Promise<{ messageId: string }>
   findVideoMessageByIntent?(intentId: string, userId: string, signal?: AbortSignal): Promise<{ messageId: string } | null>
+  getGiftPreview?(input: { messageId: string; senderId: string; recipientId: string; url: string }, signal?: AbortSignal): Promise<string | null>
   getMessage(messageId: string, signal?: AbortSignal): Promise<MaxResolvedMessage>
   getVideo?(videoToken: string, signal?: AbortSignal): Promise<MaxVideoResolution>
 }
