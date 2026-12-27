@@ -10,7 +10,7 @@ const root = resolve(import.meta.dir, '../../../..')
 const baseline = 'a18469ab8a54464d491659d849fcf286973fa9e4'
 const migrationName = '20261105110000_album_month_photos'
 
-test('S3 photo guard accepts only the exact 65/66/67/68 ledger and matching schema', async () => {
+test('S3 photo guard accepts only the exact 65/66/67/68/69 ledger and matching schema', async () => {
   const base = new URL(requireIntegrationDatabaseUrl()!)
   if (base.hostname !== '127.0.0.1' || !base.pathname.endsWith('_test')) throw Error('Isolated loopback test database required')
   const name = `s3_month_guard_${randomUUID().replaceAll('-', '')}_test`, url = new URL(base); url.pathname = `/${name}`
@@ -35,7 +35,7 @@ test('S3 photo guard accepts only the exact 65/66/67/68 ledger and matching sche
     await db.query('INSERT INTO _prisma_migrations (id,checksum,migration_name,finished_at,applied_steps_count) VALUES ($1,$2,$3,now(),1)', [randomUUID(), createHash('sha256').update(index % 2 ? sql.replaceAll('\n', '\r\n') : sql).digest('hex'), path.split('/').at(-2)])
   }
   try {
-    expect(paths(baseline)).toHaveLength(65); expect(paths(current)).toHaveLength(68)
+    expect(paths(baseline)).toHaveLength(65); expect(paths(current)).toHaveLength(69)
     expect(paths(current)[65]!.split('/').at(-2)).toBe(migrationName)
     await db.query('CREATE TABLE _prisma_migrations (id varchar(36) PRIMARY KEY, checksum varchar(64) NOT NULL, finished_at timestamptz, migration_name varchar(255) NOT NULL, logs text, rolled_back_at timestamptz, started_at timestamptz NOT NULL DEFAULT now(), applied_steps_count integer NOT NULL DEFAULT 0)')
     for (let i = 0; i < 65; i++) await apply(baseline, i)
@@ -53,6 +53,24 @@ test('S3 photo guard accepts only the exact 65/66/67/68 ledger and matching sche
     check('pre-sql', newCatalog, true); check('complete', newCatalog, false)
     await apply(current, 67)
     check('complete', catalog('d1cd8148073884a2fcadd7be778d6b6db84f05c7'), false)
+    const sharesCatalog = catalog('853204333bbdb0ef2f6728ca4d1f8ccb55b43207')
+    check('complete', sharesCatalog, true)
+    await db.query('ALTER TABLE gifts DISABLE TRIGGER gifts_guest_reservation_fence')
+    check('complete', sharesCatalog, false)
+    await db.query('ALTER TABLE gifts ENABLE TRIGGER gifts_guest_reservation_fence')
+    check('pre-sql', newCatalog, true); check('complete', newCatalog, false)
+    await db.query('ALTER TABLE gift_shares ADD COLUMN circle_id uuid')
+    check('pre-sql', newCatalog, false)
+    await db.query('ALTER TABLE gift_shares DROP COLUMN circle_id')
+    await apply(current, 68)
+    check('complete', sharesCatalog, false)
+    check('complete', newCatalog.replace(/:[a-f0-9]{64}$/, ':' + '0'.repeat(64)), false)
+    await db.query('DROP INDEX gift_shares_circle_id_identity_id_key')
+    check('complete', newCatalog, false)
+    await db.query('CREATE UNIQUE INDEX gift_shares_circle_id_identity_id_key ON gift_shares(circle_id, identity_id)')
+    await db.query('ALTER TABLE little_questions ALTER COLUMN turn DROP NOT NULL')
+    check('complete', newCatalog, false)
+    await db.query('ALTER TABLE little_questions ALTER COLUMN turn SET NOT NULL')
     await db.query('ALTER TABLE gifts DISABLE TRIGGER gifts_guest_reservation_fence')
     check('complete', newCatalog, false)
     await db.query('ALTER TABLE gifts ENABLE TRIGGER gifts_guest_reservation_fence')
@@ -86,6 +104,6 @@ test('S3 photo guard accepts only the exact 65/66/67/68 ledger and matching sche
     check('complete', newCatalog, false)
     await db.query('CREATE INDEX album_entry_sources_month_page_idx ON album_entry_sources(entry_id, kind, position, id)')
     check('complete', oldCatalog, false)
-    console.log(`S3 photo release guard: ${cases} real PostgreSQL assertions across exact 65/66/67/68 states`)
+    console.log(`S3 photo release guard: ${cases} real PostgreSQL assertions across exact 65/66/67/68/69 states`)
   } finally { await db.end(); await admin.query(`DROP DATABASE "${name}" WITH (FORCE)`); await admin.end() }
 }, 300_000)
