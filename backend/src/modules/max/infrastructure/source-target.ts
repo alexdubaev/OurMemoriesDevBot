@@ -1,3 +1,4 @@
+import { giftChoiceText } from '../../../bot-settings'
 import type { MaxSource } from '../../../generated/prisma/client'
 import type { DbClient } from '../../../db'
 import { choiceWindowMs, loadPublishCandidates, readCandidates, lockBotActor, lockBotTarget } from '../../../bot-family-target'
@@ -24,7 +25,7 @@ export async function resolveMaxTarget(db: DbClient, source: MaxSource, now = ne
       if (changed.count !== 1) return
       const response = await tx.maxOutgoingResponse.upsert({
         where: { inboxId_kind: { inboxId: source.inboxId, kind: 'family_choice' } },
-        create: { inboxId: source.inboxId, destinationUserId: BigInt(source.senderSubject), kind: 'family_choice', text: forGift ? 'В чей вишлист добавить подарок? Выбор доступен 15 минут.' : 'Выберите семью для этого сообщения. Выбор доступен 15 минут.' },
+        create: { inboxId: source.inboxId, destinationUserId: BigInt(source.senderSubject), kind: 'family_choice', text: forGift ? giftChoiceText : 'Выберите семью для этого сообщения. Выбор доступен 15 минут.' },
         update: {}, select: { id: true },
       })
       await tx.taskOutbox.createMany({ data: [{ type: 'max:deliver-response', dedupeKey: `max-response:${response.id}`, payload: { responseId: response.id }, scheduledFor: now }], skipDuplicates: true })
