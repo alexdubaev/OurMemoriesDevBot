@@ -15,7 +15,11 @@ export function parseGiftShare(text: string | null, preview?: { url?: string; ti
   if (!shop) return null
   const caption = raw.replace(url, '').trim()
   if (caption.length > 400 || /[\r\n]/.test(caption)) return null
-  if (links.length && caption && !raw.endsWith('\n' + url) && !raw.startsWith(url + '\n')) return null
+  if (links.length && caption && !raw.endsWith('\n' + url) && !raw.startsWith(url + '\n')) {
+    // Ozon shares a title and short link on one line. Keep short conversational notes in the feed.
+    if (shop !== 'Ozon' || !raw.endsWith(url) || !/\s$/u.test(raw.slice(0, -url.length))) return null
+    if (!preview && caption.split(/\s+/u).length < 3) return null
+  }
   const matched = preview && (!preview.url || preview.url === url) ? preview : undefined
   const title = [matched?.title, caption].map((s) => s?.replace(/[\p{Cc}\s]+/gu, ' ').trim())
     .find((s) => s && !/captcha|доступ ограничен|access denied|проверка браузера|^ozon$|https?:\/\//i.test(s))
