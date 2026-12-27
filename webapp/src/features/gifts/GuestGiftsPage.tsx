@@ -90,7 +90,7 @@ export function GuestGiftsPage({ hostBridge, style, token, transport }: GuestGif
     setNotice(isSafeExternalLink(url) && hostBridge.openExternalLink?.(url) ? null : 'Не удалось открыть магазин в MAX.')
   }
 
-  return <main className="gifts-page" style={style}>
+  return <main className="gifts-page wish-guest" style={style}>
     <header className="gifts-header">
       <Typography as="h1" className="gifts-title" variant="memoryScreen">Вишлист</Typography>
       <Typography as="p" tone="muted" variant="memoryMeta">Гостевой доступ</Typography>

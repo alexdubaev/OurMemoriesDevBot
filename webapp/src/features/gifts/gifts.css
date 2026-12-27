@@ -148,3 +148,9 @@
 .wish-standalone .gift-card-actions { justify-content: space-between; }
 .wish-standalone .gift-field input { border-color: var(--gift-muted); }
 .wish-standalone .gift-field input::placeholder { color: var(--gift-muted); }
+
+/* Let the width of the list, not the viewport, determine how many cards fit. */
+.gifts-page:is(.wish-standalone, .wish-guest) .gifts-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
+.gifts-page:is(.wish-standalone, .wish-guest) .gift-card-photo img { object-fit: contain; background: white; }
+.gifts-page.wish-standalone .wish-enter { color: var(--gift-text); text-decoration: underline; }
+.gifts-page.wish-standalone .gifts-header h1 { font-size: 1.65rem; line-height: 1.2; }
