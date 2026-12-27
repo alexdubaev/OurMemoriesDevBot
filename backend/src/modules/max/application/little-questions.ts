@@ -40,7 +40,9 @@ export function littleQuestions(db: DbClient, access: FamilyAccess, clock = () =
     if (!row) row = await db.littleQuestion.upsert({ where, create: { ...key, ...initial }, update: {} })
     if (row.epoch !== epoch) {
       if (row.epoch > epoch) throw stale()
-      row = await db.littleQuestion.update({ where: { ...where, epoch: row.epoch }, data: initial })
+      await db.littleQuestion.updateMany({ where: { ...key, epoch: row.epoch, member: { membershipEpoch: epoch } }, data: initial })
+      row = await db.littleQuestion.findUniqueOrThrow({ where })
+      if (row.epoch !== epoch) throw stale()
     }
     const guard = { ...key, epoch, turn: row.turn }
     if ('turn' in command && command.turn !== row.turn) throw stale()

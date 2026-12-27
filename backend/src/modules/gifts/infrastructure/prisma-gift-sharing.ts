@@ -15,6 +15,7 @@ export class PrismaGiftSharing implements GiftSharing {
     private readonly db: DbClient,
     private readonly access: FamilyAccess,
     private readonly storage: import('../../../storage').PrivateStorage,
+    private readonly previewTools: boolean,
     private readonly now: () => Date = () => new Date(),
   ) {}
 
@@ -37,6 +38,7 @@ export class PrismaGiftSharing implements GiftSharing {
       const createdAt = this.now()
       await tx.giftShare.deleteMany({ where: { familyId, identityId: null, expiresAt: { lte: createdAt } } })
       if (group) {
+        if (!this.previewTools) throw missing()
         await tx.giftCircle.create({ data: {
           familyId, childId: child.id, tokenHash: hash(token), createdAt,
           expiresAt: new Date(createdAt.getTime() + 7 * 86400_000),
@@ -53,7 +55,7 @@ export class PrismaGiftSharing implements GiftSharing {
 
   list(scope: FamilyScope, childId?: string) {
     return this.owner(scope, async (tx) => {
-      const groups = await tx.giftCircle.findMany({
+      const groups = !this.previewTools ? [] : await tx.giftCircle.findMany({
         where: { familyId: scope.familyId, ...(childId ? { childId } : {}) },
         select: { id: true, createdAt: true, expiresAt: true, _count: { select: { guests: true } } },
         orderBy: { createdAt: 'desc' },
@@ -75,7 +77,7 @@ export class PrismaGiftSharing implements GiftSharing {
 
   revoke(scope: FamilyScope, id: string) {
     return this.owner(scope, async (tx) => {
-      const circle = await tx.$queryRaw<Array<{ id: string }>>`
+      const circle = !this.previewTools ? [] : await tx.$queryRaw<Array<{ id: string }>>`
         SELECT id FROM gift_circles WHERE id=${id}::uuid AND family_id=${scope.familyId}::uuid FOR UPDATE`
       if (circle.length) {
         const ids = await tx.giftShare.findMany({ where: { circleId: id }, select: { id: true } })
@@ -118,7 +120,7 @@ export class PrismaGiftSharing implements GiftSharing {
   visit(identityId: string, token: string, change?: GuestChange) {
     return this.db.$transaction(async (tx) => {
       // A group link admits one independent grant per identity. Its deadline only limits new entries.
-      const [circle] = await tx.$queryRaw<Array<{ id: string; familyId: string; childId: string; expires: Date }>>`
+      const [circle] = !this.previewTools ? [] : await tx.$queryRaw<Array<{ id: string; familyId: string; childId: string; expires: Date }>>`
         SELECT r.id, r.family_id AS "familyId", r.child_id AS "childId", r.expires_at AS expires
         FROM gift_circles r JOIN families f ON f.id=r.family_id AND f.status='active'
           JOIN children c ON c.id=r.child_id AND c.family_id=f.id AND c.deleted_at IS NULL

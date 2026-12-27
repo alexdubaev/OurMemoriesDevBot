@@ -207,18 +207,30 @@ describe('Gift wishlist API', () => {
     expect(next.question).not.toBe(question)
     expect((await call(owner, { action: 'skip', turn: next.turn })).body.question).not.toBe(next.question)
     expect((await call(owner, { action: 'schedule', days: 0 })).body.dueAt).toBeNull()
+    await prisma.littleQuestion.updateMany({ where: { familyId: family.id }, data: { epoch: 0, intervalDays: 7 } })
+    const reopened = await Promise.all([call(owner, { action: 'open' }), call(owner, { action: 'open' })])
+    for (const result of reopened) {
+      expect(result.status).toBe(200)
+      expect(result.body).toMatchObject({ days: 0, dueAt: null, turn: reopened[0]!.body.turn })
+    }
+    const photoId = await uploadPhoto(owner, family.id, 'memory')
+    const oneOff = (await call(owner, { action: 'ask', turn: reopened[0]!.body.turn })).body
+    expect((await call(owner, { action: 'answer', turn: oneOff.turn, text: '', attachment: { kind: 'photo', mediaId: photoId } })).status).toBe(200)
+    expect(await prisma.memoryMedia.count({ where: { familyId: family.id, mediaId: photoId } })).toBe(1)
   })
 
   test('one circle, two identities, protected previews and atomic revocation', async () => {
     const { owner, family } = await familyWithMembers()
     const item = await createGift(owner, family.id, 'Книга')
     const path = gifts(family.id) + '/shares'
-    const { token } = (await api(owner, 'POST', path, { group: true })).body
+    const enabled = previewApp()
+    expect((await api(owner, 'POST', path, { group: true })).status).toBe(404)
+    const { token } = (await api(owner, 'POST', path, { group: true }, undefined, {}, enabled)).body
     const a = await maxGuest('Анна')
     const b = await maxGuest('Борис')
     const request = (who: User, action: string, extra = {}) =>
-      api(who, 'POST', '/api/v1/gift-guest/' + action, { token, ...extra })
-    const preview = (who: User, giftId = item.id) => app.request('/api/v1/gift-guest/preview', {
+      api(who, 'POST', '/api/v1/gift-guest/' + action, { token, ...extra }, undefined, {}, enabled)
+    const preview = (who: User, giftId = item.id) => enabled.request('/api/v1/gift-guest/preview', {
       method: 'POST', headers: { Authorization: 'Bearer ' + who.token, 'Content-Type': 'application/json' },
       body: JSON.stringify({ token, giftId }),
     })
@@ -235,10 +247,10 @@ describe('Gift wishlist API', () => {
     expect(race.map(r => r.status).sort()).toEqual([200, 409])
     const loser = race[0]!.status === 200 ? b : a
     expect((await request(loser, 'cancel', { ...change, expectedVersion: 2 })).status).toBe(409)
-    const shares = (await api(owner, 'GET', path)).body.shares
+    const shares = (await api(owner, 'GET', path, undefined, undefined, {}, enabled)).body.shares
     expect(shares).toHaveLength(1)
     expect(shares[0].group).toBe(true)
-    expect((await api(owner, 'DELETE', path + '/' + shares[0].id)).status).toBe(204)
+    expect((await api(owner, 'DELETE', path + '/' + shares[0].id, undefined, undefined, {}, enabled)).status).toBe(204)
     expect((await preview(a)).status).toBe(404)
     expect((await request(b, 'open')).status).toBe(404)
     expect((await prisma.guestReservation.count({ where: { giftId: item.id } }))).toBe(0)

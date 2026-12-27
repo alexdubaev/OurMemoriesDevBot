@@ -102,12 +102,14 @@ export const giftPrivacyMiddleware: MiddlewareHandler = async (c, next) => {
 }
 
 export function createGiftRoutes({
+  previewTools = false,
   requireAuth,
   service,
   sharing,
   metadataRateLimitMax = 12,
 }: {
   requireAuth: MiddlewareHandler<AuthHttpEnv>
+  previewTools?: boolean
   sharing: GiftSharing
   service: GiftService
   metadataRateLimitMax?: number
@@ -166,7 +168,7 @@ export function createGiftRoutes({
     if (user.externalIdentity?.provider !== 'max') throw new AppError(403, 'ROLE_FORBIDDEN', 'Откройте ссылку в MAX')
     return user.externalIdentity.id
   }
-  routes.openapi(createRoute({
+  if (previewTools) routes.openapi(createRoute({
     method: 'post', path: '/gift-guest/preview', security,
     request: { body: { content: json(giftShareCreatedSchema.extend({ giftId: z.uuid() })), required: true } },
     responses: { ...errors, 200: { description: 'Gift preview only', content: { 'image/webp': { schema: z.string() } } } },

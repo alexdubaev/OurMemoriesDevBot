@@ -100,7 +100,7 @@ export function GuestGiftsPage({ hostBridge, style, token, transport }: GuestGif
       <Typography as="p" role="alert" variant="memoryBody">Ссылка недоступна для этого профиля. Откройте её в MAX с нужного аккаунта или попросите новую.</Typography>
     ) : gifts === null ? (
       <section className="gift-card">
-        <Typography as="p" variant="memoryBody">Выберите подарок и забронируйте его. Другие гости увидят, что он занят. Для брони используется ваш профиль MAX.</Typography>
+        <Typography as="p" variant="memoryBody">Выберите подарок и забронируйте его. Другие гости увидят, что он занят. Бронь связана с вашим профилем MAX. По личной ссылке владелец увидит ваше имя.</Typography>
         <Typography as="p" tone="muted" variant="memoryCaption">Сохраните ссылку, чтобы вернуться к своим броням.</Typography>
         <button className="gift-button gift-button--primary" disabled={busy} onClick={() => void open()} type="button">
           <Typography as="span" variant="memoryButton">{busy ? 'Открываем…' : 'Открыть вишлист'}</Typography>
@@ -119,7 +119,8 @@ export function GuestGiftsPage({ hostBridge, style, token, transport }: GuestGif
       <ul className="gifts-list">
         {gifts.filter(g => filter === 'Все' || g.status === (filter === 'Свободные' ? 'free' : 'mine')).map((gift) => <li className="gift-card" key={gift.id}>
           <button aria-label={`${gift.title}. Открыть в магазине`} className="gift-card-link" onClick={() => shop(gift.url)} type="button">
-            <GuestPhoto id={gift.id} key={gift.version} token={token} transport={transport} />
+            {typeof location !== 'undefined' && location.hostname === 'test.memoly.ru' &&
+              <GuestPhoto id={gift.id} key={gift.version} token={token} transport={transport} />}
             <span className="gift-card-body">
               <Typography as="span" className="gift-card-title" variant="memoryBodyMedium">{gift.title}</Typography>
               <Typography as="span" className="gift-card-meta" variant="memoryCaption">{[gift.price, shopName(gift.url)].filter(Boolean).join(' · ')}</Typography>

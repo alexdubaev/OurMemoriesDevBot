@@ -35,6 +35,7 @@ function SharingSheet({ childId, familyId, onClose, onRevoke, transport }: Shari
   const [confirmId, setConfirmId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [loaded, setLoaded] = useState(false)
+  const preview = typeof location !== 'undefined' && location.hostname === 'test.memoly.ru'
   const username = import.meta.env.VITE_MAX_BOT_USERNAME
 
   async function update(action: 'load' | 'create' | 'circle' | 'revoke') {
@@ -45,7 +46,7 @@ function SharingSheet({ childId, familyId, onClose, onRevoke, transport }: Shari
       if (action === 'create' || action === 'circle') {
         setGroup(action === 'circle')
         const { token } = await createGiftShare(transport, familyId, childId, action === 'circle')
-        const link = location.hostname === 'test.memoly.ru'
+        const link = preview
           ? location.origin + '/api/v1/auth/preview#gift=' + token
           : createMaxGiftLink(token, username)
         if (!link) throw new Error('Invalid link')
@@ -86,7 +87,7 @@ function SharingSheet({ childId, familyId, onClose, onRevoke, transport }: Shari
   return <MemolyBottomSheet dismissible={!busy} onOpenChange={(next) => { if (!next && !busy) onClose() }} open>
     <div className="gift-form">
       <DrawerTitle className="gift-form-title">Гостевой доступ</DrawerTitle>
-      <DrawerDescription className="gift-form-subtitle">Гости увидят только подарки и их фото. Личную ссылку может принять один человек. Общую можно отправить в чат близких. У каждого будет своя бронь.</DrawerDescription>
+      <DrawerDescription className="gift-form-subtitle">{preview ? 'Гости увидят только подарки и их фото. Личную ссылку может принять один человек. Общую можно отправить в чат близких. У каждого будет своя бронь.' : 'Гость увидит только вишлист и сможет бронировать подарки. Ссылка закрепится за первым, кто примет её в MAX. Отправьте её одному человеку в личном чате.'}</DrawerDescription>
       {url ? <>
         <label className="gift-field">
           <Typography as="span" variant="memoryCaption">{group ? 'Общая ссылка' : 'Ссылка для одного гостя'} · принять за 7 дней</Typography>
@@ -103,9 +104,9 @@ function SharingSheet({ childId, familyId, onClose, onRevoke, transport }: Shari
       </> : username ? <><button className="gift-button gift-button--primary" disabled={busy || Boolean(confirmId)} onClick={() => void update('create')} type="button">
         <Typography as="span" variant="memoryButton">Создать ссылку на 7 дней</Typography>
       </button>
-      <button className="gift-button" disabled={busy || Boolean(confirmId)} onClick={() => void update('circle')} type="button">
+      {preview && <button className="gift-button" disabled={busy || Boolean(confirmId)} onClick={() => void update('circle')} type="button">
         <Typography as="span" variant="memoryButton">Общая ссылка на 7 дней</Typography>
-      </button></> : <Typography as="p" variant="memoryCaption">Ссылки MAX пока недоступны.</Typography>}
+      </button>}</> : <Typography as="p" variant="memoryCaption">Ссылки MAX пока недоступны.</Typography>}
       {notice ? <Typography as="p" className="gifts-notice" role="status" variant="memoryCaption">{notice}</Typography> : null}
       <button className="gift-button" disabled={busy} onClick={() => void update('load')} type="button">
         <Typography as="span" variant="memoryButton">{busy ? 'Обновляем…' : loaded ? 'Обновить список гостей' : 'Гости и приглашения'}</Typography>

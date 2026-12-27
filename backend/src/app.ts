@@ -96,6 +96,7 @@ export function createApp({
     notificationPilot: env,
   })
   const gifts = createGiftsModule({
+    previewTools,
     storage: storage.storage,
     db: prisma,
     familyAccess: families.access,

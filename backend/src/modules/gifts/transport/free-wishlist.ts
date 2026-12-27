@@ -6,8 +6,6 @@ import type { DbClient } from '../../../db'
 import { createFixedWindowRateLimit } from '../../../http/security'
 import { AppError } from '../../../http/errors'
 import type { GiftMetadataProvider } from '../application/ports'
-import { normalizeImage } from '../infrastructure/gift-metadata'
-import sharp from 'sharp'
 
 const digest = (s: string) => createHash('sha256').update(s).digest('base64url')
 const cookie = '__Host-wish'
@@ -15,15 +13,8 @@ const unavailable = () => new AppError(404, 'NOT_FOUND', 'Список недо�
 const conflict = () => new AppError(409, 'CONFLICT', 'Список изменился. Обновите его.')
 type Item = Omit<FreeList['items'][number], 'status'> & { holder: string | null }
 
-async function thumbnail(value: string) {
-  const clean = await normalizeImage(Buffer.from(value, 'base64'))
-  const bytes = await sharp(clean).resize(360, 360, { fit: 'inside' }).webp({ quality: 72 }).toBuffer()
-  if (bytes.length > 130_000) throw Error('Large image')
-  return bytes.toString('base64')
-}
-
 /** Separate, short-lived lists. No member, family, media key or MAX identity is accepted here. */
-export function freeWishlistRoutes(db: DbClient, origin: string, metadata: GiftMetadataProvider) {
+export function freeWishlistRoutes(db: DbClient, origin: string, metadata: GiftMetadataProvider, thumbnail: (data: string) => Promise<string>) {
   const routes = new Hono()
   routes.use('*', async (c, next) => {
     c.header('Cache-Control', 'private, no-store')
@@ -45,8 +36,8 @@ export function freeWishlistRoutes(db: DbClient, origin: string, metadata: GiftM
     const action = input.data
     const saved = c.req.header('Cookie')?.split(/;\s*/).find(v => v.startsWith(cookie + '='))?.slice(cookie.length + 1)
     const session = saved && /^[a-zA-Z0-9_-]{43}$/.test(saved) ? saved : randomBytes(32).toString('base64url')
-    if (saved !== session) {
-      if (action.action !== 'open') return c.body(null, 403)
+    if (saved !== session && action.action !== 'open') return c.body(null, 403)
+    if (saved !== session || action.action === 'create' || action.action === 'reserve') {
       c.header('Set-Cookie', cookie + '=' + session + '; Path=/; Max-Age=2592000; Secure; HttpOnly; SameSite=Lax')
     }
     const ownerHash = digest('owner:' + session)
