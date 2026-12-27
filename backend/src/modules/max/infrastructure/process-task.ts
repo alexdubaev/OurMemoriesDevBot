@@ -190,8 +190,22 @@ export function createMaxTaskProcessor(options: {
         const metadata = existing ? null : await (options.giftMetadata ?? createGiftMetadataProvider()).resolve(gift.url)
         const title = (metadata?.title?.startsWith('Ozon · артикул ') ? gift.title : metadata?.title)
           ?? gift.title ?? metadata?.title ?? `Подарок · ${gift.shop}`
-        const photo = metadata?.photo ? Buffer.from(metadata.photo.dataBase64, 'base64')
+        let photo = metadata?.photo ? Buffer.from(metadata.photo.dataBase64, 'base64')
           : !existing && gift.image ? await giftPreviewPhoto(gift.image, gift.shop) : null
+        // MAX can finish generating the link preview after the webhook arrives.
+        if (!existing && !photo && gift.shop === 'Ozon' && options.api?.getGiftPreview) {
+          const input = { messageId: source.messageId, senderId: source.senderSubject,
+            recipientId: String(source.recipientId), url: gift.url }
+          for (const delay of [0, 1500]) {
+            if (delay) await Bun.sleep(delay)
+            if (signal?.aborted) break
+            const timeout = AbortSignal.timeout(2500)
+            const image = await options.api.getGiftPreview(input, signal ? AbortSignal.any([signal, timeout]) : timeout)
+              .catch(() => null)
+            if (image && !signal?.aborted) photo = await giftPreviewPhoto(image, gift.shop)
+            if (photo) break
+          }
+        }
         const photoMediaId = source.plannedMemoryId
         if (!existing) {
           const bytes = photo ?? await giftPlaceholder()

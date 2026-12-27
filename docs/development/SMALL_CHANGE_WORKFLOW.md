@@ -1,5 +1,15 @@
 # Small change workflow
 
+## Default for small production fixes
+
+Use affected checks for bounded fixes across modules, including shop metadata, public product previews, parsing and copy. Assess actual behavior across the entire pending diff. File names and line counts alone do not decide risk. The four-literal MAX settings shortcut is optional and applies only to its own scope. If it does not apply, stop that shortcut and assess the ordinary release independently.
+
+1. Run `bash scripts/small-release-evidence.sh <live-backend-sha> <live-webapp-sha>` on a clean commit. Review both live bases, affected code and direct dependencies. The report only collects evidence.
+2. Run focused regression cases for the changed behavior and the affected typecheck. For example, a delayed Ozon preview requires matching MAX message, sender, recipient and product. Reuse the existing image validator and gift storage. Record the results in the PR.
+3. For an unchanged recovery model verify schema, storage, deployment inputs and rollback pair. If required, bind only the measured executable fingerprint in the existing exact attestations. Confirm the final report matches and retain host verification. Never extend a compatibility rule based on file size or an unverified hash.
+4. Keep FRONTEND for eligible UI and FULL for protected changes listed below. Keep normal PR, explicit production authorization, immutable release, rollback and public smoke steps. A small release can deploy the whole service without running the FULL test suite.
+
+
 Use this path when the location is known, the change is bounded, and it needs no product or architecture decision or uncertain ownership. Small work must not change actual auth, session, ACL, persistence, private-media, contract, dependency, deployment, recovery, scope/verifier safety logic, or other protected behavior. Read-only metadata preparation is not a protected logic change. Unresolved uncertainty stops for a concrete ruling; confirmed protected changes use FULL.
 
 One executor may implement an eligible change directly. Leave a short scenario and affected-check note. Skip separate scout, specification, planning document, and worker handoff when the surface is known. Use at most one independent short review when risk warrants it or an actual release gate requires it.

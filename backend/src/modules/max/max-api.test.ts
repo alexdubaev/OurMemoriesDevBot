@@ -12,6 +12,21 @@ function response(body: unknown, status = 200) {
 }
 
 describe('MAX API client', () => {
+  test('Ozon delayed preview requires the original dialog, message and product', async () => {
+    const input = { messageId: 'mid.1', senderId: '11', recipientId: '22', url: 'https://ozon.ru/t/loVvUT4' }
+    const image = 'https://i.oneme.ru/test'
+    const share = { type: 'share', payload: { url: input.url }, image_url: image }
+    const message = { sender: { user_id: 11 }, recipient: { user_id: 22, chat_type: 'dialog' },
+      body: { mid: input.messageId, attachments: [share] } }
+    const api = createMaxApi(token, { fetch: async () => response({ messages: [message] }) })
+    expect(await api.getGiftPreview!(input)).toBe(image)
+    for (const field of ['messageId', 'senderId', 'recipientId', 'url']) {
+      expect(await api.getGiftPreview!({ ...input, [field]: 'other' })).toBeNull()
+    }
+    message.recipient.chat_type = 'channel'
+    expect(await api.getGiftPreview!(input)).toBeNull()
+  })
+
   test('uses the pinned host and header-only token for identity', async () => {
     const requests: Request[] = []
     const api = createMaxApi(token, {
