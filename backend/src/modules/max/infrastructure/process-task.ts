@@ -7,6 +7,9 @@ import { TerminalTaskError } from '../../../outbox'
 import { createDetailedInviteStartResolver, createInviteStartResolver, createPrismaFamilyAccess, type DetailedInviteStartResolution, type FamilyScope } from '../../families'
 import { createSourceMemoryPublisher } from '../../memories'
 import type { MaxAcceptedEvent, MaxApiPort, MaxInboundEvent, MaxInboundAttachment, MaxResolvedMessage } from '../application/ports'
+import { createGiftMetadataProvider, GiftFailure, giftPlaceholder, giftPreviewPhoto, insertBotGift, type GiftMetadataProvider } from '../../gifts'
+import { MediaFailure } from '../../media'
+import { parseGiftShare } from '../application/gift-share'
 import { createMaxImageProcessor } from './process-image'
 import { createMaxVideoProcessor } from './process-video'
 import { createMaxVoiceProcessor } from './process-voice'
@@ -19,6 +22,8 @@ import { MaxProviderError } from './max-api'
 type PayloadCrypto = {
   decrypt<T>(payload: { ciphertext: Uint8Array; iv: Uint8Array; authTag: Uint8Array }): T
 }
+
+class StaleGiftSource extends Error {}
 
 const deniedText = 'Не удалось сохранить это сообщение в memoLy.'
 const unsupportedMediaText = 'Получено. Медиа пока не поддерживается — отправьте текстовую заметку.'
@@ -34,6 +39,7 @@ export function createMaxTaskProcessor(options: {
   resolveInviteStart?: (rawToken: string) => Promise<'active' | 'invalid'>
   resolveDetailedInviteStart?: (rawToken: string, maxSubject: string) => Promise<DetailedInviteStartResolution>
   api?: MaxApiPort
+  giftMetadata?: GiftMetadataProvider
   media?: ReturnType<typeof import('../../media').createMediaService>
   download?: (url: string, maxBytes: number, signal?: AbortSignal) => Promise<MaxDownloadedMedia>
   videoDownload?: (url: string, maxBytes: number, signal?: AbortSignal) => Promise<MaxVideoStream>
@@ -121,8 +127,8 @@ export function createMaxTaskProcessor(options: {
       }
       const parsed = parseChoicePayload(event.payload)
       const result = parsed ? await chooseMaxTarget(prisma, parsed.sourceId, parsed.index, event.userId) : 'denied'
-      await options.api?.answerCallback?.(event.callbackId, result === 'chosen' ? 'Семья выбрана. Сохраняем…' :
-        result === 'already_chosen' ? 'Семья для этого сообщения уже выбрана.' :
+      await options.api?.answerCallback?.(event.callbackId, result === 'chosen' ? 'Выбор принят. Сохраняем…' :
+        result === 'already_chosen' ? 'Выбор уже сделан.' :
         result === 'expired' ? 'Время выбора истекло. Отправьте материал заново.' : 'Этот выбор недоступен.')
       await prisma.maxInbox.updateMany({ where: { id: inbox.id, status: 'accepted' }, data: {
         status: 'processed', processedAt: new Date(), encryptedPayload: Buffer.alloc(0), encryptionIv: Buffer.alloc(0), encryptionAuthTag: Buffer.alloc(0),
@@ -164,6 +170,54 @@ export function createMaxTaskProcessor(options: {
         await isConfiguredMaxControlOwner(options.runtime, event.senderId)) {
       const response = await dbOwnerStart(prisma, inbox.id, event.senderId, inbox.botId.toString())
       return response ? 'done' : 'skipped'
+    }
+
+    const gift = event.kind === 'message_created' && !event.isChannel && !event.forwardedFrom &&
+      !event.hasAttachments && !event.attachments?.length ? parseGiftShare(event.text, event.giftPreview) : null
+    if (gift) {
+      const denyGift = async (text: string) => await deny(prisma, source, text) ? 'done' as const : 'skipped' as const
+      const result = await resolveMaxTarget(prisma, source, new Date(), false, true)
+      if (result.kind === 'pending') return 'done'
+      if (result.kind === 'expired') return expireMaxTarget(prisma, source.id, inbox.id, source.senderSubject)
+      if (result.kind !== 'target') return denyGift('Чтобы добавить подарок, откройте memoLy и выберите семью с правом добавления подарков.')
+      const { familyId, childId, userId } = result.target
+      const scope = { familyId, principal: { userId, sessionId: `max:${source.id}` } }
+      if (!options.media) return denyGift('Не удалось сохранить подарок. Добавьте его вручную в memoLy.')
+      try {
+        await access.requireFull(scope)
+        const existing = await prisma.gift.findFirst({ where: { familyId, childId, url: gift.url, boughtAt: null }, select: { id: true } })
+        const metadata = existing ? null : await (options.giftMetadata ?? createGiftMetadataProvider()).resolve(gift.url)
+        const title = (metadata?.title?.startsWith('Ozon · артикул ') ? gift.title : metadata?.title)
+          ?? gift.title ?? metadata?.title ?? `Подарок · ${gift.shop}`
+        const photo = metadata?.photo ? Buffer.from(metadata.photo.dataBase64, 'base64')
+          : !existing && gift.image ? await giftPreviewPhoto(gift.image, gift.shop) : null
+        const photoMediaId = source.plannedMemoryId
+        if (!existing) {
+          const bytes = photo ?? await giftPlaceholder()
+          await options.media.ingestTelegram(scope, {
+            assetId: photoMediaId, sourceKind: 'max', purpose: 'gift', kind: 'photo', contentType: 'image/webp',
+            byteSize: bytes.length, body: new Blob([new Uint8Array(bytes)]).stream(),
+          })
+        }
+        return await prisma.$transaction(async (tx) => {
+          const saved = await insertBotGift(tx, scope, { childId, url: gift.url, title, photoMediaId,
+            ...(metadata?.price ? { price: metadata.price } : {}) })
+          const changed = await tx.maxSource.updateMany({ where: { id: source.id, status: 'accepted', userId, familyId, childId },
+            data: { status: 'published' } })
+          if (!changed.count || !await markInboxProcessed(tx, inbox.id)) throw new StaleGiftSource()
+          const text = saved.duplicate ? `Этот подарок уже в вишлисте «${saved.childName}».`
+            : `Подарок добавлен в вишлист «${saved.childName}».${photo ? '' : ' Фото можно добавить в memoLy.'}`
+          await createResponseAndTask(tx, { inboxId: inbox.id, destinationUserId: source.senderSubject, kind: 'saved', text })
+          return 'done' as const
+        })
+      } catch (error) {
+        if (error instanceof StaleGiftSource) return 'skipped'
+        if (error instanceof GiftFailure || isExpectedAuthorizationFailure(error))
+          return denyGift(error instanceof GiftFailure && error.kind === 'invalid_input' ? error.message : 'Вишлист недоступен. Проверьте доступ к семье в memoLy.')
+        if (error instanceof MediaFailure && ['quota_exceeded', 'too_many_pending', 'upload_expired', 'invalid_file', 'forbidden'].includes(error.kind))
+          return denyGift('Не удалось сохранить фото подарка. Проверьте место в семейном хранилище и отправьте ссылку снова.')
+        throw error
+      }
     }
 
     let verifiedForward: MaxResolvedMessage | undefined

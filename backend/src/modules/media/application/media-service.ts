@@ -94,12 +94,14 @@ export class MediaService {
     byteSize: number
     body: ReadableStream<Uint8Array>
     sourceKind?: 'telegram' | 'max'
+    purpose?: 'memory' | 'gift'
   }) {
     await this.access.requireFull(scope)
     const now = this.now()
     const sourceKind = input.sourceKind ?? 'telegram'
+    const purpose = input.purpose ?? 'memory'
     let preparation = this.repository.findTrustedIngestion
-      ? await this.repository.findTrustedIngestion(scope, input.assetId, sourceKind)
+      ? await this.repository.findTrustedIngestion(scope, input.assetId, sourceKind, purpose)
       : await this.repository.findTelegramIngestion(scope, input.assetId)
     if (preparation?.kind === 'ready') return { asset: preparation.asset }
     if (preparation?.kind === 'forbidden') throw new MediaFailure('forbidden', 'Доступ к загрузке отозван')
@@ -115,7 +117,7 @@ export class MediaService {
           familyId: scope.familyId,
           userId: scope.principal.userId,
           sourceKind,
-          purpose: 'memory',
+          purpose,
           kind: input.kind,
           objectKey,
           declaredMime: input.contentType,
@@ -128,7 +130,7 @@ export class MediaService {
       } catch (error) {
         if (!isUniqueConstraint(error)) throw error
         const raced = this.repository.findTrustedIngestion
-          ? await this.repository.findTrustedIngestion(scope, input.assetId, sourceKind)
+          ? await this.repository.findTrustedIngestion(scope, input.assetId, sourceKind, purpose)
           : await this.repository.findTelegramIngestion(scope, input.assetId)
         if (raced) preparation = raced
         else throw error
@@ -143,7 +145,7 @@ export class MediaService {
       } else {
       preparation = { kind: 'pending', upload: {
         uploadId, assetId: input.assetId, familyId: scope.familyId, userId: scope.principal.userId,
-        sourceKind, purpose: 'memory', kind: input.kind, objectKey,
+        sourceKind, purpose, kind: input.kind, objectKey,
         declaredMime: input.contentType, byteSize: input.byteSize, expiresAt,
       } }
       }

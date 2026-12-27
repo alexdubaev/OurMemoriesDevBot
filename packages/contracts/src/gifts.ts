@@ -77,6 +77,7 @@ export const giftListResponseSchema = z.object({ gifts: z.array(giftDtoSchema) }
 
 export const createGiftRequestSchema = z
   .object({
+    childId: giftUuidSchema.optional(),
     title: giftTitleSchema,
     url: giftUrlSchema,
     price: giftPriceSchema.optional(),

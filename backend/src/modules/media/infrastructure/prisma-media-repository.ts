@@ -64,14 +64,14 @@ export class PrismaMediaRepository implements MediaRepository {
     })
   }
 
-  async findTrustedIngestion(scope: FamilyScope, assetId: string, sourceKind: 'telegram' | 'max'): Promise<FinalizePreparation | null> {
+  async findTrustedIngestion(scope: FamilyScope, assetId: string, sourceKind: 'telegram' | 'max', purpose: 'memory' | 'gift' = 'memory'): Promise<FinalizePreparation | null> {
     const asset = await this.db.mediaAsset.findFirst({
       where: {
         id: assetId,
         familyId: scope.familyId,
         uploaderId: scope.principal.userId,
         sourceKind,
-        purpose: 'memory',
+        purpose,
       },
       include: { variants: true, reservation: true },
     })

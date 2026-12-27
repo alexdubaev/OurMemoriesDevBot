@@ -29,6 +29,17 @@
 }
 .gifts-page *, .gifts-page *::before, .gifts-page *::after { box-sizing: border-box; }
 
+.gifts-children { display: flex; flex-wrap: wrap; gap: 8px; }
+.gifts-children button {
+  max-width: 100%; min-height: 44px; padding: 8px 16px; border-radius: 24px;
+  color: var(--gift-text); background: var(--gift-surface); border: 1px solid var(--gift-line);
+  cursor: pointer; overflow-wrap: anywhere;
+}
+.gifts-children button[aria-pressed="true"] {
+  color: var(--gift-accent); background: var(--gift-accent-soft); border-color: currentColor;
+}
+.gifts-children button:focus-visible { outline: 2px solid var(--gift-accent); outline-offset: 2px; }
+
 .gifts-header { display: flex; flex-direction: column; gap: 12px; padding: 6px 2px 0; }
 .gifts-title { margin: 0; overflow-wrap: anywhere; }
 

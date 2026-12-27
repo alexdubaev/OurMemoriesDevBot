@@ -9,6 +9,21 @@ type GiftEvidence = {
   updateBodies: Array<{ url?: string; photoMediaId?: string }>
 }
 
+test('switches between siblings without mixing their gifts', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/e2e/selected-family-app.harness.html?giftSiblings')
+  await startProductionFeed(page)
+  await page.getByRole('button', { name: 'Вишлист', exact: true }).click()
+  const choices = page.getByRole('group', { name: 'Чей вишлист' })
+  await expect(page.locator('.gift-card')).toHaveCount(1)
+  await expect(page.locator('.gift-card')).toContainText('Конструктор')
+  await choices.getByRole('button', { name: 'Миша' }).click()
+  await expect(page.locator('.gift-card')).toHaveCount(1)
+  await expect(page.locator('.gift-card')).toContainText('Паровоз')
+  await choices.getByRole('button', { name: 'Алиса' }).click()
+  await expect(page.locator('.gift-card')).toContainText('Конструктор')
+})
+
 test('gift editor stays open through dismissal attempts while save is pending', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.emulateMedia({ reducedMotion: 'reduce' })

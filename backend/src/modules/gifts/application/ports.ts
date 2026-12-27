@@ -26,8 +26,8 @@ export type GiftMetadataProvider = { resolve(url: string): Promise<GiftMetadataR
 
 export type GuestChange = { action: 'reserve' | 'cancel'; giftId: string; expectedVersion: number }
 export interface GiftSharing {
-  create(scope: FamilyScope): Promise<{ token: string }>
-  list(scope: FamilyScope): Promise<{ shares: Array<{
+  create(scope: FamilyScope, childId?: string): Promise<{ token: string }>
+  list(scope: FamilyScope, childId?: string): Promise<{ shares: Array<{
     id: string; name: string | null; createdAt: string; expiresAt: string
   }> }>
   revoke(scope: FamilyScope, id: string): Promise<void>

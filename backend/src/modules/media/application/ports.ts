@@ -97,7 +97,7 @@ export type MediaRepository = {
   }): Promise<void>
   findUpload?(scope: FamilyScope, uploadId: string): Promise<PendingMediaUpload | null>
   findTelegramIngestion(scope: FamilyScope, assetId: string): Promise<FinalizePreparation | null>
-  findTrustedIngestion?(scope: FamilyScope, assetId: string, sourceKind: 'telegram' | 'max'): Promise<FinalizePreparation | null>
+  findTrustedIngestion?(scope: FamilyScope, assetId: string, sourceKind: 'telegram' | 'max', purpose?: 'gift' | 'memory'): Promise<FinalizePreparation | null>
   discardTrustedSourceAssets?(input: { sourceKind: 'telegram' | 'max'; assetIds: string[]; now: Date }): Promise<void>
   prepareFinalize(scope: FamilyScope, uploadId: string, now: Date): Promise<FinalizePreparation>
   rejectUpload(scope: FamilyScope, uploadId: string, now: Date): Promise<void>

@@ -35,6 +35,7 @@ export class GiftService {
     const normalized = createGiftRequestSchema.parse(input)
     const payloadHash = createHash('sha256')
       .update(JSON.stringify({
+        childId: normalized.childId,
         title: normalized.title,
         url: normalized.url,
         price: normalized.price ?? null,

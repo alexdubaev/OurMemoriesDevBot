@@ -25,11 +25,11 @@ export class PrismaGiftSharing implements GiftSharing {
     })
   }
 
-  create(scope: FamilyScope) {
+  create(scope: FamilyScope, childId?: string) {
     return this.owner(scope, async (tx) => {
       const familyId = scope.familyId
       const child = await tx.child.findFirst({
-        where: { familyId, deletedAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true },
+        where: { familyId, deletedAt: null, ...(childId ? { id: childId } : {}) }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true },
       })
       if (!child) throw missing()
       const token = randomBytes(32).toString('base64url')
@@ -43,10 +43,10 @@ export class PrismaGiftSharing implements GiftSharing {
     })
   }
 
-  list(scope: FamilyScope) {
+  list(scope: FamilyScope, childId?: string) {
     return this.owner(scope, async (tx) => {
       const rows = await tx.giftShare.findMany({
-        where: { familyId: scope.familyId, OR: [{ identityId: { not: null } }, { expiresAt: { gt: this.now() } }] },
+        where: { familyId: scope.familyId, ...(childId ? { childId } : {}), OR: [{ identityId: { not: null } }, { expiresAt: { gt: this.now() } }] },
         orderBy: { createdAt: 'desc' },
         select: { id: true, createdAt: true, expiresAt: true, identity: { select: { user: { select: { displayName: true } } } } },
       })

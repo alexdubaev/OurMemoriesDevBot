@@ -83,12 +83,12 @@ export const cancelGiftReservation = versionAction('DELETE', 'reservation')
 export const markGiftBought = versionAction('POST', 'purchase')
 export const unmarkGiftBought = versionAction('DELETE', 'purchase')
 
-export function loadGiftShares(transport: AuthenticatedTransport, familyId: string, signal?: AbortSignal) {
-  return transport.request(`${giftsPath(familyId)}/shares`, giftSharesResponseSchema, { signal, timeoutMs: 15_000 })
+export function loadGiftShares(transport: AuthenticatedTransport, familyId: string, signal?: AbortSignal, childId?: string) {
+  return transport.request(`${giftsPath(familyId)}/shares${childId ? `?childId=${encodeURIComponent(childId)}` : ''}`, giftSharesResponseSchema, { signal, timeoutMs: 15_000 })
 }
 
-export function createGiftShare(transport: AuthenticatedTransport, familyId: string) {
-  return transport.request(`${giftsPath(familyId)}/shares`, giftShareCreatedSchema, { method: 'POST', body: {}, timeoutMs: 15_000 })
+export function createGiftShare(transport: AuthenticatedTransport, familyId: string, childId?: string) {
+  return transport.request(`${giftsPath(familyId)}/shares`, giftShareCreatedSchema, { method: 'POST', body: childId ? { childId } : {}, timeoutMs: 15_000 })
 }
 
 export async function revokeGiftShare(transport: AuthenticatedTransport, familyId: string, shareId: string) {

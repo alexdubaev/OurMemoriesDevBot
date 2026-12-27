@@ -13,6 +13,8 @@ import type { GiftMetadataProvider } from './application/ports'
 export { giftPrivacyMiddleware } from './transport/routes'
 export { GiftService } from './application/gift-service'
 export type { GiftRepository } from './application/ports'
+export { insertBotGift } from './infrastructure/prisma-gift-repository'
+export { createGiftMetadataProvider, giftProductShop, giftPreviewPhoto, giftPlaceholder } from './infrastructure/gift-metadata'
 export { GiftFailure } from './domain/errors'
 export type { GiftMetadataProvider } from './application/ports'
 

@@ -5,13 +5,13 @@ import { choiceWindowMs, loadPublishCandidates, readCandidates, lockBotActor, lo
 export type MaxTarget = { userId: string; familyId: string; childId: string }
 export type MaxTargetResult = { kind: 'target'; target: MaxTarget } | { kind: 'pending' | 'expired' | 'unavailable' }
 
-export async function resolveMaxTarget(db: DbClient, source: MaxSource, now = new Date(), isChannel = false): Promise<MaxTargetResult> {
+export async function resolveMaxTarget(db: DbClient, source: MaxSource, now = new Date(), isChannel = false, forGift = false): Promise<MaxTargetResult> {
   if (source.userId && source.familyId && source.childId) {
     return { kind: 'target', target: { userId: source.userId, familyId: source.familyId, childId: source.childId } }
   }
   if (source.choiceExpiresAt) return { kind: source.choiceExpiresAt > now ? 'pending' : 'expired' }
   if (isChannel) return resolveChannelTarget(db, source)
-  const found = await loadPublishCandidates(db, 'max', source.senderSubject)
+  const found = await loadPublishCandidates(db, 'max', source.senderSubject, forGift)
   if (!found || found.candidates.length === 0) return { kind: 'unavailable' }
   if (found.candidates.length > 1) {
     await db.$transaction(async (tx) => {
@@ -24,7 +24,7 @@ export async function resolveMaxTarget(db: DbClient, source: MaxSource, now = ne
       if (changed.count !== 1) return
       const response = await tx.maxOutgoingResponse.upsert({
         where: { inboxId_kind: { inboxId: source.inboxId, kind: 'family_choice' } },
-        create: { inboxId: source.inboxId, destinationUserId: BigInt(source.senderSubject), kind: 'family_choice', text: 'Выберите семью для этого сообщения. Выбор доступен 15 минут.' },
+        create: { inboxId: source.inboxId, destinationUserId: BigInt(source.senderSubject), kind: 'family_choice', text: forGift ? 'В чей вишлист добавить подарок? Выбор доступен 15 минут.' : 'Выберите семью для этого сообщения. Выбор доступен 15 минут.' },
         update: {}, select: { id: true },
       })
       await tx.taskOutbox.createMany({ data: [{ type: 'max:deliver-response', dedupeKey: `max-response:${response.id}`, payload: { responseId: response.id }, scheduledFor: now }], skipDuplicates: true })
@@ -116,7 +116,7 @@ export async function expireMaxTarget(db: DbClient, sourceId: string, inboxId: s
     } })
     if (BigInt(destinationUserId) > 0n) {
       const response = await tx.maxOutgoingResponse.upsert({ where: { inboxId_kind: { inboxId, kind: 'denied' } },
-        create: { inboxId, destinationUserId: BigInt(destinationUserId), kind: 'denied', text: 'Время выбора семьи истекло. Отправьте материал заново.' },
+        create: { inboxId, destinationUserId: BigInt(destinationUserId), kind: 'denied', text: 'Время выбора истекло. Отправьте материал заново.' },
         update: {}, select: { id: true } })
       await tx.taskOutbox.createMany({ data: [{ type: 'max:deliver-response', dedupeKey: `max-response:${response.id}`,
         payload: { responseId: response.id }, scheduledFor: now }], skipDuplicates: true })

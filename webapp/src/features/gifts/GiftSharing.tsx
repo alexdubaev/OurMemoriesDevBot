@@ -9,6 +9,7 @@ import { createMaxGiftLink } from '@/platform/max/host-bridge'
 import { createGiftShare, loadGiftShares, revokeGiftShare } from './api'
 
 type SharingProps = {
+  childId?: string
   familyId: string
   onRevoke: () => void
   transport: AuthenticatedTransport
@@ -26,7 +27,7 @@ export function GiftSharing(props: SharingProps) {
   </>
 }
 
-function SharingSheet({ familyId, onClose, onRevoke, transport }: SharingProps & { onClose: () => void }) {
+function SharingSheet({ childId, familyId, onClose, onRevoke, transport }: SharingProps & { onClose: () => void }) {
   const [shares, setShares] = useState<Share[]>([])
   const [url, setUrl] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -41,7 +42,7 @@ function SharingSheet({ familyId, onClose, onRevoke, transport }: SharingProps &
     setNotice(null)
     try {
       if (action === 'create') {
-        const { token } = await createGiftShare(transport, familyId)
+        const { token } = await createGiftShare(transport, familyId, childId)
         const link = createMaxGiftLink(token, username)
         if (!link) throw new Error('Invalid link')
         setUrl(link)
@@ -52,7 +53,7 @@ function SharingSheet({ familyId, onClose, onRevoke, transport }: SharingProps &
         setUrl(null)
         onRevoke()
       }
-      const result = await loadGiftShares(transport, familyId)
+      const result = await loadGiftShares(transport, familyId, undefined, childId)
       setShares(result.shares)
       setLoaded(true)
     } catch {

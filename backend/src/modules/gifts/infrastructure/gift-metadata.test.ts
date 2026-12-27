@@ -91,6 +91,19 @@ describe('gift metadata reader boundaries', () => {
     expect(requests.calls).toEqual(['https://ozon.ru/t/BS7WuOt', finalUrl])
   })
 
+  test('an Ozon redirect to a product preserves its SKU when the product page is unavailable', async () => {
+    const requests = fakeHttpsRequests([
+      { status: 301, headers: { location: 'https://www.ozon.ru/product/podarok-5633722392/' } },
+      { status: 403, headers: {}, body: '<title>Access denied</title>' },
+    ])
+    const provider = createGiftMetadataProvider({
+      resolveAll: async () => [{ address: '8.8.8.8', family: 4 }], request: requests.factory,
+    })
+    expect(await provider.resolve('https://ozon.ru/t/BXMlMjS')).toEqual({
+      status: 'partial', title: 'Ozon · артикул 5633722392', price: null, photo: null,
+    })
+  })
+
   test('follows a Yandex short link and selects only a Product Offer matching the resolved card ID', async () => {
     const finalUrl = 'https://market.yandex.ru/card/roskoshnaya-model-avtomobilya/5065536273'
     const product = {
@@ -101,7 +114,7 @@ describe('gift metadata reader boundaries', () => {
     }
     const requests = fakeHttpsRequests([
       { status: 302, headers: { location: finalUrl } },
-      { status: 200, headers: { 'content-type': 'text/html' }, body: `<link rel="canonical" href="${finalUrl}"><script type="application/ld+json">${JSON.stringify(product)}</script>` },
+      { status: 200, headers: { 'content-type': 'text/html', 'content-length': '2100000' }, body: `<link rel="canonical" href="${finalUrl}"><script type="application/ld+json">${JSON.stringify(product)}</script>`.padEnd(2_100_000) },
       { status: 200, headers: { 'content-type': 'image/jpeg' }, body: 'invalid image bytes' },
     ])
     const provider = createGiftMetadataProvider({
