@@ -1,7 +1,8 @@
+import { requireReview, installer, withBinding, parserOnly, settings, shareParser, shopReader, validSettings } from './release-risk.mjs'
 import { describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -766,4 +767,132 @@ describe('risk based verification', () => {
       rmSync(root, { recursive: true, force: true })
     }
   }, 30_000)
+})
+
+describe('production release planning', () => {
+  const sha = 'a'.repeat(64)
+  const anchor = '\t\t\t\t"$MONTH_PHOTO_RECOVERY_SHA:$MONTH_PHOTO_RECOVERY_RUNTIME_FINGERPRINT:b1204059bc9fc6f8782f85df9091bf4e7544d428e2f454694c9866c18d925e4a:s3-album-month-photos"\n'
+  test('only adds a single exact fingerprint, never rewrites another binding', () => {
+    const original = Buffer.from('before\n' + anchor + 'after\n')
+    const result = withBinding(original, sha)
+    expect(result.toString()).toBe('before\n' + anchor.replace(/[a-f0-9]{64}/, sha) + anchor + 'after\n')
+    expect(withBinding(result, sha).equals(result)).toBe(true)
+    expect(() => withBinding(original, sha + ';')).toThrow()
+    expect(() => withBinding(Buffer.from(anchor + anchor), sha)).toThrow()
+  })
+
+  test('review is mandatory and rejects a different release key or negative compatibility', () => {
+    const saved = process.env.MEMOLY_RELEASE_REVIEW
+    const dir = mkdtempSync(resolve(tmpdir(), 'memoly-review-'))
+    const path = resolve(dir, 'review')
+    const positive = 'RELEASE_KEY=' + sha + '\nREVIEWER_ID=fixture-reviewer\nPROTECTED_CHANGE=no\nROLLBACK_COMPATIBLE=yes\n'
+    try {
+      delete process.env.MEMOLY_RELEASE_REVIEW
+      expect(() => requireReview(sha)).toThrow()
+      process.env.MEMOLY_RELEASE_REVIEW = path
+      writeFileSync(path, positive)
+      expect(requireReview(sha)).toBe('fixture-reviewer')
+      expect(() => requireReview('b'.repeat(64))).toThrow()
+      writeFileSync(path, positive.replace('COMPATIBLE=yes', 'COMPATIBLE=no'))
+      expect(() => requireReview(sha)).toThrow()
+    } finally {
+      if (saved === undefined) delete process.env.MEMOLY_RELEASE_REVIEW
+      else process.env.MEMOLY_RELEASE_REVIEW = saved
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('bounds literal settings and leaves retrieval and persistence protected', () => {
+    const bytes = readFileSync(resolve(repositoryRoot, settings))
+    expect(validSettings(bytes)).toBe(true)
+    for (const suffix of ['\0', '\n', 'fetch("x")']) expect(validSettings(Buffer.concat([bytes, Buffer.from(suffix)]))).toBe(false)
+    for (const path of [installer, 'deploy/test/receive.sh', 'backend/src/modules/max/infrastructure/process-task.ts',
+      'backend/src/modules/max/application/ports.ts', 'backend/src/modules/gifts/infrastructure/prisma-gift-repository.ts',
+      'backend/src/modules/gifts/infrastructure/gift-metadata.ts', 'scripts/release-risk.mjs']) {
+      expect(classifyChanges([path])).toBe('full')
+    }
+    const fast = planFor('fast', [settings]).map(([name]) => name)
+    expect(fast).toContain('MAX share tests')
+  })
+
+  test('separates parser code from network and media boundaries and selects focused tests', () => {
+    for (const path of [shopReader, shareParser]) {
+      const file = readFileSync(resolve(repositoryRoot, path))
+      const marker = path === shopReader ? 'export function giftProductShop(' : 'export function parseGiftShare('
+      const change = text => Buffer.from(file.toString().replace(marker, marker + text))
+      expect(parserOnly(path, file, change(' /* parser edit */'))).toBe(true)
+      expect(parserOnly(path, file, change(' /* fetch */'))).toBe(false)
+      expect(parserOnly(path, file, Buffer.concat([Buffer.from('x'), file]))).toBe(false)
+      if (path === shopReader) expect(parserOnly(path, file, Buffer.concat([file, Buffer.from('x')]))).toBe(false)
+      const commands = planFor('standard', [path])
+      const files = commands.find(([name]) => name === 'Changed backend unit tests')[1][1]
+      expect(files).toHaveLength(2)
+      expect(files[1]).toEndWith(path === shopReader ? '/gift-metadata.test.ts' : '/webhook.test.ts')
+    }
+  })
+
+  test('clean commits distinguish exact bindings, accepted TEST, new deployment logic and reverted PR changes', () => {
+    const root = mkdtempSync(resolve(tmpdir(), 'memoly-release-risk-'))
+    const cli = resolve(repositoryRoot, 'scripts/verify-local.mjs')
+    function run(command, ...args) {
+      const r = spawnSync(command, args, { cwd: root, encoding: 'utf8' })
+      if (r.status !== (command === 'git' ? 0 : 2)) throw Error(r.stderr + r.stdout)
+      return r.stdout.trim()
+    }
+    const git = (...args) => run('git', ...args)
+    const commit = () => {
+      git('add', '.')
+      git('commit', '-qm', 'fixture')
+      return git('rev-parse', 'HEAD')
+    }
+    const put = (path, data) => {
+      mkdirSync(dirname(resolve(root, path)), { recursive: true })
+      writeFileSync(resolve(root, path), data)
+    }
+    try {
+      git('init', '-b', 'main')
+      git('config', 'user.name', 'Release fixture')
+      git('config', 'user.email', 'release@example.invalid')
+      git('config', 'core.autocrlf', 'false')
+      const original = readFileSync(resolve(repositoryRoot, installer))
+      put(installer, original)
+      put(settings, readFileSync(resolve(repositoryRoot, settings)))
+      const base = commit()
+      const dry = () => run('bun', cli, '--base', base, '--dry-run')
+      put('deploy/test/preview.ts', 'export {}')
+      const accepted = commit()
+      git('update-ref', 'refs/remotes/origin/main', accepted)
+      expect(dry()).toContain('accepted-test-only')
+      put(settings, readFileSync(resolve(repositoryRoot, settings), 'utf8').replace(/ozonMinWords = \d/, 'ozonMinWords = 5'))
+      const target = git('hash-object', settings)
+      const digest = createHash('sha256').update('100644 blob ' + target + '\t' + settings + '\0').digest('hex')
+      put(installer, withBinding(original, digest))
+      commit()
+      const ok = dry()
+      expect(ok).toContain('Profile: fast')
+      expect(ok).toContain('exact-binding')
+      expect(ok).toContain('bounded-settings')
+      expect(ok).toContain('Review required: RELEASE_KEY=')
+      const blocked = spawnSync('bun', [cli, '--base', base], { cwd: root, encoding: 'utf8', env: { ...process.env, MEMOLY_RELEASE_REVIEW: '' } })
+      expect(blocked.status).toBe(1)
+      expect(blocked.stderr).toContain('Missing independent')
+      expect(blocked.stdout).not.toContain('verification passed')
+      put(installer, withBinding(original, sha))
+      commit()
+      expect(dry()).toContain('Profile: full')
+      put(installer, Buffer.concat([withBinding(original, digest), Buffer.from('\nfalse\n')]))
+      commit()
+      expect(dry()).toContain('Profile: full')
+      put(installer, original)
+      put('deploy/test/preview.ts', 'modified')
+      commit()
+      expect(dry()).toContain('Profile: full')
+      put('deploy/test/preview.ts', 'export {}')
+      put('backend/src/modules/auth/session.ts', 'changed')
+      git('update-ref', 'refs/remotes/origin/main', commit())
+      rmSync(resolve(root, 'backend/src/modules/auth/session.ts'))
+      commit()
+      expect(dry()).toContain('REASON full backend/src/modules/auth/session.ts')
+    } finally { rmSync(root, { recursive: true, force: true }) }
+  }, 60000)
 })

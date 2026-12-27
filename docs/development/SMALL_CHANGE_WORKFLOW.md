@@ -1,14 +1,57 @@
 # Small change workflow
 
-## Default for small production fixes
+## Выбор проверок до разработки и до merge
 
-Use affected checks for bounded fixes across modules, including shop metadata, public product previews, parsing and copy. Assess actual behavior across the entire pending diff. File names and line counts alone do not decide risk. The four-literal MAX settings shortcut is optional and applies only to its own scope. If it does not apply, stop that shortcut and assess the ordinary release independently.
+Из корня чистого checkout после `git fetch origin main` укажите полные SHA реально работающих backend и webapp согласно [памятке Selectel](SELECTEL_RELEASE.md). SHA из GitHub не заменяет версии контейнеров.
 
-1. Run `bash scripts/small-release-evidence.sh <live-backend-sha> <live-webapp-sha>` on a clean commit. Review both live bases, affected code and direct dependencies. The report only collects evidence.
-2. Run focused regression cases for the changed behavior and the affected typecheck. For example, a delayed Ozon preview requires matching MAX message, sender, recipient and product. Reuse the existing image validator and gift storage. Record the results in the PR.
-3. For an unchanged recovery model verify schema, storage, deployment inputs and rollback pair. If required, bind only the measured executable fingerprint in the existing exact attestations. Confirm the final report matches and retain host verification. Never extend a compatibility rule based on file size or an unverified hash.
-4. Keep FRONTEND for eligible UI and FULL for protected changes listed below. Keep normal PR, explicit production authorization, immutable release, rollback and public smoke steps. A small release can deploy the whole service without running the FULL test suite.
+```sh
+node scripts/release-plan.mjs plan "$BACKEND" "$WEBAPP" backend/src/modules/max/application/gift-share.ts
+node scripts/release-plan.mjs plan "$BACKEND" "$WEBAPP"
+```
 
+Первая команда даёт предварительный прогноз с предполагаемыми путями. Вторая оценивает готовый коммит по содержимому. В отчёт входят обе версии прода и diff к актуальному origin/main, включая отмену чужих изменений. До merge сверить фактический diff, профиль и режим выкладки. Сомнительную границу разобрать до публикации.
+
+| Проверка | Как использовать |
+| --- | --- |
+| FAST | Текст, допустимые литералы настроек, косметика. Для настроек выполняются регрессии MAX. Для PROD UI действует отдельный FRONTEND. |
+| STANDARD | Обычная разработка. Для документированных парсеров — типы, тесты парсера и прямые зависимости. Независимое ревью подтверждает, что нет новых побочных эффектов и защищённых изменений. |
+| FULL | Доступ, данные, приватные медиа, контракты, зависимости, инфраструктура, логика выпуска, защиты или восстановления. Пример — изменение обработчика, который выбирает фото из личного сообщения и сохраняет его. |
+| FRONTEND | Только допустимый статический UI. Сохранить оба сравнения, квитанции, сборку, адресный браузерный сценарий и визуальную приёмку по памятке Selectel. |
+
+Путь в TEST и путь в PROD проверяются раздельно. Новые правки защиты TEST проходят FULL. Уже принятые в main файлы изолированного deploy/test не требуют повторного FULL при следующей публикации продукта. Ветка только с TEST не выкладывает PROD. Профиль проверок и серверный режим full независимы.
+
+### Независимое подтверждение
+
+Для STANDARD, подготовки новой привязки и принятия exact-binding независимый ревьюер сверяет обе базы, фактическое изменение и совместимость данных. Команда plan выдаёт RELEASE_KEY после коммита. Ключ включает origin/main, базы сравнения, все файлы и режимы с учётом единственной ожидаемой вставки. Передайте путь к внешнему текстовому файлу через переменную окружения `MEMOLY_RELEASE_REVIEW`. Формат из четырёх строк задаёт ревьюер.
+
+```text
+RELEASE_KEY=<ключ из plan>
+REVIEWER_ID=<проверяемый идентификатор независимого ревьюера>
+PROTECTED_CHANGE=no
+ROLLBACK_COMPATIBLE=yes
+```
+
+Автор не создаёт подтверждение сам. Отметьте источник и результат ревью в PR. Файл фиксирует решение, личность подтверждает сам процесс ревью. При наличии защищённого риска выполняется FULL. Новый код или новая база меняют ключ. После squash при выполнении условий переноса evidence запишите фактическое равенство деревьев и исходные базы в PR. Не выдавайте старый ключ за новый и не выполняйте повторно check при подтверждённом переносе.
+
+### Точная привязка отката
+
+Команда `node scripts/release-plan.mjs prepare "$BACKEND" "$WEBAPP"` предназначена для малого серверного изменения после проверки совместимости. Она оставляет одну незакоммиченную строку в существующем списке точных привязок. Вручную сверить пару образов, схему, миграции, хранилище, установщик и отсутствие изменений защит. Зафиксировать строку в этой же ветке, повторить plan. Только побайтовое совпадение с вычисленной вставкой получает правило exact-binding. Само правило не снижает профиль продуктовых файлов. Изменение кода защиты или неизвестная модель восстановления требует отдельного разбора. Команда не подтверждает готовность хоста.
+
+### Выполнение
+
+```sh
+node scripts/release-plan.mjs check "$BACKEND" "$WEBAPP" standard
+```
+
+Последний аргумент — ожидаемый результат планирования (`fast`, `standard` или `full`). При несовпадении проверки не начинаются. Процедура использует общий верификатор. Для защищённого риска, обнаруженного на ревью поверх меньшего профиля, выполнить `bun run verify:local --base "$BACKEND" --frontend-base "$WEBAPP" --profile full --reason "<конкретный риск>"`. Для FRONTEND использовать раздел 3 памятки. Прогноз, dry-run и отчёт об отпечатке не дают PASS.
+
+Записать в PR обе базы, main, SHA и дерево кандидата, фактические команды и их результаты. При неизменных исходниках применять правила переноса после squash из AGENTS.md. Не повторять те же проверки после одного только merge. При изменении базы, кода или окружения заново определить затронутые проверки. Подтвердить разрешение на PROD, затем выполнить выпуск по памятке, включая проверку отката и публичного адреса.
+
+## Повторное использование окружения
+
+Для локальной Linux-проверки выделены контейнеры `memo-risk-320` и `memo-risk-pg-320`. PostgreSQL 18 работает с синтетическими данными в tmpfs. Запускать БД первой, затем runner. Перед использованием подтвердить изоляцию и чистоту `/tmp/qa`, доставить объекты Git bundle из актуального checkout, обновить origin/main обычным fast-forward, перейти в detached HEAD точного проверяемого SHA. Сверить tree с основным checkout. Во время запуска запрещены параллельные операции в этом runner.
+
+Использовать проверенный Node 22 из `/opt/node-v22.23.4-linux-x64/bin`, Bun 1.4 и браузеры в `/opt/playwright`. Не переносить файлы .env. Для тестов указать только выделенную базу с суффиксом _test. Проверить `bun install --frozen-lockfile` при изменении зависимостей или состояния окружения, переиспользовать локальный кэш. После проверки остановить runner и БД. Повторно используются инструменты и зависимости, а не неподтверждённые результаты старых прогонов.
 
 Use this path when the location is known, the change is bounded, and it needs no product or architecture decision or uncertain ownership. Small work must not change actual auth, session, ACL, persistence, private-media, contract, dependency, deployment, recovery, scope/verifier safety logic, or other protected behavior. Read-only metadata preparation is not a protected logic change. Unresolved uncertainty stops for a concrete ruling; confirmed protected changes use FULL.
 
