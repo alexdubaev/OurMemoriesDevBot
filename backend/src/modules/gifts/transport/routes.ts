@@ -141,16 +141,17 @@ export function createGiftRoutes({
     familyId,
   })
 
+  const shareChild = z.object({ childId: z.uuid().optional() }).strict()
   const sharePath = '/families/{familyId}/gifts/shares'
   routes.openapi(createRoute({
-    method: 'get', path: sharePath, security, request: { params: giftsParamsSchema },
+    method: 'get', path: sharePath, security, request: { params: giftsParamsSchema, query: shareChild },
     responses: { ...errors, 200: { content: json(giftSharesResponseSchema), description: 'Owner access list' } },
-  }), async (c) => c.json(await executeGift(() => sharing.list(scope(c.var.user, c.req.valid('param').familyId))), 200))
+  }), async (c) => c.json(await executeGift(() => sharing.list(scope(c.var.user, c.req.valid('param').familyId), c.req.valid('query').childId)), 200))
   routes.openapi(createRoute({
     method: 'post', path: sharePath, security,
-    request: { params: giftsParamsSchema, body: { content: json(z.object({}).strict()), required: true } },
+    request: { params: giftsParamsSchema, body: { content: json(shareChild), required: true } },
     responses: { ...errors, 201: { content: json(giftShareCreatedSchema), description: 'One personal invitation' } },
-  }), async (c) => c.json(await executeGift(() => sharing.create(scope(c.var.user, c.req.valid('param').familyId))), 201))
+  }), async (c) => c.json(await executeGift(() => sharing.create(scope(c.var.user, c.req.valid('param').familyId), c.req.valid('json').childId)), 201))
   routes.openapi(createRoute({
     method: 'delete', path: '/families/{familyId}/gifts/shares/{shareId}', security,
     request: { params: giftsParamsSchema.extend({ shareId: z.uuid() }) },

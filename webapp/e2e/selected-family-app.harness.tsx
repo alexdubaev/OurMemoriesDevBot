@@ -40,7 +40,8 @@ const family = { id: familyId, name: 'Семья Алисы', timezone: 'Europe/
 const secondFamily = { id: secondFamilyId, name: 'Семья Миши', timezone: 'Europe/Moscow', ownerUserId: userId }
 const child = { id: childId, name: 'Алиса', birthDate: '2024-01-17', sex: 'girl', avatarMediaId: avatarMediaId as string | null, avatarCrop: null as { x: number; y: number; width: number; height: number } | null, version: 1, isComplete: true }
 const secondChild = { id: secondChildId, name: 'Миша', birthDate: '2023-08-04', sex: 'boy', avatarMediaId: secondAvatarMediaId as string | null, avatarCrop: null as { x: number; y: number; width: number; height: number } | null, version: 1, isComplete: true }
-const familyResponse = { family, child: params.has('noChild') ? null : child }
+const familyResponse = { family, child: params.has('noChild') ? null : child,
+  ...(params.has('giftSiblings') ? { children: [child, secondChild] } : {}) }
 const secondFamilyResponse = { family: secondFamily, child: secondChild }
 const member = { userId, avatarPath: null, displayName: 'Synthetic owner', familyDisplayName: null, role: params.has('viewer') ? 'viewer' : 'full', isOwner: !params.has('viewer'), joinedAt: '2026-10-01T00:00:00.000Z', version: 1 }
 const members = [member]
@@ -176,7 +177,9 @@ const transport = {
     }
     if (path === `/api/v1/families/${familyId}/gifts`) {
       if (params.has('giftAccessDenied')) throw new ApiRequestError(404, 'NOT_FOUND', 'Family membership revoked')
-      return schema.parse({ gifts: [...createdGifts, currentGift] })
+      const siblingGifts = params.has('giftSiblings')
+        ? [{ ...giftFixture, id: '87555555-5555-4555-8555-555555555555', childId: secondChild.id, title: 'Паровоз' }] : []
+      return schema.parse({ gifts: [...createdGifts, currentGift, ...siblingGifts] })
     }
     if (path === `/api/v1/families/${familyId}/gifts/${giftId}` && options?.method === 'PATCH') {
       ;(window as typeof window & { __selectedFamilyGiftSaveStarted?: boolean }).__selectedFamilyGiftSaveStarted = true

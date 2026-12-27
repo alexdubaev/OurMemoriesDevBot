@@ -23,6 +23,7 @@ import { createMaxVideoStreamDownload, MaxMediaDownloadError } from './infrastru
 import { createMaxApi, MaxProviderError } from './infrastructure/max-api'
 import { MaxChannelProviderError } from './infrastructure/max-channel-provider'
 import { PrismaMaxRepository } from './infrastructure/prisma-max-repository'
+import { parseGiftShare } from './application/gift-share'
 import { normalizeMaxUpdate } from './transport/update-mapping'
 import { createMaxWebhook } from './transport/webhook'
 import { MemoryService, PrismaMemoryRepository, createSourceMemoryPublisher } from '../memories'
@@ -90,6 +91,64 @@ describe('MAX durable capture', () => {
     activeStorageRoots.clear()
   })
   afterAll(async () => { await lockMonitor.end(); await prisma.$disconnect() })
+
+  test('MAX wishlist recognizes only one product card and leaves notes and other stores alone', () => {
+    expect(parseGiftShare('https://ozon.ru/t/BXMlMjS')?.shop).toBe('Ozon')
+    expect(parseGiftShare('Ботинки\nhttps://market.yandex.ru/cc/Bw7p25')?.title).toBe('Ботинки')
+    expect(parseGiftShare('https://www.wildberries.ru/catalog/859795006/detail.aspx')?.shop).toBe('Wildberries')
+    for (const text of ['https://shop.example/item', 'https://ozon.ru/', 'https://ozon.ru.attacker.example/t/abc',
+      'https://ozon.ru/t/abc https://market.yandex.ru/cc/Bw7p25', 'Сегодня купили https://ozon.ru/t/abc']) {
+      expect(parseGiftShare(text)).toBeNull()
+    }
+  })
+
+  test('MAX wishlist saves a private share once, then requires its sender to choose a live child', async () => {
+    const fixture = await imageFixture('77', 'gift')
+    try {
+      const url = 'https://ozon.ru/t/BXMlMjS'
+      let lookups = 0
+      const process = createMaxTaskProcessor({ runtime: fixture.runtime, crypto, media: fixture.media,
+        giftMetadata: { resolve: async () => {
+          lookups++
+          return { status: 'partial', title: 'Ozon · артикул 5633722392', price: null, photo: null }
+        } } })
+      const send = async (mid: string) => {
+        const body = { mid, text: url, attachments: [{ type: 'share', payload: { url }, title: 'Новогодний набор' }] }
+        const update = { ...textUpdate, message: { ...textUpdate.message, body } }
+        const result = await webhook.request('/webhooks/max', { method: 'POST', headers, body: JSON.stringify(update) })
+        expect(result.status).toBe(200)
+        const source = await prisma.maxSource.findFirstOrThrow({ where: { messageId: mid } })
+        await process({ inboxId: source.inboxId })
+        return source
+      }
+      const first = await send('gift-1')
+      expect(await process({ inboxId: first.inboxId })).toBe('skipped')
+      await send('gift-2')
+      expect(await prisma.gift.count()).toBe(1)
+      expect(await prisma.gift.findFirstOrThrow({ include: { photoMedia: true } })).toMatchObject({
+        title: 'Новогодний набор', url, childId: fixture.childId,
+        photoMedia: { purpose: 'gift', originalStatus: 'stored', sourceKind: 'max' },
+      })
+      const second = await prisma.child.create({ data: { familyId: fixture.familyId, displayName: 'Второй' } })
+      const other = await send('gift-3')
+      const pending = await prisma.maxSource.findUniqueOrThrow({ where: { id: other.id } })
+      const candidates = readCandidates(pending.choiceCandidates)
+      expect(candidates.map((item) => item.name)).toContain('Второй')
+      const choose = async (userId: string) => {
+        const callback = await accept({ kind: 'family_choice', callbackId: randomUUID(), userId,
+          payload: choicePayload(other.id, candidates.findIndex((item) => item.childId === second.id)), occurredAt: new Date().toISOString() })
+        await process({ inboxId: callback.inboxId })
+      }
+      await choose('78')
+      expect((await prisma.maxSource.findUniqueOrThrow({ where: { id: other.id } })).childId).toBeNull()
+      expect(lookups).toBe(1)
+      await choose('77')
+      await process({ inboxId: other.inboxId })
+      expect(await prisma.gift.count({ where: { childId: second.id } })).toBe(1)
+      expect(await prisma.memory.count()).toBe(0)
+      expect((await prisma.maxInbox.findUniqueOrThrow({ where: { id: other.inboxId } })).encryptedPayload).toHaveLength(0)
+    } finally { await fixture.cleanup() }
+  })
 
   test('atomically persists a text event, logical response, and UUID-only tasks', async () => {
     const response = await webhook.request('/webhooks/max', { method: 'POST', headers, body: JSON.stringify(textUpdate) })

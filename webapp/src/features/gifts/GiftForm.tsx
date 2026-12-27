@@ -60,6 +60,7 @@ export type GiftFormTarget = { mode: 'create' } | { mode: 'edit'; gift: GiftDto 
 export type GiftFormSheetProps = {
   accountId: string
   familyId: string
+  childId?: string
   /** The sheet only opens on the visible tab. */
   open: boolean
   onClose: () => void
@@ -80,7 +81,7 @@ export function GiftFormSheet({ open, onClose, target, ...props }: GiftFormSheet
   )
 }
 
-function GiftFormBody({ accountId, familyId, onBusyChange, onClose, onSaved, onStale, scopeKey, target, transport }: Omit<GiftFormSheetProps, 'open' | 'target'> & { target: GiftFormTarget; onBusyChange: (busy: boolean) => void }) {
+function GiftFormBody({ accountId, childId, familyId, onBusyChange, onClose, onSaved, onStale, scopeKey, target, transport }: Omit<GiftFormSheetProps, 'open' | 'target'> & { target: GiftFormTarget; onBusyChange: (busy: boolean) => void }) {
   const uiVersion = useContext(UiVersionContext)
   const editing = target.mode === 'edit' ? target.gift : null
   const ids = { url: useId(), title: useId(), price: useId(), photo: useId() }
@@ -334,7 +335,7 @@ function GiftFormBody({ accountId, familyId, onBusyChange, onClose, onSaved, onS
       setSaveProgress('Сохраняем подарок…')
       if (!editing) {
         const body: CreateGiftRequest = {
-          title: savedTitle, url: cleanUrl, ...(cleanPrice ? { price: cleanPrice } : {}), photoMediaId: photoMediaId!,
+          ...(childId ? { childId } : {}), title: savedTitle, url: cleanUrl, ...(cleanPrice ? { price: cleanPrice } : {}), photoMediaId: photoMediaId!,
         }
         const signature = JSON.stringify(body)
         if (attempt.current?.signature !== signature) attempt.current = { key: createIdempotencyKey(), signature }

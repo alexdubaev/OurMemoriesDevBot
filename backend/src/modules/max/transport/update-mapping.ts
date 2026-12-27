@@ -1,3 +1,4 @@
+import { parseGiftShare } from '../application/gift-share'
 import type { MaxAcceptedEvent, MaxInboundAttachment } from '../application/ports'
 import { readMaxInt64AtPath, readMaxStringAtPath } from '../application/channel-protocol'
 
@@ -249,6 +250,20 @@ function normalizeMessage(input: Record<string, unknown>, occurredAt: string, ra
   const attachments = Array.isArray(body.attachments) ? body.attachments.map((attachment) => normalizeAttachment(attachment)) : []
   const text = body.text === null || body.text === undefined ? null :
     typeof body.text === 'string' ? body.text : (() => { throw new Error('Invalid MAX message text') })()
+  const share = isDialog && Array.isArray(body.attachments) && body.attachments.length === 1 ? body.attachments[0] : null
+  if (isRecord(share) && share.type === 'share' && isRecord(share.payload)) {
+    const preview = {
+      url: typeof share.payload.url === 'string' ? share.payload.url : undefined,
+      title: typeof share.title === 'string' ? share.title : undefined,
+      image: typeof share.image_url === 'string' ? share.image_url : undefined,
+    }
+    const gift = parseGiftShare(text, preview)
+    if (gift && sender) return {
+      kind: 'message_created', senderId: String(sender.user_id), recipientId: String(message.recipient.user_id),
+      messageId, occurredAt, text: gift.url, attachments: [],
+      giftPreview: { url: gift.url, title: gift.title, image: gift.image },
+    }
+  }
   return {
     kind: 'message_created', senderId: sender ? String(sender.user_id) : '0', recipientId: isChannel ? channelChatId! : String(message.recipient.user_id),
     messageId, occurredAt, text, attachments, ...(isChannel ? { isChannel: true } : {}),

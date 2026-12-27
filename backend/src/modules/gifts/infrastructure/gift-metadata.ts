@@ -148,11 +148,19 @@ export function selectBasketHost(routing: RoutingMap | null, vol: number): Routi
 }
 
 async function readOzon(url: URL, deadline: number, reader: MetadataReader): Promise<ProductMetadata | null> {
-  if (!(/^\/(?:product\/)?[^/]+-\d+(?:\/|$)/i.test(url.pathname) || /^\/t\/[a-z\d]+\/?$/i.test(url.pathname))) return null
-  const fetched = await reader(url.toString(), new Set(['ozon.ru', 'www.ozon.ru']), MAX_HTML_BYTES, deadline, 'text/html')
-  const data = parseProductHtml(fetched.body.toString('utf8'), fetched.url)
-  if (!data?.title) return null
-  return data
+  if (giftProductShop(url.href) !== 'Ozon') return null
+  let id = ozonProductId(url.pathname)
+  try {
+    const fetched = await reader(url.href, new Set(['ozon.ru', 'www.ozon.ru']), MAX_HTML_BYTES, deadline, 'text/html', (target) => {
+      const next = ozonProductId(target.pathname)
+      if (!id && next) id = next
+    })
+    if (id && ozonProductId(fetched.url.pathname) === id) {
+      const data = parseProductHtml(fetched.body.toString('utf8'), fetched.url)
+      if (data?.title) return data
+    }
+  } catch { /* The short link can identify the product even when its page is unavailable. */ }
+  return id ? { title: `Ozon · артикул ${id}`, price: null, image: null } : null
 }
 
 async function readYandex(url: URL, deadline: number, reader: MetadataReader): Promise<ProductMetadata | null> {
@@ -160,6 +168,19 @@ async function readYandex(url: URL, deadline: number, reader: MetadataReader): P
   const fetched = await reader(url.toString(), new Set(['market.yandex.ru']), MAX_HTML_BYTES, deadline, 'text/html')
   if (!isYandexProductPath(fetched.url.pathname) || /\/showcaptcha\/?$/i.test(fetched.url.pathname)) return null
   return parseYandexProductHtml(fetched.body.toString('utf8'), fetched.url)
+}
+
+export function giftProductShop(value: string) {
+  const match = recognizeGiftShop(value)
+  if (!match || match.url.hostname.endsWith('.')) return null
+  const path = match.url.pathname
+  if (match.shop === 'wildberries') return /^\/catalog\/[1-9]\d{0,14}(?:\/detail\.aspx)?\/?$/i.test(path) ? 'Wildberries' : null
+  if (match.shop === 'ozon') return /^\/t\/[a-z\d]+\/?$/i.test(path) || ozonProductId(path) ? 'Ozon' : null
+  return /^\/cc\/[a-z\d]+\/?$/i.test(path) || isYandexProductPath(path) ? 'Яндекс Маркет' : null
+}
+
+function ozonProductId(path: string) {
+  return path.match(/^\/(?:product\/(?:[^/]+-)?|[^/]+-)([1-9]\d{5,14})\/?$/i)?.[1]
 }
 
 function isYandexProductPath(pathname: string): boolean {
@@ -274,13 +295,13 @@ export function parseProductHtml(html: string, requested: URL): ProductMetadata 
   if (data.canonical) {
     try {
       const canonical = new URL(data.canonical, requested)
-      const canonicalId = canonical.pathname.match(/-(\d+)(?:\/|$)/)?.[1]
-      const requestedId = requested.pathname.match(/-(\d+)(?:\/|$)/)?.[1]
+      const canonicalId = ozonProductId(canonical.pathname)
+      const requestedId = ozonProductId(requested.pathname)
       if (!isAllowedMetadataUrl(canonical.toString(), new Set(['ozon.ru', 'www.ozon.ru']))
         || !canonicalId || canonicalId !== requestedId) return null
     } catch { return null }
   }
-  const productId = requested.pathname.match(/-(\d+)(?:\/|$)/)?.[1]
+  const productId = ozonProductId(requested.pathname)
   if (!productId) return null
   const product = data.scripts.map(parseJson<unknown>).map((value) => findProduct(value, productId)).find(Boolean)
   if (!product) return null
@@ -334,7 +355,7 @@ function cleanProductTitle(value: unknown): string | null {
   if (typeof value !== 'string') return null
   const normalized = value.replace(/<[^>]*>/g, ' ').replace(/[\s\u00a0]+/g, ' ').trim()
   if (!normalized || /captcha|challenge|access denied/i.test(normalized)) return null
-  return Array.from(normalized).slice(0, 120).join('')
+  return normalized.slice(0, 120).replace(/[\uD800-\uDBFF]$/, '').trim() || null
 }
 
 function parseJson<T>(bytes: Buffer | string): T | null {
@@ -367,6 +388,7 @@ export function createSecureMetadataReader(dependencies: MetadataReaderDependenc
     maxBytes: number,
     deadline: number,
     accept = 'application/json,image/webp,image/jpeg,image/png,text/html;q=0.9,*/*;q=0.1',
+    onRedirect?: (destination: URL) => void,
   ): Promise<{ body: Buffer; url: URL }> {
     let url = new URL(value)
     for (let hop = 0; hop <= REDIRECTS; hop++) {
@@ -376,6 +398,7 @@ export function createSecureMetadataReader(dependencies: MetadataReaderDependenc
         if (hop === REDIRECTS || !response.location) throw new Error('Too many redirects')
         const destination = metadataRedirectTarget(response.location, url, allowedHosts)
         if (!destination) throw new Error('Redirect outside allowlist')
+        onRedirect?.(destination)
         url = destination
         continue
       }
@@ -387,6 +410,24 @@ export function createSecureMetadataReader(dependencies: MetadataReaderDependenc
 }
 
 const secureGet = createSecureMetadataReader()
+
+export async function giftPreviewPhoto(value: string, shop: string): Promise<Buffer | null> {
+  const hosts = new Set(['i.oneme.ru', 'pimg.mycdn.me'])
+  if (shop === 'Ozon') hosts.add('ir.ozone.ru')
+  if (shop === 'Яндекс Маркет') hosts.add('avatars.mds.yandex.net')
+  const url = isAllowedMetadataUrl(value, hosts)
+  if (!url) return null
+  const deadline = Date.now() + 4000
+  try {
+    const image = await secureGet(url.href, new Set([url.hostname]), MAX_IMAGE_BYTES, deadline)
+    return await raceUntil(normalizeImage(image.body), deadline)
+  } catch { return null }
+}
+
+export function giftPlaceholder() {
+  const icon = '<svg width="320" height="320" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="320" fill="#f3efff"/><g stroke="#7256b2" fill="none" stroke-width="10" stroke-linejoin="round"><path d="M92 150v78h136v-78M78 116h164v34H78zM160 116v112M160 116C60 116 126 36 160 116C194 36 260 116 160 116Z"/></g></svg>'
+  return sharp(Buffer.from(icon)).webp().toBuffer()
+}
 
 function pinnedHttpsRequest(
   url: URL,
@@ -438,11 +479,22 @@ function pinnedHttpsRequest(
           return
         }
         if (res.headers['content-encoding'] && res.headers['content-encoding'] !== 'identity') { res.destroy(); finish(new Error('Compressed upstream response rejected')); return }
+        // Market places complete JSON-LD near the start of large product pages.
+        // Consume only the bounded HTML prefix. Never truncate images or arbitrary responses.
+        const cardPrefix = status === 200 && accept === 'text/html' && url.hostname === 'market.yandex.ru'
+          && isYandexProductPath(url.pathname) && /^text\/html\b/i.test(res.headers['content-type'] ?? '')
         const declared = Number(res.headers['content-length'])
-        if (Number.isFinite(declared) && declared > maxBytes) { res.destroy(); finish(new Error('Upstream body too large')); return }
+        if (!cardPrefix && Number.isFinite(declared) && declared > maxBytes) { res.destroy(); finish(new Error('Upstream body too large')); return }
         const chunks: Buffer[] = []
         let total = 0
         res.on('data', (chunk: Buffer) => {
+          if (settled) return
+          if (cardPrefix && chunk.length >= maxBytes - total) {
+            chunks.push(chunk.subarray(0, maxBytes - total))
+            finish(undefined, { status, body: Buffer.concat(chunks) })
+            res.destroy()
+            return
+          }
           try { total = appendBoundedResponseChunk(chunks, chunk, total, maxBytes) }
           catch { res.destroy(); finish(new Error('Upstream body too large')) }
         })

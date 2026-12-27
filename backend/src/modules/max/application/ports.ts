@@ -120,6 +120,7 @@ export type MaxInboundEvent =
       messageId: string
       occurredAt: string
       text: string | null
+      giftPreview?: { url?: string; title?: string; image?: string }
       attachments?: MaxInboundAttachment[]
       /** @deprecated compatibility for pre-MAX-06 callers; normalized events always include attachments. */
       hasAttachments?: boolean

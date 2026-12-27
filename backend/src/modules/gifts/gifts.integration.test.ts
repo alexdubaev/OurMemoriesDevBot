@@ -256,6 +256,27 @@ describe('Gift wishlist API', () => {
     return { userId, token: await signAccessToken({ sub: userId, sessionId: session.id }, env) }
   }
 
+  test('manual gifts and guest links stay on the selected child, including a non-marketplace URL', async () => {
+    const { owner, family } = await familyWithMembers()
+    const first = await createGift(owner, family.id, 'Книга')
+    const oldToken = await createShare(owner, family.id)
+    const { id: childId } = await prisma.child.create({ data: { familyId: family.id, displayName: 'Второй' } })
+    const photoMediaId = await giftPhoto(owner, family.id)
+    const input = { childId, title: 'Барабан', url: 'https://shop.example/item', photoMediaId }
+    const path = gifts(family.id)
+    expect((await api(owner, 'POST', path, { ...input, childId: randomUUID() }, randomUUID())).status).toBe(409)
+    const added = await api(owner, 'POST', path, input, randomUUID())
+    expect(added.body.gift).toMatchObject(input)
+    expect((await api(owner, 'GET', path)).body.gifts).toHaveLength(2)
+    const share = await api(owner, 'POST', path + '/shares', { childId })
+    expect(share.status).toBe(201)
+    expect((await api(owner, 'GET', path + '/shares?childId=' + childId)).body.shares).toHaveLength(1)
+    const guest = await maxGuest('Анна')
+    const open = async (token: string) => (await api(guest, 'POST', '/api/v1/gift-guest/open', { token })).body.gifts
+    expect(await open(oldToken)).toEqual([expect.objectContaining({ id: first.id })])
+    expect(await open(share.body.token)).toEqual([expect.objectContaining({ id: added.body.gift.id })])
+  })
+
   test('wishlist follows the oldest live child and profile removal preserves gifts by refusing deletion', async () => {
     const { owner, family } = await familyWithMembers()
     const youngest = await prisma.child.create({ data: {

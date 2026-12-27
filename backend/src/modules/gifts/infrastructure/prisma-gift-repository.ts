@@ -1,3 +1,4 @@
+import { createGiftRequestSchema, MAX_ACTIVE_GIFTS } from '@web-app-demo/contracts'
 import type { CreateGiftRequest, GiftDto, UpdateGiftRequest } from '@web-app-demo/contracts'
 import type { DbClient } from '../../../db'
 import type { IdempotencyExecutor, PrismaTransactionClient } from '../../../idempotency'
@@ -36,6 +37,33 @@ const idempotencyConflict = () =>
   new GiftFailure('idempotency_conflict', 'Этот Idempotency-Key уже использован или подарок удалён')
 const photoUnavailable = () => new GiftFailure('invalid_input', 'Фото подарка недоступно — загрузите его заново')
 
+export async function insertBotGift(tx: PrismaTransactionClient, scope: FamilyScope, input: CreateGiftRequest & { childId: string }) {
+  return insertGift(tx, scope, createGiftRequestSchema.parse(input), MAX_ACTIVE_GIFTS, true)
+}
+
+async function insertGift(tx: PrismaTransactionClient, scope: FamilyScope, input: CreateGiftRequest, limit: number, dedupe = false) {
+  assertMayEditGifts(await lockScope(tx, scope))
+  const selected = input.childId ?? null
+  const [child] = await tx.$queryRaw<Array<{ id: string; display_name: string }>>`
+    SELECT id, display_name FROM children WHERE family_id=${scope.familyId}::uuid AND deleted_at IS NULL
+      AND (${selected}::uuid IS NULL OR id=${selected}::uuid)
+    ORDER BY created_at ASC, id ASC LIMIT 1 FOR UPDATE`
+  if (!child) throw new GiftFailure('conflict', 'Сначала заполните профиль ребёнка')
+  const where = { familyId: scope.familyId, childId: child.id, boughtAt: null }
+  if (dedupe) {
+    const existing = await tx.gift.findFirst({ where: { ...where, url: input.url }, select: { id: true } })
+    if (existing) return { id: existing.id, duplicate: true, childName: child.display_name }
+  }
+  await lockGiftPhoto(tx, scope, input.photoMediaId)
+  if (await tx.gift.count({ where }) >= limit)
+    throw new GiftFailure('invalid_input', `В списке уже ${limit} подарков — удалите ненужные`)
+  const row = await tx.gift.create({ data: {
+    familyId: scope.familyId, childId: child.id, title: input.title, url: input.url,
+    price: input.price ?? null, photoMediaId: input.photoMediaId, createdByUserId: scope.principal.userId,
+  }, select: { id: true } })
+  return { id: row.id, duplicate: false, childName: child.display_name }
+}
+
 export class PrismaGiftRepository implements GiftRepository {
   constructor(
     private readonly db: DbClient,
@@ -45,13 +73,7 @@ export class PrismaGiftRepository implements GiftRepository {
   async list(scope: FamilyScope) {
     return this.db.$transaction(async (tx) => {
       await lockScope(tx, scope)
-      const child = await tx.child.findFirst({
-        where: { familyId: scope.familyId, deletedAt: null },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        select: { id: true },
-      })
-      if (!child) return []
-      const rows = await tx.gift.findMany({ where: { familyId: scope.familyId, childId: child.id } })
+      const rows = await tx.gift.findMany({ where: { familyId: scope.familyId, child: { deletedAt: null } } })
       const open = rows.filter((row) => !row.boughtAt)
         .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id))
       const bought = rows.filter((row) => row.boughtAt)
@@ -68,28 +90,7 @@ export class PrismaGiftRepository implements GiftRepository {
       payloadHash: idempotency.payloadHash,
       now: idempotency.now,
       execute: async (tx) => {
-        assertMayEditGifts(await lockScope(tx, scope))
-        const children = await tx.$queryRaw<Array<{ id: string }>>`
-          SELECT id FROM children WHERE family_id=${scope.familyId}::uuid AND deleted_at IS NULL
-          ORDER BY created_at ASC, id ASC LIMIT 1 FOR UPDATE`
-        const childId = children[0]?.id
-        if (!childId) throw new GiftFailure('conflict', 'Сначала заполните профиль ребёнка')
-        await lockGiftPhoto(tx, scope, input.photoMediaId)
-        const active = await tx.gift.count({ where: { familyId: scope.familyId, childId, boughtAt: null } })
-        if (active >= maxActiveGifts)
-          throw new GiftFailure('invalid_input', `В списке уже ${maxActiveGifts} подарков — удалите ненужные`)
-        const row = await tx.gift.create({
-          data: {
-            familyId: scope.familyId,
-            childId,
-            title: input.title,
-            url: input.url,
-            price: input.price ?? null,
-            photoMediaId: input.photoMediaId,
-            createdByUserId: scope.principal.userId,
-          },
-          select: { id: true },
-        })
+        const row = await insertGift(tx, scope, input, maxActiveGifts)
         return { resourceId: row.id, response: { giftId: row.id }, responseSnapshot: { giftId: row.id } }
       },
       restore: (snapshot) => {

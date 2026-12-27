@@ -24,7 +24,7 @@ export function publishCandidates(memberships: Membership[]): PublishCandidate[]
   })
 }
 
-export async function loadPublishCandidates(db: DbClient, provider: 'max' | 'telegram', subject: string) {
+export async function loadPublishCandidates(db: DbClient, provider: 'max' | 'telegram', subject: string, forGift = false) {
   const identity = await db.externalIdentity.findUnique({
     where: { provider_subject: { provider, subject } },
     select: { user: { select: { id: true, familyMemberships: {
@@ -32,11 +32,18 @@ export async function loadPublishCandidates(db: DbClient, provider: 'max' | 'tel
       orderBy: { familyId: 'asc' },
       select: { familyId: true, role: true, family: { select: {
         // The oldest live child is only the legacy bot target; tags follow the publisher rule.
-        name: true, children: { where: { deletedAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 1, select: { id: true } },
+        name: true, children: { where: { deletedAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], ...(forGift ? {} : { take: 1 }), select: { id: true, displayName: true } },
       } } },
     } } } },
   })
-  return identity ? { userId: identity.user.id, candidates: publishCandidates(identity.user.familyMemberships) } : null
+  if (!identity) return null
+  const memberships = identity.user.familyMemberships
+  const candidates = forGift ? memberships.flatMap(({ familyId, family }) =>
+    family.children.map((child) => ({
+      familyId, childId: child.id,
+      name: memberships.length > 1 ? `${child.displayName} · ${family.name}` : child.displayName,
+    }))) : publishCandidates(memberships)
+  return { userId: identity.user.id, candidates }
 }
 
 export function choicePayload(sourceId: string, index: number) {

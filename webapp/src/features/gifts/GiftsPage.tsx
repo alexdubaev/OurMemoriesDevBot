@@ -24,6 +24,7 @@ export type GiftsPageProps = {
   /** The tab stays mounted while hidden; the list reloads each time it becomes visible again. */
   active?: boolean
   child: { id: string; name: string }
+  profiles?: ReadonlyArray<{ id: string; name: string }>
   currentUserId: string
   familyId: string
   hostBridge: Pick<HostBridge, 'openExternalLink'>
@@ -47,7 +48,7 @@ const actionRequests = {
 } as const
 
 export function GiftsPage({
-  active = true, child, currentUserId, familyId, hostBridge, isOwner, membershipEpoch, onAccessLost, onAdd, onAlbums, onFamily, onFeed, role, timeZone, transport,
+  active = true, child: firstChild, profiles, currentUserId, familyId, hostBridge, isOwner, membershipEpoch, onAccessLost, onAdd, onAlbums, onFamily, onFeed, role, timeZone, transport,
 }: GiftsPageProps) {
   const queryClient = useQueryClient()
   const scope = { familyId, accountId: currentUserId, membershipEpoch }
@@ -58,7 +59,9 @@ export function GiftsPage({
   const isCurrentScope = () => isActivePrivateCacheIdentity(currentUserId, identityGeneration) &&
     privateFamilyCacheGeneration(currentUserId, familyId) === familyGeneration
   const accessDeniedResponse = query.error instanceof ApiRequestError && [403, 404].includes(query.error.status)
-  const gifts = accessDeniedResponse ? undefined : query.data
+  const [selectedId, setSelectedId] = useState(firstChild.id)
+  const child = profiles?.find((profile) => profile.id === selectedId) ?? firstChild
+  const gifts = accessDeniedResponse ? undefined : query.data?.filter((item) => item.childId === child.id)
   const viewer: GiftViewer = { currentUserId, role, isOwner }
   const scopeKey = JSON.stringify([familyId, membershipEpoch])
   const accessLossScope = useRef(scopeKey)
@@ -187,6 +190,8 @@ export function GiftsPage({
   return (
     <GiftPagePresentation childName={child.name} onAdd={onAdd} onAlbums={onAlbums} onCreate={() => setForm({ mode: 'create' })} onFamily={onFamily} onFeed={onFeed} role={role} showAddButton={Boolean(gifts?.length)} afterNavigation={<>
       <GiftFormSheet
+        childId={child.id}
+        key={child.id}
         accountId={currentUserId}
         familyId={familyId}
         onClose={() => setForm(null)}
@@ -218,7 +223,17 @@ export function GiftsPage({
     </>}>
       <>
 
-      {active && isOwner && gifts ? <GiftSharing familyId={familyId} key={scopeKey} onRevoke={() => void refresh()} transport={transport} /> : null}
+      {profiles && profiles.length > 1 ? (
+        <div aria-label="Чей вишлист" className="gifts-children" role="group">
+          {profiles.map((profile) => (
+            <button aria-pressed={profile.id === child.id} disabled={Boolean(pending || deleting || form)} key={profile.id}
+              onClick={() => { setSelectedId(profile.id); setBoughtOpen(false); setNotice(null) }} type="button">
+              <Typography as="span" variant="memoryButton">{profile.name}</Typography>
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {active && isOwner && gifts ? <GiftSharing childId={child.id} familyId={familyId} key={scopeKey + child.id} onRevoke={() => void refresh()} transport={transport} /> : null}
       {notice ? <Typography aria-live="polite" as="p" className="gifts-notice" role="status" variant="memoryCaption">{notice}</Typography> : null}
 
       {query.isError && gifts ? (
