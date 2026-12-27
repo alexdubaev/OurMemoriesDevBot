@@ -1291,6 +1291,9 @@ try {
     SELECT oid, relname, relkind FROM pg_class WHERE relnamespace='public'::regnamespace
       AND relname IN ('gift_circles','free_wishlists','little_questions','gift_shares')
   ), parts AS (
+    SELECT concat_ws('|','trigger',r.relname,t.tgenabled,pg_get_triggerdef(t.oid)) item
+    FROM target r JOIN pg_trigger t ON t.tgrelid=r.oid WHERE NOT t.tgisinternal
+    UNION ALL
     SELECT concat_ws('|','column',r.relname,r.relkind,a.attname,format_type(a.atttypid,a.atttypmod),
       a.attnotnull,a.attidentity,a.attgenerated,pg_get_expr(d.adbin,d.adrelid)) item
     FROM target r JOIN pg_attribute a ON a.attrelid=r.oid
