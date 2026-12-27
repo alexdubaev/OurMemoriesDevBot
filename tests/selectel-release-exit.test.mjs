@@ -3956,6 +3956,50 @@ slowTest('notification batch source retains exact month recovery binding and rej
   assert.equal(drifted.status, 1, 'an unattested frontend release must stay rejected for full recovery')
 })
 
+slowTest('MAX settings bind literal-only changes to the measured product and S3 recovery pair', () => {
+  mkdirSync(resolve(root, '.scratch'), { recursive: true })
+  const temp = mkdtempSync(resolve(root, '.scratch', 'max-settings-'))
+  const env = { ...process.env, GIT_INDEX_FILE: resolve(temp, 'index') }
+  const git = (args, input) => execFileSync('git', args, { cwd: root, encoding: 'utf8', env, input }).trim()
+  const path = 'backend/src/bot-settings.ts'
+  const check = (tree, host = 'true') => spawnSync(bashExecutable, ['-s'], {
+    cwd: root, encoding: 'utf8',
+    input: `${redeployDefinitions}
+APP_ROOT=${shellQuote(root)}
+rollback_s3_host_inputs_match() { [ "$2" = "$MONTH_PHOTO_RELEASE_INSTALLER_BLOB" ] && ${host}; }
+rollback_source_compatibility_profile ${tree} 95496ef26b677529ee9b1ac10fc12f6075dd912b
+`,
+  })
+  try {
+    const frozen = git(['mktree'], [
+      '040000 tree 7e36aa32f9f1afe49bcd595420bf661e4d7b2f49\tbackend',
+      '100644 blob b3dbd80eab2b3181a3ab18282e2ac5de812ac571\tbun.lock',
+      '100644 blob 57f75baf9ab2f502e1d11defb41c511907afc1ac\tbunfig.toml',
+      '100644 blob 39cbba6317312dcd5d23e3883ee1a25d030b01a8\tpackage.json',
+      '040000 tree 9a04cc77209c3fffe7045733fd045c601a710498\tpackages',
+      '040000 tree 0b87741ecec8dd835e039fd848b080a94d9679d0\twebapp', '',
+    ].join('\n'))
+    git(['read-tree', frozen])
+    const original = git(['show', frozen + ':' + path]) + '\n'
+    const candidate = (value, mode = '100644', name = path) => {
+      const blob = git(['hash-object', '-w', '--stdin'], value)
+      git(['update-index', '--add', '--cacheinfo', mode, blob, name])
+      return git(['write-tree'])
+    }
+    const changed = original.replace('= 3', '= 4').replace('/gift', '/wish')
+    assert.equal(check(frozen).stdout.trim(), 's3-album-month-photos')
+    assert.equal(check(candidate(changed)).stdout.trim(), 's3-album-month-photos')
+    assert.equal(check(frozen, 'false').status, 1)
+    for (const invalid of [original + 'run()\n', original.replace('/gift', '/start'),
+      original.replace('= 3', '= 0'), original.replace('Фото', 'Фото\0'), original.replace('Фото', "Фото' + run() + '")]) {
+      assert.equal(check(candidate(invalid)).status, 1)
+    }
+    assert.equal(check(candidate(original, '100755')).status, 1)
+    candidate(original)
+    assert.equal(check(candidate('drift', '100644', 'backend/src/app.ts')).status, 1)
+  } finally { rmSync(temp, { recursive: true, force: true }) }
+})
+
 slowTest('feed date bounds bind only the measured executable source to month-photo recovery', () => {
   const baseline = '84013f43a5060d2a20d0b33ef0e9de7829332218'
   const target = '95496ef26b677529ee9b1ac10fc12f6075dd912b'
