@@ -839,8 +839,8 @@ wishlist_settings_compatible() {
 	[ "${#lines[@]}" = 4 ] || return 1
 	[ "$(printf '%s\n' "${lines[@]}" | "${repo[@]}" hash-object --stdin)" = "$oid" ] || return 1
 	local words='^export const ozonMinWords = [3-5]$'
-	local choice="^export const giftChoiceText = '[[:alpha:] ,!?вЂ”-]{5,90}[?] Р’С‹Р±РѕСЂ РґРѕСЃС‚СѓРїРµРЅ 15 РјРёРЅСѓС‚[.]'$"
-	local hint="^export const giftPhotoHint = '[[:alpha:] ,!?вЂ”-]{5,90}[.]'$"
+	local choice="^export const giftChoiceText = '[[:alpha:] ,!?—-]{5,90}[?] Выбор доступен 15 минут[.]'$"
+	local hint="^export const giftPhotoHint = '[[:alpha:] ,!?—-]{5,90}[.]'$"
 	local command="^export const giftCommand = '/(gift|wish|wishlist)'$"
 	[[ ${lines[0]} =~ $words && ${lines[1]} =~ $choice && ${lines[2]} =~ $hint && ${lines[3]} =~ $command ]] || return 1
 	digest=$(set -o pipefail
