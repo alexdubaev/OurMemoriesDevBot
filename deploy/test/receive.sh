@@ -5,11 +5,20 @@ cd /opt/memoly-test/releases
 exec 8>../.publish.lock
 flock -n 8
 dest=$(mktemp -d "$1.XXXXXX")
+trap 'if [[ -d "$dest" && "$(readlink current || true)" != "$dest" ]]; then rm -rf -- "$dest"; fi' EXIT
 python3 - "$dest" 3<&0 <<'PY'
-import os, pathlib, tarfile, shutil, sys
+import os, pathlib, tarfile, shutil, sys, tempfile, resource
+resource.setrlimit(resource.RLIMIT_AS,(192*1024**2,192*1024**2))
 root = pathlib.Path(sys.argv[1])
 budget = 128 * 1024 * 1024
-with tarfile.open(fileobj=os.fdopen(3,'rb'),mode='r|') as archive:
+stream = tempfile.TemporaryFile(dir=root)
+with os.fdopen(3,'rb') as src:
+    while chunk := src.read(65536):
+        if stream.tell()+len(chunk) > 136*1024**2:
+            raise SystemExit('Oversized archive')
+        stream.write(chunk)
+stream.seek(0)
+with tarfile.open(fileobj=stream,mode='r|') as archive:
     for count, item in enumerate(archive):
         p = pathlib.PurePosixPath(item.name)
         budget -= item.size

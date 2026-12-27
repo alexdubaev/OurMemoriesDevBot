@@ -42,7 +42,3 @@ ${MEMOLY_PUBLIC_HOST:?set MEMOLY_PUBLIC_HOST} {
 		reverse_proxy static:80
 	}
 }
-
-test.memoly.ru {
-	reverse_proxy memoly-test-preview-1:80
-}
