@@ -149,9 +149,9 @@ export function createGiftRoutes({
   }), async (c) => c.json(await executeGift(() => sharing.list(scope(c.var.user, c.req.valid('param').familyId), c.req.valid('query').childId)), 200))
   routes.openapi(createRoute({
     method: 'post', path: sharePath, security,
-    request: { params: giftsParamsSchema, body: { content: json(shareChild), required: true } },
-    responses: { ...errors, 201: { content: json(giftShareCreatedSchema), description: 'One personal invitation' } },
-  }), async (c) => c.json(await executeGift(() => sharing.create(scope(c.var.user, c.req.valid('param').familyId), c.req.valid('json').childId)), 201))
+    request: { params: giftsParamsSchema, body: { content: json(shareChild.extend({ group: z.boolean().optional() })), required: true } },
+    responses: { ...errors, 201: { content: json(giftShareCreatedSchema), description: 'Personal or group invitation' } },
+  }), async (c) => c.json(await executeGift(() => sharing.create(scope(c.var.user, c.req.valid('param').familyId), c.req.valid('json').childId, c.req.valid('json').group)), 201))
   routes.openapi(createRoute({
     method: 'delete', path: '/families/{familyId}/gifts/shares/{shareId}', security,
     request: { params: giftsParamsSchema.extend({ shareId: z.uuid() }) },
@@ -166,6 +166,15 @@ export function createGiftRoutes({
     if (user.externalIdentity?.provider !== 'max') throw new AppError(403, 'ROLE_FORBIDDEN', 'Откройте ссылку в MAX')
     return user.externalIdentity.id
   }
+  routes.openapi(createRoute({
+    method: 'post', path: '/gift-guest/preview', security,
+    request: { body: { content: json(giftShareCreatedSchema.extend({ giftId: z.uuid() })), required: true } },
+    responses: { ...errors, 200: { description: 'Gift preview only', content: { 'image/webp': { schema: z.string() } } } },
+  }), async (c) => {
+    const { token, giftId } = c.req.valid('json')
+    const body = await executeGift(() => sharing.preview(maxIdentity(c.var.user), token, giftId))
+    return c.body(body, 200, { 'Content-Type': 'image/webp', 'Cache-Control': 'private, no-store' })
+  })
   const guestResponses = { ...errors, 200: { content: json(guestGiftsResponseSchema), description: 'Guest list' } }
   routes.openapi(createRoute({
     method: 'post', path: '/gift-guest/open', security, responses: guestResponses,

@@ -362,7 +362,7 @@ function parseJson<T>(bytes: Buffer | string): T | null {
   try { return JSON.parse(bytes.toString()) as T } catch { return null }
 }
 
-async function normalizeImage(bytes: Buffer): Promise<Buffer> {
+export async function normalizeImage(bytes: Buffer): Promise<Buffer> {
   if (!isSupportedRasterHeader(bytes)) throw new Error('Unsupported product image format')
   const image = sharp(bytes, { failOn: 'error', limitInputPixels: MAX_PIXELS, pages: 1 })
   const metadata = await image.metadata()

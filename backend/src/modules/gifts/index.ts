@@ -21,12 +21,14 @@ export type { GiftMetadataProvider } from './application/ports'
 export function createGiftsModule({
   db,
   familyAccess,
+  storage,
   idempotencyExecutor,
   requireAuth,
   metadataProvider = createGiftMetadataProvider(),
   now,
 }: {
   db: DbClient
+  storage: import('../../storage').PrivateStorage
   familyAccess: FamilyAccess
   idempotencyExecutor: IdempotencyExecutor<PrismaTransactionClient>
   /** Accepted for parity with the other content modules; gifts sign nothing today. */
@@ -36,5 +38,7 @@ export function createGiftsModule({
   now?: () => Date
 }) {
   const service = new GiftService(familyAccess, new PrismaGiftRepository(db, idempotencyExecutor), metadataProvider, now)
-  return { routes: createGiftRoutes({ requireAuth, service, sharing: new PrismaGiftSharing(db, familyAccess, now) }) }
+  return { routes: createGiftRoutes({ requireAuth, service, sharing: new PrismaGiftSharing(db, familyAccess, storage, now) }) }
 }
+
+export { freeWishlistRoutes } from './transport/free-wishlist'
