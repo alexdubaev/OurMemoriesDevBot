@@ -1,5 +1,6 @@
-import { useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 
+import { WebpIcon } from '@/components/WebpIcon'
 import { Typography } from '@/components/typography'
 import { ApiRequestError, type AuthenticatedTransport } from '@/platform/api'
 import { isSafeExternalLink } from '@/platform/external-link'
@@ -19,9 +20,43 @@ type GuestGiftsPageProps = {
   transport: AuthenticatedTransport
 }
 
+function GuestPhoto({ transport, token, id }: { transport: AuthenticatedTransport; token: string; id: string }) {
+  const box = useRef<HTMLSpanElement>(null)
+  const [url, setUrl] = useState<string>()
+  useEffect(() => {
+    const controller = new AbortController()
+    let objectUrl: string | undefined
+    async function read() {
+      try {
+        const response = await transport.raw('/api/v1/gift-guest/preview', {
+          method: 'POST', body: { token, giftId: id }, signal: controller.signal,
+        })
+        if (!response.ok || response.headers.get('content-type') !== 'image/webp') return
+        const photo = await response.blob()
+        if (!controller.signal.aborted) {
+          objectUrl = URL.createObjectURL(photo)
+          setUrl(objectUrl)
+        }
+      } catch { /* Missing thumbnail must not prevent booking. */ }
+    }
+    const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
+      if (entries.some(item => item.isIntersecting)) { observer?.disconnect(); void read() }
+    })
+    if (observer && box.current) observer.observe(box.current)
+    else void read()
+    return () => {
+      observer?.disconnect()
+      controller.abort()
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [transport, token, id])
+  return <span className="gift-card-photo" ref={box}>{url ? <img alt="" src={url} /> : <WebpIcon name="gift" decorative size={42} />}</span>
+}
+
 /** Keep the invitation and the guest response out of family queries and persistent caches. */
 export function GuestGiftsPage({ hostBridge, style, token, transport }: GuestGiftsPageProps) {
   const [gifts, setGifts] = useState<GuestGift[] | null>(null)
+  const [filter, setFilter] = useState('Все')
   const [busy, setBusy] = useState(false)
   const [unavailable, setUnavailable] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -65,7 +100,7 @@ export function GuestGiftsPage({ hostBridge, style, token, transport }: GuestGif
       <Typography as="p" role="alert" variant="memoryBody">Ссылка недоступна для этого профиля. Откройте её в MAX с нужного аккаунта или попросите новую.</Typography>
     ) : gifts === null ? (
       <section className="gift-card">
-        <Typography as="p" variant="memoryBody">Откройте список, чтобы выбрать и забронировать подарок. При первом входе ссылка закрепится за вашим профилем MAX. Владелец увидит ваше имя.</Typography>
+        <Typography as="p" variant="memoryBody">Выберите подарок и забронируйте его. Другие гости увидят, что он занят. Для брони используется ваш профиль MAX.</Typography>
         <Typography as="p" tone="muted" variant="memoryCaption">Сохраните ссылку, чтобы вернуться к своим броням.</Typography>
         <button className="gift-button gift-button--primary" disabled={busy} onClick={() => void open()} type="button">
           <Typography as="span" variant="memoryButton">{busy ? 'Открываем…' : 'Открыть вишлист'}</Typography>
@@ -76,14 +111,20 @@ export function GuestGiftsPage({ hostBridge, style, token, transport }: GuestGif
         <Typography as="span" variant="memoryButton">{busy ? 'Обновляем…' : 'Обновить список'}</Typography>
       </button>
       {gifts.length === 0 ? <Typography as="p" className="gifts-state-text" variant="memoryBody">Пока нет подарков.</Typography> : null}
+      {gifts.length ? <div className="gifts-children" role="group" aria-label="Показать подарки">
+        {['Все', 'Свободные', 'Мои брони'].map(name => <button key={name} type="button" aria-pressed={name === filter} onClick={() => setFilter(name)}><Typography as="span" variant="memoryButton">{name}</Typography></button>)}
+      </div> : null}
+      {gifts.length > 0 && filter !== 'Все' && !gifts.some(g => g.status === (filter === 'Свободные' ? 'free' : 'mine'))
+        ? <Typography as="p" variant="memoryBody">{filter === 'Свободные' ? 'Все подарки заняты.' : 'У вас пока нет броней.'}</Typography> : null}
       <ul className="gifts-list">
-        {gifts.map((gift) => <li className="gift-card" key={gift.id}>
+        {gifts.filter(g => filter === 'Все' || g.status === (filter === 'Свободные' ? 'free' : 'mine')).map((gift) => <li className="gift-card" key={gift.id}>
           <button aria-label={`${gift.title}. Открыть в магазине`} className="gift-card-link" onClick={() => shop(gift.url)} type="button">
+            <GuestPhoto id={gift.id} key={gift.version} token={token} transport={transport} />
             <span className="gift-card-body">
               <Typography as="span" className="gift-card-title" variant="memoryBodyMedium">{gift.title}</Typography>
               <Typography as="span" className="gift-card-meta" variant="memoryCaption">{[gift.price, shopName(gift.url)].filter(Boolean).join(' · ')}</Typography>
+              <Typography as="span" variant="memoryButton">В магазин</Typography>
             </span>
-            <Typography as="span" variant="memoryButton">В магазин</Typography>
           </button>
           {gift.status !== 'free' ? <Typography as="p" className="gift-card-status" data-status={gift.status} variant="memoryCaption">
             {gift.status === 'mine' ? 'Ваша бронь' : 'Уже забронировано'}

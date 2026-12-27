@@ -183,6 +183,11 @@ function AppContent({ hostBridge }: AppProps) {
       </main>
     )
   }
+  const previewGift = typeof window !== 'undefined' && window.location.hostname === 'test.memoly.ru'
+    ? /^#gift=([A-Za-z0-9_-]{43})$/.exec(window.location.hash)?.[1] : undefined
+  if (previewGift && auth.externalIdentityProvider === 'max') return <GuestGiftsPage
+    key={auth.user.id + ':' + previewGift} token={previewGift} hostBridge={hostBridge} transport={auth.transport} style={style}
+  />
   if (giftLaunch) return <GuestGiftsPage
     key={auth.user.id + ':' + (giftLaunch.token ?? '')}
     token={initData && startedHostAuthKey === authAttemptKey && auth.externalIdentityProvider === 'max' ? giftLaunch.token : null}

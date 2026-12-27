@@ -12,6 +12,7 @@ import { isActivePrivateCacheIdentity, privateCacheIdentityGeneration, privateFa
 
 import { cancelGiftReservation, deleteGift, markGiftBought, reserveGift, unmarkGiftBought } from './api'
 import { GiftCard, type GiftActionKind } from './GiftCard'
+import { ImportWishlist } from './ImportWishlist'
 import { GiftSharing } from './GiftSharing'
 import { GiftPagePresentation } from './GiftPagePresentation'
 import { GiftFormSheet, type GiftFormTarget } from './GiftForm'
@@ -233,6 +234,9 @@ export function GiftsPage({
           ))}
         </div>
       ) : null}
+      {active && role === 'full' && gifts && typeof location !== 'undefined' && location.hostname === 'test.memoly.ru'
+        ? <ImportWishlist key={scopeKey + child.id} familyId={familyId} child={child} transport={transport}
+            existing={gifts.map(item => item.url)} refresh={refresh} /> : null}
       {active && isOwner && gifts ? <GiftSharing childId={child.id} familyId={familyId} key={scopeKey + child.id} onRevoke={() => void refresh()} transport={transport} /> : null}
       {notice ? <Typography aria-live="polite" as="p" className="gifts-notice" role="status" variant="memoryCaption">{notice}</Typography> : null}
 

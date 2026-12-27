@@ -138,3 +138,13 @@
 .gift-form :is(button, label).gift-button--primary { border-color: transparent; background: var(--ui-v2-color-accent, #416d58); color: #fff; }
 .gift-form :is(button, label).gift-button--danger { border-color: transparent; background: var(--ui-v2-color-danger, #a33f3b); color: #fff; }
 .gift-form :is(button, label).gift-button:disabled { opacity: .55; }
+
+.wish-standalone { padding-block: 36px 64px; gap: 18px; overflow-wrap: anywhere; }
+.wish-standalone .gifts-header { display: grid; gap: 8px; }
+.wish-editor { padding: 18px; background: var(--gift-surface); border: 1px solid var(--gift-line); border-radius: var(--gift-radius); }
+.wish-product { display: flex; gap: 14px; align-items: center; color: inherit; text-decoration: none; }
+.wish-enter { display: block; padding-block: 12px; color: var(--gift-accent); text-underline-offset: 4px; }
+.wish-standalone :is(a, label):focus-within { outline: 2px solid var(--gift-accent); outline-offset: 3px; }
+.wish-standalone .gift-card-actions { justify-content: space-between; }
+.wish-standalone .gift-field input { border-color: var(--gift-muted); }
+.wish-standalone .gift-field input::placeholder { color: var(--gift-muted); }

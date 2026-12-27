@@ -21,6 +21,11 @@ const queryClient = new QueryClient()
 async function renderApplication() {
   if (window.__MEMOLY_STARTUP__?.hostReady && !(await window.__MEMOLY_STARTUP__.hostReady)) return
   if (window.__MEMOLY_STARTUP__ && !window.__MEMOLY_STARTUP__.canMount()) return
+  if (location.hostname === 'test.memoly.ru' && location.pathname === '/wishlist') {
+    const { FreeWishlist } = await import('./features/gifts/FreeWishlist')
+    root.render(<StartupBoundary><FreeWishlist /></StartupBoundary>)
+    return
+  }
   const hostBridge = createHostBridge(window, {
     maxBotUsername: import.meta.env.VITE_MAX_BOT_USERNAME,
   })
