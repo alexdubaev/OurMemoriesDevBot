@@ -1,3 +1,4 @@
+import { giftPhotoHint } from '../../../bot-settings'
 import { randomUUID } from 'node:crypto'
 import type { MaxSource } from '../../../generated/prisma/client'
 import type { DbClient } from '../../../db'
@@ -206,7 +207,7 @@ export function createMaxTaskProcessor(options: {
             data: { status: 'published' } })
           if (!changed.count || !await markInboxProcessed(tx, inbox.id)) throw new StaleGiftSource()
           const text = saved.duplicate ? `Этот подарок уже в вишлисте «${saved.childName}».`
-            : `Подарок добавлен в вишлист «${saved.childName}».${photo ? '' : ' Фото можно добавить в memoLy.'}`
+            : `Подарок добавлен в вишлист «${saved.childName}».${photo ? '' : ' ' + giftPhotoHint}`
           await createResponseAndTask(tx, { inboxId: inbox.id, destinationUserId: source.senderSubject, kind: 'saved', text })
           return 'done' as const
         })

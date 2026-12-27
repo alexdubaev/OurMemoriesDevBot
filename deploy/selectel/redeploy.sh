@@ -823,6 +823,32 @@ rollback_compatibility_fingerprint() {
 		sha256sum | awk '{print $1}'
 }
 
+# Schema 68: only four literal values may vary in this otherwise frozen product.
+# Never evaluate candidate code. Compare the complete bytes, including final LF.
+wishlist_settings_compatible() {
+	local revision=$1 path=backend/src/bot-settings.ts entry oid bytes digest
+	local LC_ALL=C.UTF-8
+	local -a repo=(git -c "safe.directory=$APP_ROOT" -C "$APP_ROOT")
+	entry=$("${repo[@]}" ls-tree "$revision" -- "$path") || return 1
+	[[ "$entry" == "100644 blob "*$'\t'"$path" ]] || return 1
+	oid=$("${repo[@]}" rev-parse --verify "$revision:$path") || return 1
+	bytes=$("${repo[@]}" cat-file -s "$oid") || return 1
+	[[ "$bytes" -gt 0 && "$bytes" -le 1024 ]] || return 1
+	local -a lines=()
+	mapfile -t lines < <("${repo[@]}" cat-file blob "$oid")
+	[ "${#lines[@]}" = 4 ] || return 1
+	[ "$(printf '%s\n' "${lines[@]}" | "${repo[@]}" hash-object --stdin)" = "$oid" ] || return 1
+	local words='^export const ozonMinWords = [3-5]$'
+	local choice="^export const giftChoiceText = '[[:alpha:] ,!?—-]{5,90}[?] Выбор доступен 15 минут[.]'$"
+	local hint="^export const giftPhotoHint = '[[:alpha:] ,!?—-]{5,90}[.]'$"
+	local command="^export const giftCommand = '/(gift|wish|wishlist)'$"
+	[[ ${lines[0]} =~ $words && ${lines[1]} =~ $choice && ${lines[2]} =~ $hint && ${lines[3]} =~ $command ]] || return 1
+	digest=$(set -o pipefail
+		"${repo[@]}" ls-tree -rz --full-tree "$revision" -- backend webapp packages package.json bun.lock bunfig.toml |
+			grep -zFvx -- "$entry" | sha256sum | awk '{print $1}') || return 1
+	[ "$digest" = 96364062db93f876562a8dd68d4a5d6f88e955443bf3b9b646641610b102c69a ]
+}
+
 rollback_source_compatibility_profile() {
 	local revision=$1 target=$2 candidate_hash reference full_hash profile
 	local -a attestations=()
@@ -840,6 +866,12 @@ rollback_source_compatibility_profile() {
 			[ -n "$MONTH_PHOTO_RECOVERY_SHA" ] &&
 			[ -n "$MONTH_PHOTO_RECOVERY_RUNTIME_FINGERPRINT" ] &&
 			[ -n "$MONTH_PHOTO_EXECUTABLE_FINGERPRINT" ] || return 1
+			if wishlist_settings_compatible "$revision"; then
+				[ "$(rollback_runtime_fingerprint "$target")" = "$MONTH_PHOTO_RECOVERY_RUNTIME_FINGERPRINT" ] || return 1
+				rollback_s3_host_inputs_match "$revision" "$MONTH_PHOTO_RELEASE_INSTALLER_BLOB" || return 1
+				printf '%s\n' s3-album-month-photos
+				return 0
+			fi
 			# Exact schema-67 sources with the same pinned recovery pair.
 			exact_compatibility_attestations=("$MONTH_PHOTO_RECOVERY_SHA:$MONTH_PHOTO_RECOVERY_RUNTIME_FINGERPRINT:$MONTH_PHOTO_EXECUTABLE_FINGERPRINT:s3-album-month-photos"
 				"$MONTH_PHOTO_RECOVERY_SHA:$MONTH_PHOTO_RECOVERY_RUNTIME_FINGERPRINT:3dd11b4d2626337a2a9405d51043662ba84aae476f1b479cbe29f84ef11dfc8d:s3-album-month-photos"
