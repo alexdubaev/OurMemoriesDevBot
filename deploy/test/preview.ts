@@ -16,9 +16,10 @@ if (env.NODE_ENV !== 'test' || env.WEBAPP_ORIGIN !== origin || env.CORS_ORIGINS 
 const runtime = createBackendRuntime()
 // Ephemeral fixture key, never a real bot credential. No messaging processes.
 const key = randomBytes(32).toString('hex')
-const app = createApp({ ...runtime, env: { ...runtime.env, MAX_BOT_TOKEN: key } })
+const app = createApp({ ...runtime, previewTools: true, env: { ...runtime.env, MAX_BOT_TOKEN: key } })
 const names = ['Александр', 'Лилия', 'Савелий', 'Гость']
 const gate = '__Host-preview=' + randomBytes(32).toString('hex')
+const wishlistGate = '__Host-wish-preview=' + randomBytes(32).toString('hex')
 const page = await Bun.file('/app/backend/profiles.html').text()
 
 function fixture(index: number) {
@@ -41,6 +42,12 @@ Bun.serve({
     // Only the authenticated Caddy handler sets this identity.
     if (path === '/api/v1/auth/preview') {
       if (req.headers.get('X-Preview-User') !== 'test') return denied()
+      if (req.method === 'GET' && new URL(req.url).search === '?wishlist') {
+        return new Response(null, { status: 303, headers: {
+          Location: '/wishlist', 'Set-Cookie': wishlistGate + '; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400',
+          'Cache-Control': 'no-store',
+        } })
+      }
       if (req.method === 'GET') return new Response(page, { headers: {
         'Content-Type':'text/html;charset=utf-8',
         'Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'",
@@ -61,8 +68,10 @@ Bun.serve({
       return new Response(null,{status:303,headers})
     }
     const allowed = req.headers.get('cookie')?.split(/;\s*/).includes(gate)
-    if (path === '/_gate') return allowed ? new Response(null,{status:204}) : Response.redirect(origin+'/api/v1/auth/preview',302)
-    if (!allowed || path === '/api/v1/auth/max') return denied()
+    const wish = req.headers.get('cookie')?.split(/;\s*/).includes(wishlistGate)
+    if (path === '/_gate') return allowed || wish ? new Response(null,{status:204}) : Response.redirect(origin+'/api/v1/auth/preview',302)
+    const freeList = path === '/api/v1/free-wishlist/list' || path === '/api/v1/free-wishlist/metadata'
+    if ((!allowed && !(wish && freeList && req.method === 'POST')) || path === '/api/v1/auth/max') return denied()
     if (req.headers.get('authorization')?.startsWith('Basic ')) req.headers.delete('authorization')
     return app.fetch(req)
   },

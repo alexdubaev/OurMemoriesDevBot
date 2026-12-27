@@ -26,11 +26,12 @@ export type GiftMetadataProvider = { resolve(url: string): Promise<GiftMetadataR
 
 export type GuestChange = { action: 'reserve' | 'cancel'; giftId: string; expectedVersion: number }
 export interface GiftSharing {
-  create(scope: FamilyScope, childId?: string): Promise<{ token: string }>
+  create(scope: FamilyScope, childId?: string, group?: boolean): Promise<{ token: string }>
   list(scope: FamilyScope, childId?: string): Promise<{ shares: Array<{
-    id: string; name: string | null; createdAt: string; expiresAt: string
+    id: string; name: string | null; group?: boolean; createdAt: string; expiresAt: string
   }> }>
   revoke(scope: FamilyScope, id: string): Promise<void>
+  preview(identityId: string, token: string, giftId: string): Promise<ReadableStream<Uint8Array>>
   visit(identityId: string, token: string, change?: GuestChange): Promise<{ gifts: Array<{
     id: string; title: string; url: string; price: string | null; version: number; status: 'mine' | 'taken' | 'free'
   }> }>

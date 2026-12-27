@@ -114,7 +114,7 @@ const shareToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/)
 export const giftShareCreatedSchema = z.object({ token: shareToken }).strict()
 export const giftSharesResponseSchema = z.object({
   shares: z.array(z.object({
-    id: giftUuidSchema, name: z.string().nullable(), createdAt: isoSchema, expiresAt: isoSchema,
+    id: giftUuidSchema, name: z.string().nullable(), group: z.boolean().optional(), createdAt: isoSchema, expiresAt: isoSchema,
   }).strict()),
 }).strict()
 export const guestReservationRequestSchema = giftShareCreatedSchema.extend({
@@ -126,3 +126,34 @@ export const guestGiftsResponseSchema = z.object({
     version: versionSchema, status: z.enum(['free', 'mine', 'taken']),
   }).strict()),
 }).strict()
+
+const wishPhoto = z.string().max(180_000).regex(/^[A-Za-z0-9+/]+=*$/).nullable()
+const wishItem = z.object({
+  title: giftTitleSchema, url: giftUrlSchema, price: giftPriceSchema.nullable(), photo: wishPhoto,
+}).strict()
+export const freeWishlistActionSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('open'), link: shareToken.optional() }).strict(),
+  z.object({ action: z.literal('create'), title: z.string().trim().min(1).max(64) }).strict(),
+  z.object({ action: z.literal('add'), version: versionSchema, item: wishItem }).strict(),
+  z.object({ action: z.literal('remove'), version: versionSchema, id: giftUuidSchema }).strict(),
+  z.object({ action: z.literal('close'), version: versionSchema }).strict(),
+  z.object({ action: z.enum(['reserve', 'cancel']), version: versionSchema, id: giftUuidSchema, link: shareToken }).strict(),
+])
+export const freeWishlistSchema = z.object({
+  title: z.string(), version: versionSchema, expiresAt: isoSchema, link: shareToken.optional(),
+  items: z.array(wishItem.extend({ id: giftUuidSchema, status: z.enum(['mine', 'taken', 'free']) })),
+}).strict().nullable()
+export type FreeWishlistAction = z.infer<typeof freeWishlistActionSchema>
+export type FreeList = NonNullable<z.infer<typeof freeWishlistSchema>>
+
+export const littleQuestionActionSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('open') }).strict(),
+  z.object({ action: z.literal('schedule'), days: z.union([z.literal(0), z.literal(1), z.literal(3), z.literal(7)]) }).strict(),
+  z.object({ action: z.enum(['ask', 'skip']), turn: z.uuid() }).strict(),
+  z.object({ action: z.literal('answer'), turn: z.uuid(), text: z.string().trim().max(3000),
+    attachment: z.object({ kind: z.enum(['photo', 'voice']), mediaId: z.uuid() }).strict().optional() }).strict(),
+])
+export const littleQuestionSchema = z.object({
+  turn: z.uuid(), days: z.number(), dueAt: isoSchema.nullable(), question: z.string().nullable(),
+}).strict()
+export type LittleQuestionAction = z.infer<typeof littleQuestionActionSchema>

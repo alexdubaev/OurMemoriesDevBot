@@ -190,12 +190,17 @@ export async function uploadFamilyVideo(
   return uploadFamilyMedia(transport, familyId, file, 'video', contentType, 'memory', signal, onStage, idempotencyKey)
 }
 
+export function uploadAnswerVoice(transport: AuthenticatedTransport, familyId: string, file: File,
+  contentType: 'audio/ogg' | 'audio/opus' | 'audio/webm' | 'audio/mp4') {
+  return uploadFamilyMedia(transport, familyId, file, 'voice', contentType, 'memory', undefined, undefined, crypto.randomUUID())
+}
+
 async function uploadFamilyMedia(
   transport: AuthenticatedTransport,
   familyId: string,
   file: File,
-  kind: 'photo' | 'video',
-  contentType: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/heic' | 'image/heif' | 'video/mp4' | 'video/quicktime',
+  kind: 'photo' | 'video' | 'voice',
+  contentType: 'audio/ogg' | 'audio/opus' | 'audio/webm' | 'audio/mp4' | 'image/jpeg' | 'image/png' | 'image/webp' | 'image/heic' | 'image/heif' | 'video/mp4' | 'video/quicktime',
   purpose: 'child_avatar' | 'memory' | 'gift',
   signal?: AbortSignal,
   onStage?: (stage: 'reserve' | 'upload' | 'finalize') => void,
@@ -235,7 +240,7 @@ async function uploadFamilyMedia(
         method: reservation.upload.method,
         headers: reservation.upload.headers,
         body: file,
-        credentials: 'omit',
+        credentials: typeof location !== 'undefined' && location.hostname === 'test.memoly.ru' ? 'same-origin' : 'omit',
         mode: 'cors',
         signal,
         })
@@ -245,7 +250,7 @@ async function uploadFamilyMedia(
     }
   }
   signal?.throwIfAborted()
-  if (!response?.ok && response?.status !== 412) throw new Error(kind === 'photo' ? 'Не удалось загрузить фотографию' : 'Не удалось загрузить видео')
+  if (!response?.ok && response?.status !== 412) throw new Error(kind === 'voice' ? 'Не удалось загрузить запись' : kind === 'photo' ? 'Не удалось загрузить фотографию' : 'Не удалось загрузить видео')
   const stored = { uploadId: reservation.upload.uploadId, assetId: reservation.assetId }
   if (resume) resume.stored = stored
   if (response.ok) onAccepted?.()

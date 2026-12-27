@@ -150,6 +150,117 @@ describe('Gift wishlist API', () => {
     expect(JSON.stringify(cancel.body)).not.toContain('Папа')
   })
 
+  function previewApp() {
+    return createApp({ prisma, privateStorage: createPrivateStorage(env), previewTools: true,
+      env: { ...env, NODE_ENV: 'test', MAX_ENABLED: false, WEBAPP_ORIGIN: 'https://test.memoly.ru' } })
+  }
+
+  test('free list has separate owner and guest authority, a single winner, and immediate closure', async () => {
+    const preview = previewApp()
+    const path = '/api/v1/free-wishlist/list'
+    const post = async (cookie: string, input: unknown, origin = 'https://test.memoly.ru') => preview.request(path, {
+      method: 'POST', headers: { Origin: origin, Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(input),
+    })
+    expect((await app.request(path, { method: 'POST' })).status).toBe(404)
+    expect((await post('', { action: 'open' }, 'https://other.invalid')).status).toBe(403)
+    const session = async () => (await post('', { action: 'open' })).headers.get('set-cookie')!.split(';')[0]!
+    const owner = await session()
+    const visitors = [await session(), await session()]
+    const created = await post(owner, { action: 'create', title: 'Праздник' })
+    expect(created.status).toBe(200)
+    const { link } = await created.json() as { link: string }
+    const add = { action: 'add', item: { title: 'Мяч', url: 'https://shop.example/ball', price: null, photo: null }, version: 1 }
+    expect((await post(visitors[0]!, add)).status).toBe(404)
+    const list = await (await post(owner, add)).json() as { items: { id: string }[] }
+    const id = list.items[0]!.id
+    const race = await Promise.all(visitors.map(cookie => post(cookie, { action: 'reserve', id, link, version: 2 })))
+    expect(race.map(r => r.status).sort()).toEqual([200, 409])
+    const loser = visitors[race.findIndex(r => r.status === 409)]!
+    const visible = await (await post(loser, { action: 'open', link })).json()
+    expect(visible).toEqual({ title: 'Праздник', version: 3, expiresAt: expect.any(String), items: [{ ...add.item, id, status: 'taken' }] })
+    expect((await post(loser, { action: 'cancel', link, id, version: 3 })).status).toBe(409)
+    expect((await post(owner, { action: 'close', version: 3 })).status).toBe(200)
+    expect((await post(loser, { action: 'open', link })).status).toBe(404)
+  })
+
+  test('MAX question is opt-in, child-scoped and consumed atomically with the family memory', async () => {
+    const preview = previewApp()
+    const { owner, viewer, family } = await familyWithMembers()
+    const path = '/api/v1/families/' + family.id + '/questions/' + family.childId
+    const call = (user: User, body: unknown) => api(user, 'POST', path, body, undefined, {}, preview)
+    expect((await call(viewer, { action: 'open' })).status).toBe(403)
+    const first = await Promise.all(Array.from({ length: 8 }, () => call(owner, { action: 'open' })))
+    for (const result of first) {
+      expect(result.status).toBe(200)
+      expect(result.body).toMatchObject({ question: null, days: 0, turn: first[0]!.body.turn })
+    }
+    const { turn, question } = (await call(owner, { action: 'schedule', days: 7 })).body
+    expect(question).toBeTruthy()
+    const answer = { action: 'answer', turn, text: 'Солнышко' }
+    const wrong = await giftPhoto(owner, family.id)
+    expect((await call(owner, { ...answer, attachment: { mediaId: wrong, kind: 'photo' } })).status).toBe(404)
+    const race = await Promise.all([call(owner, answer), call(owner, answer)])
+    expect(race.map(r => r.status).sort()).toEqual([200, 409])
+    const memories = await prisma.memory.findMany({ where: { familyId: family.id } })
+    expect(memories).toHaveLength(1)
+    expect(memories[0]?.body).toBe(question + '\nСолнышко')
+    const waiting = (await call(owner, { action: 'open' })).body
+    expect(waiting.question).toBeNull()
+    expect(Date.parse(waiting.dueAt)).toBeGreaterThan(Date.now() + 6 * 86400_000)
+    const next = (await call(owner, { action: 'ask', turn: waiting.turn })).body
+    expect(next.question).not.toBe(question)
+    expect((await call(owner, { action: 'skip', turn: next.turn })).body.question).not.toBe(next.question)
+    expect((await call(owner, { action: 'schedule', days: 0 })).body.dueAt).toBeNull()
+    await prisma.littleQuestion.updateMany({ where: { familyId: family.id }, data: { epoch: 0, intervalDays: 7 } })
+    const reopened = await Promise.all([call(owner, { action: 'open' }), call(owner, { action: 'open' })])
+    for (const result of reopened) {
+      expect(result.status).toBe(200)
+      expect(result.body).toMatchObject({ days: 0, dueAt: null, turn: reopened[0]!.body.turn })
+    }
+    const photoId = await uploadPhoto(owner, family.id, 'memory')
+    const oneOff = (await call(owner, { action: 'ask', turn: reopened[0]!.body.turn })).body
+    expect((await call(owner, { action: 'answer', turn: oneOff.turn, text: '', attachment: { kind: 'photo', mediaId: photoId } })).status).toBe(200)
+    expect(await prisma.memoryMedia.count({ where: { familyId: family.id, mediaId: photoId } })).toBe(1)
+  })
+
+  test('one circle, two identities, protected previews and atomic revocation', async () => {
+    const { owner, family } = await familyWithMembers()
+    const item = await createGift(owner, family.id, 'Книга')
+    const path = gifts(family.id) + '/shares'
+    const enabled = previewApp()
+    expect((await api(owner, 'POST', path, { group: true })).status).toBe(404)
+    const { token } = (await api(owner, 'POST', path, { group: true }, undefined, {}, enabled)).body
+    const a = await maxGuest('Анна')
+    const b = await maxGuest('Борис')
+    const request = (who: User, action: string, extra = {}) =>
+      api(who, 'POST', '/api/v1/gift-guest/' + action, { token, ...extra }, undefined, {}, enabled)
+    const preview = (who: User, giftId = item.id) => enabled.request('/api/v1/gift-guest/preview', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + who.token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, giftId }),
+    })
+    expect((await preview(a)).status).toBe(404)
+    for (const guest of [a, b]) expect((await request(guest, 'open')).status).toBe(200)
+    const photo = await preview(a)
+    expect(photo.status).toBe(200)
+    expect(photo.headers.get('cache-control')).toBe('private, no-store')
+    expect(photo.headers.get('content-type')).toBe('image/webp')
+    expect((await photo.arrayBuffer()).byteLength).toBeGreaterThan(0)
+    expect((await preview(a, item.photoMediaId)).status).toBe(404)
+    const change = { giftId: item.id, expectedVersion: 1 }
+    const race = await Promise.all([a, b].map((guest) => request(guest, 'reserve', change)))
+    expect(race.map(r => r.status).sort()).toEqual([200, 409])
+    const loser = race[0]!.status === 200 ? b : a
+    expect((await request(loser, 'cancel', { ...change, expectedVersion: 2 })).status).toBe(409)
+    const shares = (await api(owner, 'GET', path, undefined, undefined, {}, enabled)).body.shares
+    expect(shares).toHaveLength(1)
+    expect(shares[0].group).toBe(true)
+    expect((await api(owner, 'DELETE', path + '/' + shares[0].id, undefined, undefined, {}, enabled)).status).toBe(204)
+    expect((await preview(a)).status).toBe(404)
+    expect((await request(b, 'open')).status).toBe(404)
+    expect((await prisma.guestReservation.count({ where: { giftId: item.id } }))).toBe(0)
+    expect((await prisma.gift.findUniqueOrThrow({ where: { id: item.id } })).version).toBe(3)
+  })
+
   test('guest reservations are exclusive, cancellable only by their holder or owner, and released on revocation', async () => {
     const { owner, full, family } = await familyWithMembers()
     const item = await createGift(owner, family.id, 'Мишка')

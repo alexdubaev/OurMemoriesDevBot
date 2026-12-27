@@ -22,7 +22,8 @@ import { createReadinessProbe } from './http/readiness'
 import { createAuthSecurity, createFixedWindowRateLimit } from './http/security'
 import { createAuthModule, type AuthHttpEnv } from './modules/auth'
 import { createFamiliesModule } from './modules/families'
-import { createGiftsModule, giftPrivacyMiddleware, type GiftMetadataProvider } from './modules/gifts'
+import { previewQuestionRoutes } from './modules/max'
+import { freeWishlistRoutes, createGiftMetadataProvider, createGiftsModule, giftPrivacyMiddleware, type GiftMetadataProvider } from './modules/gifts'
 import { createAlbumsModule } from './modules/albums'
 import { commentPrivacyMiddleware, createMediaMemoryCatalog, createMemoriesModule } from './modules/memories'
 import { createMediaModule, type MaxVideoPlayback } from './modules/media'
@@ -37,6 +38,7 @@ import {
 } from './storage'
 
 type CreateAppOptions = {
+  previewTools?: boolean
   backgroundTasks?: TaskDeferrer
   emailDelivery?: EmailDelivery
   env: AppEnv
@@ -55,6 +57,7 @@ type CreateAppOptions = {
 }
 
 export function createApp({
+  previewTools = false,
   backgroundTasks = createBackgroundTasks(),
   emailDelivery = disabledEmailDelivery,
   env,
@@ -93,6 +96,8 @@ export function createApp({
     notificationPilot: env,
   })
   const gifts = createGiftsModule({
+    previewTools,
+    storage: storage.storage,
     db: prisma,
     familyAccess: families.access,
     idempotencyExecutor,
@@ -227,6 +232,11 @@ export function createApp({
   app.route('/api/v1', media.routes)
   app.route('/api/v1', memories.routes)
   app.route('/api/v1', gifts.routes)
+  if (previewTools) {
+    if (env.NODE_ENV !== 'test' || env.MAX_ENABLED || !env.WEBAPP_ORIGIN) throw Error('Expected isolated TEST')
+    app.route('/api/v1/free-wishlist', freeWishlistRoutes(prisma, env.WEBAPP_ORIGIN, giftMetadataProvider ?? createGiftMetadataProvider()))
+    app.route('/api/v1', previewQuestionRoutes(prisma, families.access, auth.requireAuth))
+  }
   app.route('/api/v1', albums.routes)
   app.route('/api/users', users.userRoutes)
   app.route('/api/v1', users.v1UserRoutes)

@@ -1235,11 +1235,12 @@ try {
 	 const suffix={name:'20261105110000_album_month_photos',lf:'9d7e49ece81feb98cffd937c8b98475e28ca07dcd58b73e7aa2775711f86c87d',crlf:'64dfcc65f5c88ef1268b22e339e7ef934c077012da29df3fe37e6fdc08bd7340'};
  const collectionSuffix={name:'20261107100000_all_album_photo_collections',lf:'d0213506ff9bd58684d0f1a5703c4a2b563e3eceaeedb525150da896ac046e5d',crlf:'b39ace95a6500768fe9f7fabea5f9f7d7174bce6c7e25d216e520816c76786e2'};
  const guestSuffix={name:'20261212120000_gift_shares',lf:'2b83e112b7c1bc6c30c08dfa8307d059e2761d0595ee8d107758318c6b43bc6d',crlf:'9cb4b356db88d7e5eece55a98a6dd321e62094ef03e6cd4cc11d2133e09c26ca'};
- if(!['pre-sql','complete'].includes(phase)||base.length!==65||![66,67,68].includes(candidate.length)||base.some((r,i)=>r.name!==candidate[i]?.name||r.lf!==candidate[i]?.lf||r.crlf!==candidate[i]?.crlf)||JSON.stringify(candidate[65])!==JSON.stringify(suffix)||(candidate.length>=67&&JSON.stringify(candidate[66])!==JSON.stringify(collectionSuffix))||(candidate.length===68&&JSON.stringify(candidate[67])!==JSON.stringify(guestSuffix))) throw Error('unmeasured catalog');
+ const wishSuffix={name:'20261227235500_wishlists_questions',lf:'cb874d020486a73bbda7cf5ddd9157d23be7a849a04dc37a54d7a5ac5a7a192a',crlf:'25a7d513c1e23b710cc5a01a6fbdbe9eb43e3fc99266464c3e4ef14a26691651'};
+ if(!['pre-sql','complete'].includes(phase)||base.length!==65||![66,67,68,69].includes(candidate.length)||base.some((r,i)=>r.name!==candidate[i]?.name||r.lf!==candidate[i]?.lf||r.crlf!==candidate[i]?.crlf)||JSON.stringify(candidate[65])!==JSON.stringify(suffix)||(candidate.length>=67&&JSON.stringify(candidate[66])!==JSON.stringify(collectionSuffix))||(candidate.length>=68&&JSON.stringify(candidate[67])!==JSON.stringify(guestSuffix))||(candidate.length===69&&JSON.stringify(candidate[68])!==JSON.stringify(wishSuffix))) throw Error('unmeasured catalog');
  await db.connect(); await db.query('BEGIN READ ONLY');
  const {rows}=await db.query('SELECT migration_name,checksum,finished_at,rolled_back_at FROM _prisma_migrations ORDER BY migration_name');
  const count=phase==='complete'?candidate.length:rows.length;
- if(![65,66,67,68].includes(count)||count>candidate.length||rows.length!==count||rows.some((r,i)=>!r.finished_at||r.rolled_back_at||r.migration_name!==candidate[i]?.name||![candidate[i]?.lf,candidate[i]?.crlf].includes(r.checksum))) throw Error('ledger');
+ if(![65,66,67,68,69].includes(count)||count>candidate.length||rows.length!==count||rows.some((r,i)=>!r.finished_at||r.rolled_back_at||r.migration_name!==candidate[i]?.name||![candidate[i]?.lf,candidate[i]?.crlf].includes(r.checksum))) throw Error('ledger');
  const {rows:s}=await db.query(`SELECT
   to_regclass('public.album_entry_comments') IS NOT NULL comments,
   to_regclass('public.album_entry_reactions') IS NOT NULL reactions,
@@ -1283,7 +1284,33 @@ try {
        AND NOT t.tgisinternal AND t.tgenabled='O' AND t.tgtype=19 AND t.tgqual IS NULL
        AND t.tgattr::text=(SELECT attnum::text FROM pg_attribute WHERE attrelid='public.gifts'::regclass AND attname='reserved_by_user_id')
        AND p.oid=to_regprocedure('public.protect_guest_reservation()') AND md5(replace(p.prosrc,chr(13),''))='3ec8800135322fdfb14e6dce19d17128') valid`);
- if(Object.values(guest).some(value=>value!==(count===68))) throw Error('guest reservation recovery fence');
+ if(Object.values(guest).some(value=>value!==(count>=68))) throw Error('guest reservation recovery fence');
+ // PostgreSQL 18 catalog from the measured migration. Older ledgers must have no trace of it.
+ await db.query('SET LOCAL search_path=pg_catalog,public');
+ const {rows:[wish]}=await db.query(`WITH target AS (
+    SELECT oid, relname, relkind FROM pg_class WHERE relnamespace='public'::regnamespace
+      AND relname IN ('gift_circles','free_wishlists','little_questions','gift_shares')
+  ), parts AS (
+    SELECT concat_ws('|','trigger',r.relname,t.tgenabled,pg_get_triggerdef(t.oid)) item
+    FROM target r JOIN pg_trigger t ON t.tgrelid=r.oid WHERE NOT t.tgisinternal
+    UNION ALL
+    SELECT concat_ws('|','column',r.relname,r.relkind,a.attname,format_type(a.atttypid,a.atttypmod),
+      a.attnotnull,a.attidentity,a.attgenerated,pg_get_expr(d.adbin,d.adrelid)) item
+    FROM target r JOIN pg_attribute a ON a.attrelid=r.oid
+    LEFT JOIN pg_attrdef d ON d.adrelid=r.oid AND d.adnum=a.attnum
+    WHERE a.attnum>0 AND NOT a.attisdropped AND (r.relname<>'gift_shares' OR a.attname='circle_id')
+    UNION ALL
+    SELECT concat_ws('|','constraint',r.relname,c.conname,c.convalidated,c.conenforced,pg_get_constraintdef(c.oid),
+      (SELECT string_agg(t.tgenabled::text,'' ORDER BY t.tgname) FROM pg_trigger t WHERE t.tgconstraint=c.oid))
+    FROM target r JOIN pg_constraint c ON c.conrelid=r.oid
+    WHERE r.relname<>'gift_shares' OR c.conname='gift_shares_circle_id_fkey'
+    UNION ALL
+    SELECT concat_ws('|','index',r.relname,i.indisvalid,i.indisready,i.indislive,pg_get_indexdef(i.indexrelid))
+    FROM target r JOIN pg_index i ON i.indrelid=r.oid
+    WHERE r.relname<>'gift_shares' OR i.indexrelid=to_regclass('public.gift_shares_circle_id_identity_id_key')
+  ) SELECT encode(sha256(convert_to(string_agg(item,E'\\n' ORDER BY item COLLATE "C"),'UTF8')),'hex') AS fingerprint FROM parts`);
+ if(wish.fingerprint!==(count===69?'2d34f4f93fd936cfa5cd81b8b3c09e5094dc1fb0e9dd820355115d663f7d1590':null)) throw Error('wishlist schema');
+ if(count<69&&(await db.query("SELECT 1 FROM pg_class WHERE relnamespace='public'::regnamespace AND relname IN ('gift_circles','free_wishlists','little_questions','gift_shares_circle_id_identity_id_key')")).rowCount) throw Error('unexpected wishlist objects');
  await db.query('COMMIT');
 } catch { process.exitCode=1; } finally { await db.end().catch(()=>{}); }
 MEMOLY_S3_MONTH_HISTORY_JS

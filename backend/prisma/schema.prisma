@@ -617,6 +617,7 @@ model ControlCollectionState {
 }
 
 model FamilyMember {
+  littleQuestions LittleQuestion[]
   familyId          String              @map("family_id") @db.Uuid
   userId            String              @map("user_id") @db.Uuid
   role              FamilyRole
@@ -647,6 +648,8 @@ model FamilyMember {
 }
 
 model Child {
+  giftCircles GiftCircle[]
+  littleQuestions LittleQuestion[]
   giftShares GiftShare[]
   id            String      @id @default(dbgenerated("uuidv7()")) @db.Uuid
   familyId      String      @map("family_id") @db.Uuid
@@ -1717,6 +1720,9 @@ model AuthSession {
 }
 
 model GiftShare {
+  circleId   String? @map("circle_id") @db.Uuid
+  circle     GiftCircle? @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  @@unique([circleId, identityId])
   id         String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
   tokenHash  String   @unique @map("token_hash")
   familyId   String   @map("family_id") @db.Uuid
@@ -1742,4 +1748,43 @@ model GuestReservation {
 
   @@index([shareId])
   @@map("guest_reservations")
+}
+
+model GiftCircle {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tokenHash String @unique @map("token_hash")
+  familyId String @map("family_id") @db.Uuid
+  childId String @map("child_id") @db.Uuid
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  child Child @relation(fields: [childId, familyId], references: [id, familyId], onDelete: Cascade)
+  guests GiftShare[]
+  @@index([familyId, childId])
+  @@map("gift_circles")
+}
+
+model FreeWishlist {
+  ownerHash String @id @map("owner_hash")
+  linkHash String @unique @map("link_hash")
+  title String
+  items Json
+  version Int @default(1)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  @@index([expiresAt])
+  @@map("free_wishlists")
+}
+
+model LittleQuestion {
+  familyId String @map("family_id") @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  childId String @map("child_id") @db.Uuid
+  epoch Int
+  intervalDays Int @map("interval_days")
+  position Int
+  turn String @db.Uuid
+  dueAt DateTime? @map("due_at") @db.Timestamptz(3)
+  child Child @relation(fields: [childId, familyId], references: [id, familyId], onDelete: Cascade)
+  member FamilyMember @relation(fields: [familyId, userId], references: [familyId, userId], onDelete: Cascade)
+  @@id([familyId, userId, childId])
+  @@map("little_questions")
 }

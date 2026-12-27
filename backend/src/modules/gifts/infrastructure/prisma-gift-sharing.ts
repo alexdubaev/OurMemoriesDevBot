@@ -14,6 +14,8 @@ export class PrismaGiftSharing implements GiftSharing {
   constructor(
     private readonly db: DbClient,
     private readonly access: FamilyAccess,
+    private readonly storage: import('../../../storage').PrivateStorage,
+    private readonly previewTools: boolean,
     private readonly now: () => Date = () => new Date(),
   ) {}
 
@@ -25,7 +27,7 @@ export class PrismaGiftSharing implements GiftSharing {
     })
   }
 
-  create(scope: FamilyScope, childId?: string) {
+  create(scope: FamilyScope, childId?: string, group = false) {
     return this.owner(scope, async (tx) => {
       const familyId = scope.familyId
       const child = await tx.child.findFirst({
@@ -35,6 +37,14 @@ export class PrismaGiftSharing implements GiftSharing {
       const token = randomBytes(32).toString('base64url')
       const createdAt = this.now()
       await tx.giftShare.deleteMany({ where: { familyId, identityId: null, expiresAt: { lte: createdAt } } })
+      if (group) {
+        if (!this.previewTools) throw missing()
+        await tx.giftCircle.create({ data: {
+          familyId, childId: child.id, tokenHash: hash(token), createdAt,
+          expiresAt: new Date(createdAt.getTime() + 7 * 86400_000),
+        } })
+        return { token }
+      }
       await tx.giftShare.create({ data: {
         familyId, childId: child.id, tokenHash: hash(token), createdAt,
         expiresAt: new Date(createdAt.getTime() + 7 * 86400_000),
@@ -45,22 +55,41 @@ export class PrismaGiftSharing implements GiftSharing {
 
   list(scope: FamilyScope, childId?: string) {
     return this.owner(scope, async (tx) => {
+      const groups = !this.previewTools ? [] : await tx.giftCircle.findMany({
+        where: { familyId: scope.familyId, ...(childId ? { childId } : {}) },
+        select: { id: true, createdAt: true, expiresAt: true, _count: { select: { guests: true } } },
+        orderBy: { createdAt: 'desc' },
+      })
       const rows = await tx.giftShare.findMany({
-        where: { familyId: scope.familyId, ...(childId ? { childId } : {}), OR: [{ identityId: { not: null } }, { expiresAt: { gt: this.now() } }] },
+        where: { familyId: scope.familyId, circleId: null, ...(childId ? { childId } : {}), OR: [{ identityId: { not: null } }, { expiresAt: { gt: this.now() } }] },
         orderBy: { createdAt: 'desc' },
         select: { id: true, createdAt: true, expiresAt: true, identity: { select: { user: { select: { displayName: true } } } } },
       })
-      return { shares: rows.map(({ id, createdAt, expiresAt, identity }) => ({
+      return { shares: [...groups.map(({ id, createdAt, expiresAt, _count }) => ({
+        id, group: true, name: 'Общая ссылка · гостей ' + _count.guests,
+        createdAt: createdAt.toISOString(), expiresAt: expiresAt.toISOString(),
+      })), ...rows.map(({ id, createdAt, expiresAt, identity }) => ({
         id, createdAt: createdAt.toISOString(), expiresAt: expiresAt.toISOString(),
         name: identity ? identity.user.displayName?.trim() || 'Гость' : null,
-      })) }
+      }))] }
     })
   }
 
   revoke(scope: FamilyScope, id: string) {
     return this.owner(scope, async (tx) => {
+      const circle = !this.previewTools ? [] : await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM gift_circles WHERE id=${id}::uuid AND family_id=${scope.familyId}::uuid FOR UPDATE`
+      if (circle.length) {
+        const ids = await tx.giftShare.findMany({ where: { circleId: id }, select: { id: true } })
+        await tx.gift.updateMany({
+          where: { familyId: scope.familyId, guestReservation: { shareId: { in: ids.map(g => g.id) } } },
+          data: { version: { increment: 1 } },
+        })
+        await tx.giftCircle.delete({ where: { id } })
+        return
+      }
       const rows = await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT id FROM gift_shares WHERE id=${id}::uuid AND family_id=${scope.familyId}::uuid FOR UPDATE`
+        SELECT id FROM gift_shares WHERE id=${id}::uuid AND family_id=${scope.familyId}::uuid AND circle_id IS NULL FOR UPDATE`
       if (!rows.length) throw missing()
       await tx.gift.updateMany({
         where: { familyId: scope.familyId, guestReservation: { shareId: id } }, data: { version: { increment: 1 } },
@@ -69,8 +98,44 @@ export class PrismaGiftSharing implements GiftSharing {
     })
   }
 
+  async preview(identityId: string, token: string, giftId: string) {
+    // Never accept a media id or issue a reusable signed URL. Check the live grant for each read.
+    const [row] = await this.db.$queryRaw<Array<{ key: string }>>`
+      SELECT v.object_key AS key FROM gift_shares s
+      LEFT JOIN gift_circles r ON r.id=s.circle_id AND r.family_id=s.family_id AND r.child_id=s.child_id
+      JOIN families f ON f.id=s.family_id AND f.status='active'
+      JOIN children c ON c.family_id=f.id AND c.id=s.child_id AND c.deleted_at IS NULL
+      JOIN gifts g ON g.family_id=f.id AND g.child_id=c.id AND g.bought_at IS NULL
+      JOIN media_assets a ON a.id=g.photo_media_id AND a.family_id=f.id AND a.purpose='gift'
+        AND a.media_kind='photo' AND a.original_status='stored' AND a.deleted_at IS NULL
+      JOIN media_variants v ON v.media_id=a.id AND v.family_id=f.id AND v.variant='preview' AND v.mime='image/webp'
+      WHERE s.identity_id=${identityId}::uuid AND g.id=${giftId}::uuid
+        AND ((s.circle_id IS NULL AND s.token_hash=${hash(token)}) OR r.token_hash=${hash(token)})`
+    if (!row || !row.key.startsWith('media-preview/')) throw missing()
+    const preview = await this.storage.readObject({ key: row.key })
+    if (!preview) throw missing()
+    return preview.body
+  }
+
   visit(identityId: string, token: string, change?: GuestChange) {
     return this.db.$transaction(async (tx) => {
+      // A group link admits one independent grant per identity. Its deadline only limits new entries.
+      const [circle] = !this.previewTools ? [] : await tx.$queryRaw<Array<{ id: string; familyId: string; childId: string; expires: Date }>>`
+        SELECT r.id, r.family_id AS "familyId", r.child_id AS "childId", r.expires_at AS expires
+        FROM gift_circles r JOIN families f ON f.id=r.family_id AND f.status='active'
+          JOIN children c ON c.id=r.child_id AND c.family_id=f.id AND c.deleted_at IS NULL
+        WHERE r.token_hash=${hash(token)} FOR UPDATE OF r`
+      let grant = hash(token)
+      if (circle) {
+        grant = hash(token + ':' + identityId)
+        if (!await tx.giftShare.findUnique({ where: { tokenHash: grant } })) {
+          if (change || circle.expires <= this.now() || await tx.giftShare.count({ where: { circleId: circle.id } }) >= 100) throw missing()
+          await tx.giftShare.create({ data: {
+            tokenHash: grant, familyId: circle.familyId, childId: circle.childId, circleId: circle.id,
+            identityId, expiresAt: circle.expires,
+          } })
+        }
+      }
       // Serialize first acceptance and revocation. Never grant membership or trust a client family id.
       const [share] = await tx.$queryRaw<Array<{
         id: string; familyId: string; childId: string; identityId: string | null; expiresAt: Date
@@ -79,7 +144,7 @@ export class PrismaGiftSharing implements GiftSharing {
           s.identity_id AS "identityId", s.expires_at AS "expiresAt"
         FROM gift_shares s JOIN families f ON f.id=s.family_id
           JOIN children c ON c.id=s.child_id AND c.family_id=f.id
-        WHERE s.token_hash=${hash(token)} AND f.status='active' AND c.deleted_at IS NULL
+        WHERE s.token_hash=${grant} AND f.status='active' AND c.deleted_at IS NULL
         FOR SHARE OF f,c FOR UPDATE OF s`
       if (!share) throw missing()
       const now = this.now()

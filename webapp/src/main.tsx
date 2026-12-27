@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import App from './App'
+import { loadFreeWishlist } from './features/gifts'
 import { AuthProvider, PrivateCacheGate } from './features/auth'
 import { BootPreloader, StartupBoundary } from './features/app'
 import { installAppZoomPrevention } from './platform/app-zoom'
@@ -21,6 +22,11 @@ const queryClient = new QueryClient()
 async function renderApplication() {
   if (window.__MEMOLY_STARTUP__?.hostReady && !(await window.__MEMOLY_STARTUP__.hostReady)) return
   if (window.__MEMOLY_STARTUP__ && !window.__MEMOLY_STARTUP__.canMount()) return
+  if (location.hostname === 'test.memoly.ru' && location.pathname === '/wishlist') {
+    const { FreeWishlist } = await loadFreeWishlist()
+    root.render(<StartupBoundary><FreeWishlist /></StartupBoundary>)
+    return
+  }
   const hostBridge = createHostBridge(window, {
     maxBotUsername: import.meta.env.VITE_MAX_BOT_USERNAME,
   })

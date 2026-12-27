@@ -8,7 +8,8 @@ import { GiftService } from './application/gift-service'
 import { PrismaGiftSharing } from './infrastructure/prisma-gift-sharing'
 import { PrismaGiftRepository } from './infrastructure/prisma-gift-repository'
 import { createGiftRoutes } from './transport/routes'
-import { createGiftMetadataProvider } from './infrastructure/gift-metadata'
+import { createGiftMetadataProvider, thumbnail } from './infrastructure/gift-metadata'
+import { freeWishlistRoutes as createFreeRoutes } from './transport/free-wishlist'
 import type { GiftMetadataProvider } from './application/ports'
 export { giftPrivacyMiddleware } from './transport/routes'
 export { GiftService } from './application/gift-service'
@@ -19,14 +20,18 @@ export { GiftFailure } from './domain/errors'
 export type { GiftMetadataProvider } from './application/ports'
 
 export function createGiftsModule({
+  previewTools = false,
   db,
   familyAccess,
+  storage,
   idempotencyExecutor,
   requireAuth,
   metadataProvider = createGiftMetadataProvider(),
   now,
 }: {
+  previewTools?: boolean
   db: DbClient
+  storage: import('../../storage').PrivateStorage
   familyAccess: FamilyAccess
   idempotencyExecutor: IdempotencyExecutor<PrismaTransactionClient>
   /** Accepted for parity with the other content modules; gifts sign nothing today. */
@@ -36,5 +41,9 @@ export function createGiftsModule({
   now?: () => Date
 }) {
   const service = new GiftService(familyAccess, new PrismaGiftRepository(db, idempotencyExecutor), metadataProvider, now)
-  return { routes: createGiftRoutes({ requireAuth, service, sharing: new PrismaGiftSharing(db, familyAccess, now) }) }
+  return { routes: createGiftRoutes({ previewTools, requireAuth, service, sharing: new PrismaGiftSharing(db, familyAccess, storage, previewTools, now) }) }
+}
+
+export function freeWishlistRoutes(db: DbClient, origin: string, metadata: GiftMetadataProvider) {
+  return createFreeRoutes(db, origin, metadata, thumbnail)
 }

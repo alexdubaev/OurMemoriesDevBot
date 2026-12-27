@@ -163,3 +163,5 @@ export { createMaxChannelAvatarReader } from './infrastructure/channel-avatar'
 export { createMaxChannelAvatarRoutes } from './transport/channel-avatar-routes'
 export type { MaxChannelAvatarContent } from './transport/channel-avatar-routes'
 export type { MaxApiPort, MaxBotIdentity, MaxInboundAttachment, MaxInboundEvent, MaxResolvedAttachment, MaxResolvedMessage, MaxSendMessageInput, MaxSubscription, MaxSubscriptionInput, MaxVideoResolution, MaxVideoRendition } from './application/ports'
+
+export { previewQuestionRoutes } from './transport/little-questions'

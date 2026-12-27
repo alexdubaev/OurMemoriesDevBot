@@ -1,0 +1,21 @@
+.little-chat {
+  margin: 16px auto 32px; padding: 16px; width: min(480px, calc(100% - 32px)); border-radius: 22px;
+  color: var(--ui-v2-color-text, #2b3934); background: var(--ui-v2-color-surface, #fffefa);
+  box-shadow: var(--ui-v2-shadow-surface, 0 4px 20px rgb(102 90 69 / 8%));
+}
+.little-chat summary { padding: 10px 0; cursor: pointer; }
+.little-chat :is(textarea, select, button) { scroll-margin-block: 100px; }
+.little-chat p { overflow-wrap: anywhere; }
+.little-chat label, .little-dialog { display: grid; gap: 8px; min-width: 0; margin-top: 14px; }
+.little-chat :is(button, select, textarea), .little-chat .little-file {
+  min-height: 46px; width: 100%; padding: 10px 12px; border-radius: 14px; color: inherit;
+  background: var(--ui-v2-color-field, #fffefa); border: 1px solid var(--ui-v2-color-line, #bbc7bd);
+}
+.little-chat :is(button, select, summary, textarea, .little-file):focus-within { outline: 2px solid var(--ui-v2-color-accent, #416d58); outline-offset: 2px; }
+.little-chat button, .little-chat select { cursor: pointer; }
+.little-chat .little-file { position: relative; margin: 0; text-align: center; overflow-wrap: anywhere; }
+.little-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.little-chat button.little-submit { color: white; background: var(--ui-v2-color-accent, #416d58); }
+.little-chat button:disabled { opacity: .6; cursor: default; }
+.little-prompt, .little-reply { margin: 8px 0; padding: 14px; max-width: 90%; border-radius: 18px 18px 18px 4px; background: var(--ui-v2-color-accent-soft, #e6eee7); }
+.little-reply { justify-self: end; border-radius: 18px 18px 4px 18px; background: var(--ui-v2-color-field, #f8f6f1); white-space: pre-wrap; }
