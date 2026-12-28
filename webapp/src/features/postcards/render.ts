@@ -6,7 +6,7 @@ import { caption } from './caption'
 import { getTemplate, type PostcardData, type Template } from './catalog'
 import { localImage } from './photo'
 import { paintQr, png } from './qr'
-import { illustrate } from './illustrations'
+import { illustrate, drawMargin } from './illustrations'
 
 export const sizes = { chat: [1080, 1350], story: [1080, 1920], a5: [1748, 2480] } as const
 export type Format = keyof typeof sizes
@@ -86,7 +86,8 @@ function scene(ctx: Context, top: number, height: number, t: Template, data: Pos
   const centered = ['birthday-1', 'memory-1', 'custom-1', 'birthday-6', 'winter-1', 'year-3'].includes(t.id)
   const left = t.layout === 'spread' || t.layout === 'page'
   const split = photo && !centered
-  const area = split ? 426 : 940
+  const wide = ['birthday-4', 'birthday-7', 'birthday-8', 'birth-3', 'winter-2', 'question-2'].includes(t.id)
+  const area = split ? 426 : wide ? 995 : 940
   const cx = split ? (left ? 770 : 310) : 540
   ctx.save()
   ctx.translate(cx, top + height / 2)
@@ -98,10 +99,13 @@ function scene(ctx: Context, top: number, height: number, t: Template, data: Pos
   if (!photo) return
   const { naturalWidth: w, naturalHeight: h } = photo
   const theatre = t.id === 'birthday-1' || t.id === 'winter-1'
-  const maxWidth = theatre ? 460 * scale : centered ? 835 : 424
-  const maxHeight = theatre ? 301 * scale : height - 38
+  const slot = t.id === 'year-3' ? { x: 188, width: 310, height: 242 }
+    : t.id === 'birthday-6' ? { x: 0, width: 226, height: 263 }
+      : t.id === 'custom-1' ? { x: 0, width: 214, height: 262 } : undefined
+  const maxWidth = slot ? slot.width * scale : theatre ? 460 * scale : centered ? 835 : 424
+  const maxHeight = slot ? slot.height * scale : theatre ? 301 * scale : height - 38
   const ratio = Math.min(maxWidth / w, maxHeight / h)
-  const px = centered ? 540 : left ? 312 : 768
+  const px = centered ? 540 + (slot?.x ?? 0) * scale : left ? 312 : 768
   const py = top + height / 2 + (theatre ? 36 * scale : 0)
   const pw = w * ratio
   const ph = h * ratio
@@ -125,6 +129,9 @@ function imprint(ctx: Context, height: number, t: Template, url?: string) {
 }
 
 export async function renderPostcard(data: PostcardData, format: Format = 'chat', thumbnail = false) {
+  if (data.url && ['family', 'memory', 'welcome', 'question', 'year'].includes(getTemplate(data.templateId).series)) {
+    throw new Error('Для этой серии нужна открытка без ссылки на желания.')
+  }
   const [photo] = await Promise.all([data.photo ? localImage(data.photo) : undefined, fonts()])
   const t = getTemplate(data.templateId)
   const canvas = document.createElement('canvas')
@@ -165,6 +172,7 @@ export async function renderPostcard(data: PostcardData, format: Format = 'chat'
     ctx.lineWidth = 3
     ctx.strokeRect(34, 34, 1012, height - 68)
   }
+  drawMargin(ctx, t, height)
   if (t.layout === 'portrait' || t.layout === 'ticket') paintScene()
   header.forEach(paintBlock)
   if (t.layout === 'spread' || t.layout === 'page') paintScene()

@@ -67,7 +67,7 @@ export function PostcardActions({ data }: { data: PostcardData }) {
     </label>
     <Postcard data={data} format={format} />
     {file && <>
-      <Text variant="bodySmMedium">В сообщении будут видны{data.photo ? ' фотография и текст' : ' текстовые данные'}</Text>
+      <Text variant="bodySmMedium">{data.photo ? 'В открытке будут фотография и этот текст' : 'Получатели увидят этот текст'}</Text>
       <Text variant="bodySm" className="pc-copy">{text}</Text>
       {data.url && <Text variant="bodySm">Общую ссылку можно переслать. Уже сохранённые картинки останутся у получателей.</Text>}
       <div className="pc-row">

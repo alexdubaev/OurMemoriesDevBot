@@ -54,3 +54,13 @@
 @container (min-width: 620px) {
   .pc-stage { position: sticky; top: 16px; }
 }
+@container (max-width: 619px) {
+  .pc-editor:has(.pc-fields :is(input,textarea):focus) .pc-stage {
+    position: sticky;
+    top: 6px;
+    z-index: 1;
+    max-width: min(45%, 22dvh);
+  }
+  .pc-editor:has(.pc-fields :is(input,textarea):focus) .pc-stage p { display:none; }
+  .pc-fields :is(input,textarea) { scroll-margin-block-start: 31dvh; }
+}

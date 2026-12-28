@@ -20,7 +20,7 @@ export function Postcard({ data, format = 'chat', thumbnail = false }: {
       renderPostcard(data, format, thumbnail).then((canvas) => {
         if (stale) return
         canvas.setAttribute('role', 'img')
-        canvas.setAttribute('aria-label', (data.photo ? 'Открытка с фотографией. ' : 'Открытка. ') + postcardText(data))
+        canvas.setAttribute('aria-label', (data.photo ? 'Открытка с фотографией. ' : 'Открытка. ') + postcardText({ ...data, url: undefined }) + (data.url ? '. QR-код списка желаний.' : ''))
         node.replaceChildren(canvas)
       }).catch((error: unknown) => {
         if (!stale) setProblem(error instanceof Error && !(error instanceof DOMException)

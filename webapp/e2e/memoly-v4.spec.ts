@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 
 test('selected child avatar and header stay stable across feed and family', async ({ page }) => {
@@ -1083,4 +1084,102 @@ test('a closing bottom sheet does not swallow the next tap', async ({ page }) =>
   await expect(page.locator('.ml-settings-sheet')).toBeVisible()
   await expectSheetTransparentSoonAfterClose(page)
   await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('postcards • editor keeps the story, exports and validates the exact event link', async ({ page }) => {
+  await page.goto('/e2e/postcards.harness.html?id=birthday-1')
+  const title = page.getByLabel('Заголовок', { exact: true })
+  await title.fill('Пётр-Илья — наше «солнышко»')
+  await page.getByLabel('Возраст, по желанию').fill('11')
+  await page.getByRole('button', { name: 'Акварельный сад' }).click()
+  const preview = page.locator('.pc-stage canvas')
+  await expect(preview).toHaveAccessibleName(/Пётр-Илья.*18 января 2027 · 11 лет/s)
+  const src = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 480
+    canvas.height = 240
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#365429'
+    ctx.fillRect(0, 0, 240, 240)
+    ctx.fillStyle = '#e6e2d9'
+    ctx.fillRect(240, 0, 240, 240)
+    return canvas.toDataURL('image/png').split(',')[1]
+  })
+  await page.getByLabel('Файл фотографии').setInputFiles({
+    name: 'sample.png', mimeType: 'image/png', buffer: Buffer.from(src, 'base64'),
+  })
+  await page.getByRole('button', { name: 'Кадрировать' }).click()
+  await page.getByLabel('По горизонтали').press('End')
+  await page.getByLabel('Масштаб').press('ArrowRight')
+  const crop = page.getByAltText('Выбранная область фотографии')
+  await expect.poll(() => crop.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(229)
+  await page.getByRole('button', { name: 'Вернуть исходный кадр' }).click()
+  await expect.poll(() => crop.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(480)
+  await page.getByRole('button', { name: 'Добавить в открытку' }).click()
+  await page.getByRole('button', { name: 'Бумажный театр' }).click()
+  await expect(preview).toHaveAccessibleName(/с фотографией.*Пётр-Илья/s)
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({ width, height: 790 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
+  await page.getByLabel('Формат открытки').selectOption('story')
+  const save = page.getByRole('button', { name: 'Сохранить открытку' })
+  const download = page.waitForEvent('download')
+  await save.click()
+  const file = await download
+  expect(file.suggestedFilename()).toBe('memoLy-story.png')
+  const exactPreview = await page.locator('.pc-actions canvas').evaluate((node: HTMLCanvasElement) => node.toDataURL().split(',')[1])
+  expect(readFileSync(await file.path()).equals(Buffer.from(exactPreview, 'base64'))).toBe(true)
+  await title.fill('Ж'.repeat(100))
+  await expect(page.locator('.pc-stage [role="alert"]')).toContainText('Заголовок')
+  await expect(save).toHaveCount(0)
+})
+
+test('postcards • actual rendered files decode after resampling and JPEG compression', async ({ page }) => {
+  test.setTimeout(150_000)
+  await page.goto('/e2e/postcards.harness.html')
+  await expect(page.locator('.sheet canvas')).toHaveCount(36)
+  const url = 'https://test.memoly.ru/api/v1/auth/preview?wishlist#event=' + 'z'.repeat(43)
+  for (const kind of ['svg', 'png'] as const) {
+    const qr = await page.evaluate(async ({ url, kind }) => {
+      const { inspectExport, exportQr } = window.postcardProof
+      return inspectExport(await exportQr(url, kind))
+    }, { url, kind })
+    expect(qr).toEqual({ width: 1200, height: 1200, decoded: url })
+  }
+  for (const [format, width, height] of [['chat', 1080, 1350], ['story', 1080, 1920], ['a5', 1748, 2480]] as const) {
+    const result = await page.evaluate(async (mode) => {
+      const { render, samples } = window.postcardProof
+      const rows = []
+      for (const sample of samples) {
+        if (!sample.url && mode !== 'chat') continue
+        rows.push({ id: sample.templateId, ...await render(sample, mode) })
+      }
+      return rows
+    }, format)
+    expect(result).toHaveLength(format === 'chat' ? 36 : 22)
+    result.forEach(({ id, ...output }, n) => expect(output, id).toEqual({ width, height, decoded: n < 22 ? url : null }))
+  }
+})
+
+test('postcards • all prompts and first-year milestones fit the printed layouts', async ({ page }) => {
+  const copy = JSON.parse(readFileSync(new URL('../../backend/src/content/questions.json', import.meta.url), 'utf8')) as Record<string, { question: string }>
+  const questions = Object.values(copy).map((item) => item.question)
+  expect(questions.length).toBeGreaterThanOrEqual(30)
+  await page.goto('/e2e/postcards.harness.html')
+  await expect(page.locator('.sheet canvas')).toHaveCount(36)
+  const count = await page.evaluate(async (prompts) => {
+    const { exportPostcard } = window.postcardProof
+    let total = 0
+    for (const title of prompts) for (const templateId of ['question-1', 'question-2']) {
+      if ((await exportPostcard({ title, templateId })).size > 0) total++
+    }
+    for (const templateId of ['year-1', 'year-2', 'year-3', 'year-4']) {
+      for (let month = 1; month <= 13; month++) {
+        if ((await exportPostcard({ title: 'Алиса-Мария', templateId, month })).size > 0) total++
+      }
+    }
+    return total
+  }, questions)
+  expect(count).toBe(questions.length * 2 + 52)
 })

@@ -111,6 +111,7 @@ export function illustrate(c: CanvasRenderingContext2D, t: Template, data: Postc
     }
   }
 
+  // Frames extend into otherwise unused margins. They never enter the text or QR columns.
   switch (t.id) {
     case 'birthday-1': {
       for (const flip of [1, -1]) at(flip > 0 ? 0 : 840, 0, 1, 0, () => {
@@ -144,10 +145,11 @@ export function illustrate(c: CanvasRenderingContext2D, t: Template, data: Postc
     }
     case 'birthday-2': {
       streamers()
-      const age = data.age?.match(/^\d{1,2}/)?.[0]
+      const age = data.age?.match(/^\d{1,3}(?!\d)/)?.[0]
       if (age) {
-        number(age, 430, 250, 420, red)
-        number(age, 415, 233, 420, ink)
+        const size = age.length === 3 ? 360 : 420
+        number(age, 430, 250, size, red)
+        number(age, 415, 233, size, ink)
       } else {
         for (let i = 0; i < 3; i++) {
           line('M' + (255 + i * 165) + ' 219 Q360 300 422 386', ink, 4)
@@ -165,22 +167,22 @@ export function illustrate(c: CanvasRenderingContext2D, t: Template, data: Postc
       break
     case 'birthday-4':
       for (let i = 0; i < 13; i++) {
-        const x = 70 + i * 57, y = 63 + (i * 73) % 161
-        c.globalAlpha = 0.83
+        const x = 51 + i * 61, y = 72 + (i * 73) % 161
+        c.globalAlpha = 0.88
         sprig(x, 372, 0.88, Math.sin(i) * 0.45)
         line('M' + x + ' 378 Q' + (x + 29) + ' 205 ' + x + ' ' + y, pine)
-        bloom(x, y, 35 + (i * 29 % 36), [red, rose, '#e2a147', '#bd718c'][i % 4])
+        bloom(x, y, 41 + (i * 29 % 31), [red, rose, '#e2a147', '#bd718c'][i % 4])
       }
       break
     case 'birthday-5':
       for (let i = 0; i < 51; i++) star(26 + (i * 89 % 790), 24 + i * 111 % 362, 4 + i % 11, ivory)
-      at(298, 226, 1, -0.25, () => {
+      at(292, 217, 1.14, -0.25, () => {
         oval(0, 0, 247, 43, gold)
         dot(0, 0, 142, '#d97565')
         line('M-111 -85 Q-39 -51 117 -74 M-132 -29 Q-38 4 136 -24 M-104 88 Q-16 116 102 89', rose, 16)
         line('M-239 -6 C-244 48 244 48 239 -6', gold, 22)
       })
-      at(658, 149, 1, 0.62, () => {
+      at(659, 161, 1.13, 0.62, () => {
         path('M-36 37 L-80 103 L-20 78 L0 194 L20 78 L80 103 L36 37', red)
         path('M0 -129 Q68 -59 38 66 H-38 Q-68 -59 0 -129', ivory)
         dot(0, -26, 29, blue)
@@ -193,19 +195,26 @@ export function illustrate(c: CanvasRenderingContext2D, t: Template, data: Postc
       for (let n = 0; n < 3; n++) {
         const x = 156 + n * 264
         box(x - 126, 62, 252, 294, [gold, rose, sage][n])
-        bloom(x, 210, 87, [red, ivory, gold][n])
+        if (!(data.photo && n === 1)) bloom(x, 210, 87, [red, ivory, gold][n])
       }
       break
     case 'birthday-7':
       path('M99 331 L234 69 H628 L747 331Z', ink)
       path('M115 315 L248 87 H614 L728 315Z', ivory)
       for (let i = 0; i < 13; i++) dot(176 + 41 * i, 342, 10, accent)
+      for (const x of [154, 686]) {
+        line('M' + x + ' 320 v-84', ink, 7)
+        dot(x, 235, 13, gold)
+      }
       at(422, 195, 1, -0.05, () => number('БИС!', 0, 18, 132, accent))
       star(120, 108, 74, accent)
       star(729, 112, 56, gold)
       break
     case 'birthday-8':
       path('M144 118 L233 65 L338 91 L424 29 L593 93 L676 81 L799 198 L730 288 L546 319 L374 392 L151 321 L20 220Z', '#b6cba3')
+      path('M430 229 L509 132 L584 224Z', '#729e91')
+      path('M482 165 L509 132 L537 167 L511 160 L498 170Z', ivory)
+      line('M37 298 q18 12 36 0 t36 0 M629 339 q18 12 36 0 t36 0 t36 0', blue, 5)
       pineTree(204, 245, 0.64)
       pineTree(139, 229, 0.47)
       c.setLineDash([12, 15])
@@ -288,8 +297,8 @@ export function illustrate(c: CanvasRenderingContext2D, t: Template, data: Postc
       line('M' + points.map((point) => point.join(' ')).join(' L'), '#f4c985', 3)
       for (let n = 0; n < 59; n++) dot(n * 67 % 785 + 22, n * 91 % 354 + 16, n % 3 + 1, ivory)
       points.forEach(([x, y], i) => star(x, y, 23 + i % 3 * 11, ivory))
-      dot(323, 99, 73, gold)
-      dot(348, 78, 70, paper)
+      dot(318, 106, 88, gold)
+      dot(346, 84, 83, paper)
       break
     }
     case 'birth-4':
@@ -331,7 +340,7 @@ export function illustrate(c: CanvasRenderingContext2D, t: Template, data: Postc
         const x = 151 + i * 269
         box(x - 126, 50, 252, 320, ivory)
         if (i === 0) mountains(x, 191, 0.72)
-        if (i === 1) { box(x - 109, 71, 218, 243, '#f2d8be'); sprig(x, 303, 1.1, 0.18) }
+        if (i === 1 && !data.photo) { box(x - 109, 71, 218, 243, '#f2d8be'); sprig(x, 303, 1.1, 0.18) }
         if (i === 2) { box(x - 109, 71, 218, 243, '#f1c59e'); dot(x, 177, 64, red); box(x - 109, 193, 218, 121, blue) }
       }
       break
@@ -384,6 +393,7 @@ export function illustrate(c: CanvasRenderingContext2D, t: Template, data: Postc
       }
       break
     case 'memory-1':
+      if (data.photo) break
       at(415, 209, 1, -0.08, () => {
         box(-235, -166, 470, 340, '#e4d7bf')
         box(-243, -173, 470, 340, '#fff')
@@ -435,6 +445,7 @@ export function illustrate(c: CanvasRenderingContext2D, t: Template, data: Postc
     case 'year-3':
       for (const i of [0, 1]) at(231 + i * 376, 210, 1, (i - 0.5) * 0.14, () => {
         box(-184, -159, 368, 321, ivory)
+        if (i && data.photo) return
         if (i) mountains(0, -23)
         else { box(-155, -132, 310, 218, '#f5ca9e'); dot(-34, -42, 44, red); cloud(41, 46, 1) }
       })
@@ -482,4 +493,54 @@ export function illustrate(c: CanvasRenderingContext2D, t: Template, data: Postc
       for (let i = 0; i < 3; i++) dot(390 + i * 35, 91 - Math.sin(i * 1.58) * 15, 10, plum)
       break
   }
+}
+
+export function drawMargin(c: CanvasRenderingContext2D, t: Template, height: number) {
+  c.save()
+  const pin = (x: number, y: number, r: number, color: string) => {
+    c.fillStyle = color
+    c.beginPath()
+    c.arc(x, y, r, 0, Math.PI * 2)
+    c.fill()
+  }
+  for (const flip of [false, true]) {
+    c.save()
+    if (flip) { c.translate(1080, 0); c.scale(-1, 1) }
+    switch (t.id) {
+      case 'birthday-4':
+        c.fillStyle = '#93ac7b'
+        c.fill(new Path2D('M0 0 H275 Q254 41 149 14 Q187 83 92 25 Q102 83 33 67 Q72 131 15 163 Q79 217 0 309Z'))
+        for (const [x, y] of [[37, 39], [121, 34], [28, 152]]) {
+          for (let i = 0; i < 6; i++) pin(x + Math.sin(i * 1.05) * 15, y + Math.cos(i * 1.05) * 15, 11, '#cc675f')
+          pin(x, y, 8, '#f2c570')
+        }
+        break
+      case 'birthday-5':
+      case 'birth-3':
+        for (let i = 0; i < 23; i++) {
+          const y = 40 + (height - 110) * (i / 23)
+          const x = t.id === 'birth-3' ? 18 + i * 13 % 40 : 53 + i % 2 * 6
+          pin(x, y, i % 6 === 1 ? 7 : 3, i % 5 === 1 ? t.accent : t.ink)
+        }
+        break
+      case 'birthday-7':
+        for (let n = 0; n < 3; n++) {
+          c.fillStyle = n === 1 ? t.accent : t.ink
+          c.fillRect(15 + n * 13, 0, n === 1 ? 9 : 4, height)
+        }
+        break
+      case 'birthday-8':
+        c.strokeStyle = '#996135'
+        c.lineWidth = 2
+        for (let i = 0; i < height / 54; i++) {
+          c.beginPath()
+          c.moveTo(34, 34 + i * 54)
+          c.lineTo(i % 3 ? 46 : 61, 34 + i * 54)
+          c.stroke()
+        }
+        break
+    }
+    c.restore()
+  }
+  c.restore()
 }
