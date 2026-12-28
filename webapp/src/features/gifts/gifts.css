@@ -114,6 +114,32 @@
 
 /* Bottom sheet form */
 .gift-form { display: flex; flex-direction: column; gap: 14px; padding: 4px 4px 8px; color: var(--ui-v2-color-text); }
+.memoly-bottom-sheet-body:has(> [data-slot='gift-form']) {
+  display: grid;
+  min-height: 0;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.gift-form[data-slot='gift-form'] {
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  gap: 8px;
+  padding: 0;
+}
+.gift-form-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scroll-padding-block: 4px;
+}
+.gift-form-fields > * { flex-shrink: 0; }
+.gift-form[data-slot='gift-form'] .gift-form-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 0 4px;
+}
 .gift-form-title { margin: 0; font-size: 1.125rem; font-weight: 700; line-height: 1.3; }
 .gift-form-subtitle { margin: -8px 0 0; color: var(--ui-v2-color-muted); font-size: .8125rem; line-height: 1.4; overflow-wrap: anywhere; }
 .gift-field { display: flex; flex-direction: column; gap: 6px; }

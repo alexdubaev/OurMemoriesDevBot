@@ -354,112 +354,114 @@ function GiftFormBody({ accountId, childId, familyId, onBusyChange, onClose, onS
   const previewUrl = photo?.previewUrl ?? currentPhotoUrl
   return (
     <form className="gift-form" data-slot="gift-form" onSubmit={(event) => void save(event)}>
-      <DrawerTitle className="gift-form-title">{editing ? 'Изменить подарок' : 'Новый подарок'}</DrawerTitle>
-      <DrawerDescription className="gift-form-subtitle">{manualOnly ? 'Добавьте ссылку и заполните карточку. Мы не будем запрашивать данные магазина.' : 'Нужна только ссылка. Название и фото заполнятся автоматически, если данные доступны.'}</DrawerDescription>
-      {!editing && target.priority && <Check checked={manualOnly} disabled={busy} onChange={event => {
-        if (event.target.checked) handleUrlChange(url)
-        setManualOnly(event.target.checked)
-      }}>Заполнить вручную</Check>}
+      <div className="gift-form-fields">
+        <DrawerTitle className="gift-form-title">{editing ? 'Изменить подарок' : 'Новый подарок'}</DrawerTitle>
+        <DrawerDescription className="gift-form-subtitle">{manualOnly ? 'Добавьте ссылку и заполните карточку. Мы не будем запрашивать данные магазина.' : 'Нужна только ссылка. Название и фото заполнятся автоматически, если данные доступны.'}</DrawerDescription>
+        {!editing && target.priority && <Check checked={manualOnly} disabled={busy} onChange={event => {
+          if (event.target.checked) handleUrlChange(url)
+          setManualOnly(event.target.checked)
+        }}>Заполнить вручную</Check>}
 
-      <div className="gift-field">
-        <label htmlFor={ids.url}><Typography as="span" variant="memoryMeta">Ссылка на товар</Typography></label>
-        <input
-          aria-describedby={draft.errors.url ? `${ids.url}-error` : undefined}
-          aria-invalid={draft.errors.url ? true : undefined}
-          autoCapitalize="none"
-          autoComplete="off"
-          autoCorrect="off"
-          disabled={busy}
-          id={ids.url}
-          inputMode="url"
-          onChange={(event) => handleUrlChange(event.target.value)}
-          onPaste={(event: ClipboardEvent<HTMLInputElement>) => {
-            const clipboardText = event.clipboardData.getData('text/plain')
-            if (!/[\r\n]/u.test(clipboardText) || giftUrlSchema.safeParse(clipboardText.trim()).success) {
-              return
-            }
-            event.preventDefault()
-            const share = parseGiftShareClipboard(clipboardText)
-            if (!share) {
-              handleUrlChange(clipboardText.replace(/\r\n|[\r\n]/gu, ' '))
-              return
-            }
-            handleUrlChange(share.url)
-            if (!manual.current.title || !title.trim()) {
-              const shareTitle = share.title.slice(0, 120)
-              titleValue.current = shareTitle
-              setTitle(shareTitle)
-              manual.current.title = true
-              automatic.current.title = false
-            }
-          }}
-          placeholder="https://"
-          spellCheck={false}
-          type="text"
-          value={url}
-        />
-        {draft.errors.url ? <Typography as="span" className="gift-field-error" id={`${ids.url}-error`} role="alert" variant="memoryMeta">{draft.errors.url}</Typography> : null}
-      </div>
-
-      <div className="gift-field">
-        <label htmlFor={ids.title}><Typography as="span" variant="memoryMeta">Название</Typography></label>
-        <input
-          aria-describedby={draft.errors.title ? `${ids.title}-error` : undefined}
-          aria-invalid={draft.errors.title ? true : undefined}
-          autoComplete="off"
-          disabled={busy}
-          id={ids.title}
-          onChange={(event) => { titleValue.current = event.target.value; setTitle(event.target.value); manual.current.title = true; automatic.current.title = false }}
-          type="text"
-          value={title}
-        />
-        {draft.errors.title ? <Typography as="span" className="gift-field-error" id={`${ids.title}-error`} role="alert" variant="memoryMeta">{draft.errors.title}</Typography> : null}
-      </div>
-
-      <div className="gift-field">
-        <label htmlFor={ids.price}><Typography as="span" variant="memoryMeta">Цена, по желанию</Typography></label>
-        <input
-          aria-describedby={draft.errors.price ? `${ids.price}-error` : undefined}
-          aria-invalid={draft.errors.price ? true : undefined}
-          autoComplete="off"
-          disabled={busy}
-          id={ids.price}
-          onChange={(event) => { priceValue.current = event.target.value; setPrice(event.target.value); manual.current.price = true; automatic.current.price = false }}
-          placeholder="Например, около 3000 ₽"
-          type="text"
-          value={price}
-        />
-        {draft.errors.price ? <Typography as="span" className="gift-field-error" id={`${ids.price}-error`} role="alert" variant="memoryMeta">{draft.errors.price}</Typography> : null}
-      </div>
-
-      <div className="gift-field">
-        <Typography as="span" className="gift-field-label" variant="memoryMeta">Фото, по желанию</Typography>
-        <div className="gift-photo-picker">
-          <span aria-hidden="true" className="gift-photo-preview">
-            {previewUrl ? <img alt="" draggable={false} src={previewUrl} /> : <WebpIcon decorative name="gift" size={36} />}
-          </span>
-          <label className="gift-button" htmlFor={ids.photo}>
-            <Typography as="span" variant="memoryButton">{photo || editing ? 'Заменить фото' : 'Выбрать фото'}</Typography>
-          </label>
+        <div className="gift-field">
+          <label htmlFor={ids.url}><Typography as="span" variant="memoryMeta">Ссылка на товар</Typography></label>
           <input
-            accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
-            className="gift-photo-input"
+            aria-describedby={draft.errors.url ? `${ids.url}-error` : undefined}
+            aria-invalid={draft.errors.url ? true : undefined}
+            autoCapitalize="none"
+            autoComplete="off"
+            autoCorrect="off"
             disabled={busy}
-            id={ids.photo}
-            onChange={(event) => void choosePhoto(event)}
-            type="file"
+            id={ids.url}
+            inputMode="url"
+            onChange={(event) => handleUrlChange(event.target.value)}
+            onPaste={(event: ClipboardEvent<HTMLInputElement>) => {
+              const clipboardText = event.clipboardData.getData('text/plain')
+              if (!/[\r\n]/u.test(clipboardText) || giftUrlSchema.safeParse(clipboardText.trim()).success) {
+                return
+              }
+              event.preventDefault()
+              const share = parseGiftShareClipboard(clipboardText)
+              if (!share) {
+                handleUrlChange(clipboardText.replace(/\r\n|[\r\n]/gu, ' '))
+                return
+              }
+              handleUrlChange(share.url)
+              if (!manual.current.title || !title.trim()) {
+                const shareTitle = share.title.slice(0, 120)
+                titleValue.current = shareTitle
+                setTitle(shareTitle)
+                manual.current.title = true
+                automatic.current.title = false
+              }
+            }}
+            placeholder="https://"
+            spellCheck={false}
+            type="text"
+            value={url}
           />
+          {draft.errors.url ? <Typography as="span" className="gift-field-error" id={`${ids.url}-error`} role="alert" variant="memoryMeta">{draft.errors.url}</Typography> : null}
         </div>
-        {photoError ? <Typography as="span" className="gift-field-error" role="alert" variant="memoryMeta">{photoError}</Typography> : null}
+
+        <div className="gift-field">
+          <label htmlFor={ids.title}><Typography as="span" variant="memoryMeta">Название</Typography></label>
+          <input
+            aria-describedby={draft.errors.title ? `${ids.title}-error` : undefined}
+            aria-invalid={draft.errors.title ? true : undefined}
+            autoComplete="off"
+            disabled={busy}
+            id={ids.title}
+            onChange={(event) => { titleValue.current = event.target.value; setTitle(event.target.value); manual.current.title = true; automatic.current.title = false }}
+            type="text"
+            value={title}
+          />
+          {draft.errors.title ? <Typography as="span" className="gift-field-error" id={`${ids.title}-error`} role="alert" variant="memoryMeta">{draft.errors.title}</Typography> : null}
+        </div>
+
+        <div className="gift-field">
+          <label htmlFor={ids.price}><Typography as="span" variant="memoryMeta">Цена, по желанию</Typography></label>
+          <input
+            aria-describedby={draft.errors.price ? `${ids.price}-error` : undefined}
+            aria-invalid={draft.errors.price ? true : undefined}
+            autoComplete="off"
+            disabled={busy}
+            id={ids.price}
+            onChange={(event) => { priceValue.current = event.target.value; setPrice(event.target.value); manual.current.price = true; automatic.current.price = false }}
+            placeholder="Например, около 3000 ₽"
+            type="text"
+            value={price}
+          />
+          {draft.errors.price ? <Typography as="span" className="gift-field-error" id={`${ids.price}-error`} role="alert" variant="memoryMeta">{draft.errors.price}</Typography> : null}
+        </div>
+
+        <div className="gift-field">
+          <Typography as="span" className="gift-field-label" variant="memoryMeta">Фото, по желанию</Typography>
+          <div className="gift-photo-picker">
+            <span aria-hidden="true" className="gift-photo-preview">
+              {previewUrl ? <img alt="" draggable={false} src={previewUrl} /> : <WebpIcon decorative name="gift" size={36} />}
+            </span>
+            <label className="gift-button" htmlFor={ids.photo}>
+              <Typography as="span" variant="memoryButton">{photo || editing ? 'Заменить фото' : 'Выбрать фото'}</Typography>
+            </label>
+            <input
+              accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
+              className="gift-photo-input"
+              disabled={busy}
+              id={ids.photo}
+              onChange={(event) => void choosePhoto(event)}
+              type="file"
+            />
+          </div>
+          {photoError ? <Typography as="span" className="gift-field-error" role="alert" variant="memoryMeta">{photoError}</Typography> : null}
+        </div>
+
+        {metadataStatus !== 'idle' ? <Typography aria-live="polite" as="p" className="gift-form-metadata-status" role="status" variant="memoryMeta">
+          {metadataStatus === 'loading' ? 'Ищем название и фото по ссылке…' : metadataStatus === 'ready' ? 'Название и фото добавлены. Их можно изменить.' : metadataStatus === 'partial' ? 'Добавили доступные данные. Проверьте поля перед сохранением.' : 'Не удалось получить данные магазина. Можно сохранить ссылку со значком подарка и изменить название позже.'}
+        </Typography> : null}
+
+        {failure ? <Typography as="p" className="gift-form-failure" role="alert" variant="memoryCaption">{failure}</Typography> : null}
+
+        {target.priority && <PriorityPicker value={priority} onChange={setPriority} disabled={busy}/>}
       </div>
-
-      {metadataStatus !== 'idle' ? <Typography aria-live="polite" as="p" className="gift-form-metadata-status" role="status" variant="memoryMeta">
-        {metadataStatus === 'loading' ? 'Ищем название и фото по ссылке…' : metadataStatus === 'ready' ? 'Название и фото добавлены. Их можно изменить.' : metadataStatus === 'partial' ? 'Добавили доступные данные. Проверьте поля перед сохранением.' : 'Не удалось получить данные магазина. Можно сохранить ссылку со значком подарка и изменить название позже.'}
-      </Typography> : null}
-
-      {failure ? <Typography as="p" className="gift-form-failure" role="alert" variant="memoryCaption">{failure}</Typography> : null}
-
-      {target.priority && <PriorityPicker value={priority} onChange={setPriority} disabled={busy}/>}
       <div className="gift-form-actions">
         <button className="gift-button gift-button--primary gift-button--wide" disabled={busy || photoChecking || !draft.canSave} type="submit">
           <Typography as="span" variant="memoryButton">{photoChecking ? 'Проверяем фото…' : busy ? saveProgress || 'Сохраняем…' : status === 'error' ? 'Повторить' : 'Сохранить'}</Typography>
