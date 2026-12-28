@@ -1161,25 +1161,27 @@ test('postcards • editor keeps the story, exports and validates the exact even
   await expect(page.locator('.pc-copy')).toContainText('#event=' + 'z'.repeat(43))
 })
 
-test('postcards • actual rendered files decode after resampling and JPEG compression', async ({ page }) => {
-  test.setTimeout(150_000)
-  await page.goto('/e2e/postcards.harness.html')
-  const cards = page.locator('.sheet a')
-  await expect(cards).toHaveCount(36)
-  for (const card of await cards.all()) {
-    await card.scrollIntoViewIfNeeded()
-    await expect(card.locator('canvas')).toBeVisible()
-  }
-  await expect(page.locator('.sheet canvas')).toHaveCount(36)
-  const url = 'https://test.memoly.ru/api/v1/auth/preview?wishlist#event=' + 'z'.repeat(43)
-  for (const kind of ['svg', 'png'] as const) {
-    const qr = await page.evaluate(async ({ url, kind }) => {
-      const { inspectExport, exportQr } = window.postcardProof
-      return inspectExport(await exportQr(url, kind))
-    }, { url, kind })
-    expect(qr).toEqual({ width: 1200, height: 1200, decoded: url })
-  }
-  for (const [format, width, height] of [['chat', 1080, 1350], ['story', 1080, 1920], ['a5', 1748, 2480]] as const) {
+for (const [format, width, height] of [['chat', 1080, 1350], ['story', 1080, 1920], ['a5', 1748, 2480]] as const) {
+  test(`postcards • actual rendered files decode after resampling and JPEG compression • ${format}`, async ({ page }) => {
+    test.setTimeout(150_000)
+    await page.goto('/e2e/postcards.harness.html')
+    const url = 'https://test.memoly.ru/api/v1/auth/preview?wishlist#event=' + 'z'.repeat(43)
+    if (format === 'chat') {
+      const cards = page.locator('.sheet a')
+      await expect(cards).toHaveCount(36)
+      for (const card of await cards.all()) {
+        await card.scrollIntoViewIfNeeded()
+        await expect(card.locator('canvas')).toBeVisible()
+      }
+      await expect(page.locator('.sheet canvas')).toHaveCount(36)
+      for (const kind of ['svg', 'png'] as const) {
+        const qr = await page.evaluate(async ({ url, kind }) => {
+          const { inspectExport, exportQr } = window.postcardProof
+          return inspectExport(await exportQr(url, kind))
+        }, { url, kind })
+        expect(qr).toEqual({ width: 1200, height: 1200, decoded: url })
+      }
+    }
     const result = await page.evaluate(async (mode) => {
       const { render, samples } = window.postcardProof
       const rows = []
@@ -1191,18 +1193,20 @@ test('postcards • actual rendered files decode after resampling and JPEG compr
     }, format)
     expect(result).toHaveLength(format === 'chat' ? 36 : 22)
     result.forEach(({ id, ...output }, n) => expect(output, id).toEqual({ width, height, decoded: n < 22 ? url : null }))
-  }
-  // A patterned token produces a denser alignment region on the textured linen card.
-  const alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-'
-  const token = Array.from({ length: 43 }, (_, n) => alphabet[(n * 27 + 41 * 13 + 11) % alphabet.length]).join('')
-  const target = 'https://test.memoly.ru/api/v1/auth/preview?wishlist#event=' + token
-  const print = await page.evaluate(async (url) => {
-    const { render, samples } = window.postcardProof
-    const item = samples.find((sample) => sample.templateId === 'birth-2')!
-    return render({ ...item, url }, 'a5')
-  }, target)
-  expect(print.decoded).toBe(target)
-})
+    if (format === 'a5') {
+      // A patterned token produces a denser alignment region on the textured linen card.
+      const alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-'
+      const token = Array.from({ length: 43 }, (_, n) => alphabet[(n * 27 + 41 * 13 + 11) % alphabet.length]).join('')
+      const target = 'https://test.memoly.ru/api/v1/auth/preview?wishlist#event=' + token
+      const print = await page.evaluate(async (url) => {
+        const { render, samples } = window.postcardProof
+        const item = samples.find((sample) => sample.templateId === 'birth-2')!
+        return render({ ...item, url }, 'a5')
+      }, target)
+      expect(print.decoded).toBe(target)
+    }
+  })
+}
 
 const longInvitation = 'Александр-Константин и Мария-Антуанетта приглашают на праздник'
 
@@ -1237,10 +1241,10 @@ test('postcards • a long theatre invitation preserves all four corners of the 
   expect(intact).toBe(4)
 })
 
-test('postcards • long double names fit every invitation with a readable QR, with or without a photo', async ({ page }) => {
-  test.setTimeout(150_000)
-  await page.goto('/e2e/postcards.harness.html?id=birthday-1')
-  for (const format of ['chat', 'story', 'a5'] as const) {
+for (const format of ['chat', 'story', 'a5'] as const) {
+  test(`postcards • long double names fit every invitation with a readable QR, with or without a photo • ${format}`, async ({ page }) => {
+    test.setTimeout(150_000)
+    await page.goto('/e2e/postcards.harness.html?id=birthday-1')
     const failures = await page.evaluate(async ({ format, title }) => {
       const { samples, render, preparePhoto } = window.postcardProof
       const portrait = await preparePhoto(await (await fetch('/assets/max-demo/autumn.webp')).blob())
@@ -1259,8 +1263,8 @@ test('postcards • long double names fit every invitation with a readable QR, w
       return failures
     }, { format, title: longInvitation })
     expect(failures, format).toEqual([])
-  }
-})
+  })
+}
 
 test('postcards • all prompts and first-year milestones fit the printed layouts', async ({ page }) => {
   const copy = JSON.parse(readFileSync(new URL('../../backend/src/content/questions.json', import.meta.url), 'utf8')) as Record<string, { question: string }>
