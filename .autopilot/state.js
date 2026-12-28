@@ -2,7 +2,7 @@ window.STATE =
 {
   "version": 2,
   "slug": "wishlist-events-max",
-  "dir": "2026-12-28-wishlist-events-max--wip",
+  "dir": "2026-12-28-wishlist-events-max",
   "title": "События, открытки и знакомство в MAX",
   "mode": "semi",
   "depth": "normal",
@@ -13,8 +13,8 @@ window.STATE =
   "skillDir": "C:\\Users\\Alexandr/.codex/skills/autopilot",
   "baseCommit": "232dcfaa",
   "startedAt": "2026-12-28T19:06:22+03:00",
-  "updatedAt": "2026-12-28T20:52:51+03:00",
-  "finishedAt": null,
+  "updatedAt": "2026-12-28T20:53:11+03:00",
+  "finishedAt": "2026-12-28T20:53:11+03:00",
   "stages": [
     {
       "id": "preflight",
@@ -60,8 +60,9 @@ window.STATE =
     },
     {
       "id": "final",
-      "status": "active",
-      "startedAt": "2026-12-28T20:51:22+03:00"
+      "status": "done",
+      "startedAt": "2026-12-28T20:51:22+03:00",
+      "finishedAt": "2026-12-28T20:53:11+03:00"
     }
   ],
   "requirements": {
@@ -742,9 +743,10 @@ window.STATE =
     "2026-12-28T20:51:20+03:00",
     "2026-12-28T20:51:22+03:00",
     "2026-12-28T20:52:49+03:00",
-    "2026-12-28T20:52:51+03:00"
+    "2026-12-28T20:52:51+03:00",
+    "2026-12-28T20:53:11+03:00"
   ],
-  "rev": 82,
+  "rev": 83,
   "waiting": null,
   "waits": [
     {
@@ -1411,6 +1413,11 @@ window.STATE =
       "k": "tests",
       "passed": 6,
       "failed": 0
+    },
+    {
+      "t": "2026-12-28T20:53:11+03:00",
+      "k": "finish",
+      "result": "События вишлиста, приглашения с фото, 36 открыток Imagegen и знакомство в MAX. Реальные отправки и печать не проводились."
     }
   ],
   "reqList": [
@@ -2181,5 +2188,5 @@ window.STATE =
       "matched": 10
     }
   },
-  "result": null
+  "result": "События вишлиста, приглашения с фото, 36 открыток Imagegen и знакомство в MAX. Реальные отправки и печать не проводились."
 }
