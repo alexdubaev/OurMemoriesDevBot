@@ -1,3 +1,6 @@
+import type { ReactNode } from 'react'
+import { Priority } from './EventControls'
+import type { GiftItem } from './event-api'
 import type { GiftDto } from '@web-app-demo/contracts'
 
 import { Typography } from '@/components/typography'
@@ -12,6 +15,8 @@ export type GiftActionKind = 'reserve' | 'cancel' | 'bought' | 'unbought'
 export type GiftCardProps = {
   accountId: string
   familyId: string
+  eventItem?: GiftItem
+  details?: ReactNode
   gift: GiftDto
   /** Another action is running, so every button on the page waits. */
   locked: boolean
@@ -27,20 +32,21 @@ export type GiftCardProps = {
   viewer: GiftViewer
 }
 
-export type GiftCardPresentationProps = Pick<GiftCardProps, 'gift' | 'locked' | 'onAction' | 'onDelete' | 'onEdit' | 'onOpenLink' | 'pendingAction' | 'timeZone' | 'variant' | 'viewer'> & {
+export type GiftCardPresentationProps = Pick<GiftCardProps, 'eventItem' | 'details' | 'gift' | 'locked' | 'onAction' | 'onDelete' | 'onEdit' | 'onOpenLink' | 'pendingAction' | 'timeZone' | 'variant' | 'viewer'> & {
   photo: PrivateImageResourceState
 }
 
 export function GiftCard({
-  accountId, familyId, gift, locked, onAction, onDelete, onEdit, onOpenLink, pendingAction, scopeKey, timeZone, transport, variant, viewer,
+  accountId, familyId, eventItem, details, gift, locked, onAction, onDelete, onEdit, onOpenLink, pendingAction, scopeKey, timeZone, transport, variant, viewer,
 }: GiftCardProps) {
   const photo = usePrivateImageResource(accountId, giftPhotoPath(familyId, gift.photoMediaId), transport, true, undefined, scopeKey)
-  return <GiftCardPresentation gift={gift} locked={locked} onAction={onAction} onDelete={onDelete} onEdit={onEdit} onOpenLink={onOpenLink} pendingAction={pendingAction} photo={photo} timeZone={timeZone} variant={variant} viewer={viewer} />
+  return <GiftCardPresentation eventItem={eventItem} details={details} gift={gift} locked={locked} onAction={onAction} onDelete={onDelete} onEdit={onEdit} onOpenLink={onOpenLink} pendingAction={pendingAction} photo={photo} timeZone={timeZone} variant={variant} viewer={viewer} />
 }
 
 /** Pure card markup shared by the live wishlist and synthetic walkthroughs. */
-export function GiftCardPresentation({ gift, locked, onAction, onDelete, onEdit, onOpenLink, pendingAction, photo, timeZone, variant, viewer }: GiftCardPresentationProps) {
+export function GiftCardPresentation({ eventItem, details: children, gift, locked, onAction, onDelete, onEdit, onOpenLink, pendingAction, photo, timeZone, variant, viewer }: GiftCardPresentationProps) {
   const actions = giftActions(gift, viewer)
+  const coordinated = !!eventItem && (eventItem.pledges.length > 0 || eventItem.status === 'sharing' || eventItem.status === 'purchased')
   const status = reservationStatus(gift, viewer.currentUserId)
   const shop = shopName(gift.url)
   const meta = [gift.price, shop].filter(Boolean).join(' · ')
@@ -48,7 +54,7 @@ export function GiftCardPresentation({ gift, locked, onAction, onDelete, onEdit,
   const labels: Record<GiftActionKind, string> = {
     reserve: 'Забронирую', cancel: 'Снять бронь', bought: 'Купил(а)', unbought: 'Отменить отметку',
   }
-  const available: GiftActionKind[] = [
+  const available: GiftActionKind[] = coordinated ? [] : [
     ...(actions.canReserve ? ['reserve' as const] : []),
     ...(actions.canMarkBought ? ['bought' as const] : []),
     ...(actions.canCancelReservation ? ['cancel' as const] : []),
@@ -69,9 +75,10 @@ export function GiftCardPresentation({ gift, locked, onAction, onDelete, onEdit,
             : null}
         </span>
         <span className="gift-card-body">
+          {eventItem && <Priority value={eventItem.priority}/>}
           <Typography as="span" className="gift-card-title" variant="memoryBodyMedium">{gift.title}</Typography>
           {meta ? <Typography as="span" className="gift-card-meta" variant="memoryCaption">{meta}</Typography> : null}
-          {showStatus
+          {coordinated ? null : showStatus
             ? <Typography as="span" className="gift-card-status" data-status={status.kind} variant="memoryCaption">{status.label}</Typography>
             : <Typography as="span" className="gift-card-status" data-status="bought" variant="memoryCaption">{boughtSummary(gift, viewer.currentUserId, timeZone)}</Typography>}
         </span>
@@ -94,13 +101,14 @@ export function GiftCardPresentation({ gift, locked, onAction, onDelete, onEdit,
               <Typography as="span" variant="memoryButton">Изменить</Typography>
             </button>
           ) : null}
-          {actions.canDelete ? (
+          {actions.canDelete && !coordinated ? (
             <button aria-label={`Удалить подарок «${gift.title}»`} className="gift-manage-button" disabled={locked} onClick={() => onDelete(gift)} type="button">
               <Typography as="span" variant="memoryButton">Удалить</Typography>
             </button>
           ) : null}
         </div>
       ) : null}
+      {children && <div className="wish-fields">{children}</div>}
     </article>
   )
 }

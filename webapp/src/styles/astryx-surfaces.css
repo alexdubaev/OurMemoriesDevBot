@@ -1,10 +1,10 @@
-.memoly-app-root[data-ui-version='v2'] [data-slot='avatar-letter'] [data-slot='avatar-fallback'],
-.memoly-app-root[data-ui-version='v2'] .author-avatar:has(.author-initials),
-html[data-ui-version='v2'] .comments-avatar-fallback [data-slot='avatar-fallback'] {
+:root .memoly-app-root [data-slot='avatar-letter'] [data-slot='avatar-fallback'],
+:root .memoly-app-root .author-avatar:has(.author-initials),
+html:root .comments-avatar-fallback [data-slot='avatar-fallback'] {
   color: var(--astryx-text);
   background: color-mix(in srgb, var(--astryx-avatar-swatch) 16%, var(--astryx-surface));
 }
-.memoly-app-root[data-ui-version='v2'] .family-overview-body {
+:root .memoly-app-root .family-overview-body {
   width: min(100%, 720px);
   padding-top: 20px;
 }
@@ -17,9 +17,9 @@ html[data-ui-version='v2'] .comments-avatar-fallback [data-slot='avatar-fallback
   letter-spacing: -.025em;
   overflow-wrap: anywhere;
 }
-.memoly-app-root[data-ui-version='v2'] .family-overview-body .family-list { gap: 8px; }
-.memoly-app-root[data-ui-version='v2'] .family-overview-body .family-section-head { margin: 20px 0 8px; }
-.memoly-app-root[data-ui-version='v2'] .family-overview-body .family-invite-btn {
+:root .memoly-app-root .family-overview-body .family-list { gap: 8px; }
+:root .memoly-app-root .family-overview-body .family-section-head { margin: 20px 0 8px; }
+:root .memoly-app-root .family-overview-body .family-invite-btn {
   min-height: 44px;
   padding: 8px 12px;
   border: 1px solid var(--astryx-line);
@@ -28,13 +28,13 @@ html[data-ui-version='v2'] .comments-avatar-fallback [data-slot='avatar-fallback
   background: var(--astryx-surface);
   box-shadow: none;
 }
-.memoly-app-root[data-ui-version='v2'] .family-overview-body .family-invite-plus {
+:root .memoly-app-root .family-overview-body .family-invite-plus {
   color: inherit;
   background: transparent;
   box-shadow: none;
 }
-.memoly-app-root[data-ui-version='v2'] .family-overview-body .family-member-row:hover,
-.memoly-app-root[data-ui-version='v2'] .family-overview-body .family-invite-btn:hover { border-color: var(--astryx-line-strong); }
+:root .memoly-app-root .family-overview-body .family-member-row:hover,
+:root .memoly-app-root .family-overview-body .family-invite-btn:hover { border-color: var(--astryx-line-strong); }
 
 .albums-surface {
   --albums-bg: var(--astryx-canvas);
@@ -79,7 +79,7 @@ html[data-ui-version='v2'] .comments-avatar-fallback [data-slot='avatar-fallback
   background: var(--astryx-surface);
 }
 
-.memoly-app-root[data-ui-version='v2'] .gifts-page {
+:root .memoly-app-root .gifts-page {
   width: min(100%, 1000px);
   max-width: none;
 }
@@ -98,7 +98,7 @@ html[data-ui-version='v2'] .comments-avatar-fallback [data-slot='avatar-fallback
 .gifts-page .gift-card-photo { border-radius: var(--astryx-radius-control); background: var(--astryx-neutral); }
 .gifts-page .gift-button, .gift-form .gift-button { border-radius: var(--astryx-radius-control); }
 
-.memoly-app-root[data-ui-version='v2'] main > section.astryx-child-form {
+:root .memoly-app-root main > section.astryx-child-form {
   margin-top: 16px;
   padding: 16px;
   border: 1px solid var(--astryx-line);
@@ -125,27 +125,27 @@ html[data-ui-version='v2'] .comments-avatar-fallback [data-slot='avatar-fallback
 .astryx-child-form :is(.mt-6, .mt-5, .mt-7) { margin-top: 16px; }
 .astryx-child-form fieldset button[aria-pressed] { border: 1px solid var(--astryx-line-strong); }
 .astryx-child-form fieldset button[aria-pressed='true'] { border-color: var(--astryx-accent); }
-.memoly-app-root[data-ui-version='v2'] .child-edit-v2-screen .child-edit-v2-save {
+:root .memoly-app-root .child-edit-v2-screen .child-edit-v2-save {
   min-height: 48px;
   border-radius: var(--astryx-radius-control);
   background: var(--astryx-accent);
   box-shadow: none;
 }
-.memoly-app-root[data-ui-version='v2'] :is(.child-edit-v2-screen, .child-photo-saved-v2-screen, .child-profile) {
+:root .memoly-app-root :is(.child-edit-v2-screen, .child-photo-saved-v2-screen, .child-profile) {
   --ink: var(--astryx-text);
   --muted: var(--astryx-muted);
   color: var(--astryx-text);
   background: var(--astryx-canvas);
 }
 
-html[data-ui-version='v2'] [data-memoly-bottom-sheet='true']:has(:is(.ml-settings-sheet, .memoly-add-sheet-panel)) {
+html:root [data-memoly-bottom-sheet='true']:has(:is(.ml-settings-sheet, .memoly-add-sheet-panel)) {
   max-height: calc(100dvh - max(var(--host-inset-top, 0px), env(safe-area-inset-top, 0px)));
   border-radius: 16px 16px 0 0;
   color: var(--astryx-text);
   background: var(--astryx-surface);
   box-shadow: var(--astryx-shadow);
 }
-html[data-ui-version='v2'] [data-slot='drawer-overlay']:has(+ [data-memoly-bottom-sheet='true']) { backdrop-filter: none; }
+html:root [data-slot='drawer-overlay']:has(+ [data-memoly-bottom-sheet='true']) { backdrop-filter: none; }
 .ml-settings-sheet .astryx-settings-title {
   padding: 8px 12px 12px;
   color: var(--astryx-text);
@@ -224,12 +224,12 @@ html[data-ui-version='v2'] [data-slot='drawer-overlay']:has(+ [data-memoly-botto
 .memoly-add-sheet-panel .sheet-subtitle { margin: 0 0 12px; font-size: .8125rem; text-align: start; }
 
 @media (min-width: 768px) {
-  .memoly-app-root[data-ui-version='v2'] .family-overview-host {
+  :root .memoly-app-root .family-overview-host {
     width: min(100%, 1000px);
     margin-inline: auto;
     padding: 24px 24px 0;
   }
-  .memoly-app-root[data-ui-version='v2'] .family-overview-body {
+  :root .memoly-app-root .family-overview-body {
     width: 100%;
     padding-inline: 0;
   }
@@ -238,7 +238,7 @@ html[data-ui-version='v2'] [data-slot='drawer-overlay']:has(+ [data-memoly-botto
   .albums-surface .albums-main { padding-inline: 0; }
   .albums-surface .albums-catalog { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
   .albums-surface[data-albums-route='catalog'] .albums-main > .albums-heading > h1 { font-size: 1.75rem; }
-  .memoly-app-root[data-ui-version='v2'] .gifts-page { padding: calc(24px + var(--host-inset-top, 0px)) 24px 32px; }
+  :root .memoly-app-root .gifts-page { padding: calc(24px + var(--host-inset-top, 0px)) 24px 32px; }
   .gifts-page .gifts-header { flex-direction: row; align-items: center; justify-content: space-between; }
   .gifts-page .gifts-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
   .gifts-page .gifts-list .gift-card { height: 100%; }

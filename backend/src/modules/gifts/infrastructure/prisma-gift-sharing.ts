@@ -162,7 +162,8 @@ export class PrismaGiftSharing implements GiftSharing {
             AND family_id=${familyId}::uuid AND child_id=${childId}::uuid AND bought_at IS NULL FOR UPDATE`
         if (!gift) throw missing()
         const booking = await tx.guestReservation.findUnique({ where: { giftId } })
-        if (gift.holder || (booking && booking.shareId !== share.id)) throw conflict()
+        if (gift.holder || (booking && booking.shareId !== share.id)
+          || await tx.giftPledge.findFirst({ where: { giftId } })) throw conflict()
         if (Boolean(booking) !== (action === 'reserve')) {
           if (gift.version !== expectedVersion) throw conflict()
           if (booking) await tx.guestReservation.delete({ where: { giftId } })
@@ -175,11 +176,12 @@ export class PrismaGiftSharing implements GiftSharing {
         select: {
           id: true, title: true, url: true, price: true, version: true,
           reservedByUserId: true, guestReservation: { select: { shareId: true } },
+          plan: { select: { pledges: { take: 1, select: { id: true } } } },
         },
       })
-      return { gifts: rows.map(({ guestReservation, reservedByUserId, ...gift }) => ({
+      return { gifts: rows.map(({ guestReservation, reservedByUserId, plan, ...gift }) => ({
         ...gift, status: guestReservation?.shareId === share.id ? 'mine' as const
-          : guestReservation || reservedByUserId ? 'taken' as const : 'free' as const,
+          : guestReservation || reservedByUserId || plan?.pledges.length ? 'taken' as const : 'free' as const,
       })) }
     })
   }

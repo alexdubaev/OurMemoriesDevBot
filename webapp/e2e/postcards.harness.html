@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Открытки memoLy</title>
+  <link rel="stylesheet" href="../src/styles/tokens.css">
+  <style>
+    body { margin: 0; background: var(--astryx-canvas); color: var(--astryx-text); font-family: var(--memoly-font-family); }
+    main { padding: 18px; max-width: 1100px; margin:auto }
+    main>nav { display:flex; flex-wrap:wrap; gap:16px; margin-bottom:18px }
+    h1 { margin: 0 0 18px; font-size: 24px }
+    nav a {color:inherit; text-underline-offset:4px}
+    .sheet { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr)); gap:20px }
+    .sheet a {display:grid; grid-template-rows:auto 1fr auto; color:inherit; text-decoration:none; font-size:14px}
+    .sheet small {opacity:.85}
+    main:has(.pc-editor) {max-width:760px}
+    @media(prefers-color-scheme:dark) {
+      :root { --astryx-canvas:#181818; --astryx-surface:#242424; --astryx-accent:#f5f5f5; --astryx-on-accent:#171717; --astryx-text:#f8f8f8; --astryx-line:#515151; --astryx-muted:#c6c6c6; --astryx-danger:#ffb5a8; color-scheme:dark; }
+    }
+  </style>
+</head>
+<body><main id="root"></main><script type="module" src="./postcards.harness.tsx"></script></body>
+</html>

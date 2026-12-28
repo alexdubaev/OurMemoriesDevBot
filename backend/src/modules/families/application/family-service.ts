@@ -1,3 +1,4 @@
+import { redactIntroductionDrafts } from '../../../intro-privacy'
 import { createHash, createHmac } from 'node:crypto'
 
 import {
@@ -50,6 +51,7 @@ export class FamilyService {
     private readonly familyQuotaBytes: number,
     private readonly now: () => Date = () => new Date(),
     private readonly multiFamilyActivation: 'off' | 'on' = 'off',
+    private readonly previewIntroduction = false,
   ) {}
 
   async getMe(user: {
@@ -682,6 +684,7 @@ export class FamilyService {
       })
       if (upload) throw new FamilyFailure('conflict', 'Для ребёнка загружается видео. Дождитесь окончания загрузки')
       await tx.child.update({ where: { id: childId }, data: { deletedAt: at, version: { increment: 1 } } })
+      await redactIntroductionDrafts(tx, [scope.familyId], childId)
       if (child.avatarMediaId) await retireReplacedAvatar(tx, scope.familyId, child.avatarMediaId, at)
     })
   }
@@ -751,7 +754,17 @@ export class FamilyService {
         })
         if (!family) throw new FamilyFailure('not_found', 'Семья не найдена')
         if (!family.children[0] || !isCompletedChild(family.children[0])) {
-          throw new FamilyFailure('conflict', 'Сначала завершите профиль ребёнка')
+          // The TEST dialogue allows a named profile without a portrait, sex or birthday.
+          // Require its author's actual first publication in this family under the same membership.
+          const intro = this.previewIntroduction && await tx.maxIntroduction.findUnique({
+            where: { userId: scope.principal.userId, finished: true }, select: { draft: true },
+          })
+          const draft = intro && intro.draft as { firstMemoryId?: string; epoch?: number; familyId?: string }
+          if (!draft || !draft.firstMemoryId || !draft.epoch || draft.familyId !== scope.familyId || !await tx.memory.findFirst({
+            where: { id: draft.firstMemoryId, familyId: scope.familyId, authorId: scope.principal.userId,
+              status: 'published', deletedAt: null, authorMembership: { membershipEpoch: draft.epoch, role: 'full', revokedAt: null },
+              childTags: { some: { child: { deletedAt: null, displayName: { not: '' } } } } }, select: { id: true },
+          })) throw new FamilyFailure('conflict', 'Сначала завершите профиль ребёнка')
         }
         const now = this.now()
         const invite = await tx.familyInvite.create({

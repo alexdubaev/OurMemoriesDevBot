@@ -6,8 +6,11 @@ import type { AuthHttpEnv } from '../auth'
 import type { FamilyAccess } from '../families'
 import { GiftService } from './application/gift-service'
 import { PrismaGiftSharing } from './infrastructure/prisma-gift-sharing'
+import { PrismaGiftEvents } from './infrastructure/prisma-gift-events'
+import { lockFreeList } from './infrastructure/wishlist-store'
 import { PrismaGiftRepository } from './infrastructure/prisma-gift-repository'
 import { createGiftRoutes } from './transport/routes'
+import { familyEventRoutes } from './transport/events'
 import { createGiftMetadataProvider, thumbnail } from './infrastructure/gift-metadata'
 import { freeWishlistRoutes as createFreeRoutes } from './transport/free-wishlist'
 import type { GiftMetadataProvider } from './application/ports'
@@ -25,6 +28,7 @@ export function createGiftsModule({
   familyAccess,
   storage,
   idempotencyExecutor,
+  idempotencySecret,
   requireAuth,
   metadataProvider = createGiftMetadataProvider(),
   now,
@@ -34,16 +38,18 @@ export function createGiftsModule({
   storage: import('../../storage').PrivateStorage
   familyAccess: FamilyAccess
   idempotencyExecutor: IdempotencyExecutor<PrismaTransactionClient>
-  /** Accepted for parity with the other content modules; gifts sign nothing today. */
+  /** Domain-separated signing of re-openable event invitation links. */
   idempotencySecret?: string
   requireAuth: MiddlewareHandler<AuthHttpEnv>
   metadataProvider?: GiftMetadataProvider
   now?: () => Date
 }) {
   const service = new GiftService(familyAccess, new PrismaGiftRepository(db, idempotencyExecutor), metadataProvider, now)
-  return { routes: createGiftRoutes({ previewTools, requireAuth, service, sharing: new PrismaGiftSharing(db, familyAccess, storage, previewTools, now) }) }
+  const routes = createGiftRoutes({ previewTools, requireAuth, service, sharing: new PrismaGiftSharing(db, familyAccess, storage, previewTools, now) })
+  if (previewTools && idempotencySecret) routes.route('/', familyEventRoutes(new PrismaGiftEvents(db), familyAccess, requireAuth, idempotencySecret))
+  return { routes }
 }
 
 export function freeWishlistRoutes(db: DbClient, origin: string, metadata: GiftMetadataProvider) {
-  return createFreeRoutes(db, origin, metadata, thumbnail)
+  return createFreeRoutes(db, origin, metadata, thumbnail, new PrismaGiftEvents(db), lockFreeList)
 }

@@ -4,7 +4,6 @@ import { useEffect, useRef, type ReactElement } from 'react'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Typography } from '@/components/typography'
 import { WebpIcon } from '@/components/WebpIcon'
-import { readUiVersion } from '@/features/ui-version'
 import type { ReactionHapticStyle } from '@/platform/reaction-haptics'
 
 const reactionOptions: Array<{ value: MemoryReaction; emoji: string; label: string }> = [
@@ -32,7 +31,6 @@ export function MemoryReactions({ counts, current, interactive, onSelect, open, 
   trigger?: ReactElement
 }) {
   const firstChoice = useRef<HTMLButtonElement>(null)
-  const uiV2 = readUiVersion() === 'v2'
   const used = reactionOptions.filter(({ value }) => (counts[value] ?? 0) > 0)
   useEffect(() => {
     if (open) requestAnimationFrame(() => { if (open) firstChoice.current?.focus({ preventScroll: true }) })
@@ -45,7 +43,7 @@ export function MemoryReactions({ counts, current, interactive, onSelect, open, 
   }
 
   return <>
-    {uiV2 && interactive ? <footer className="memory-reaction-footer" data-slot="memory-reaction-footer">
+    {interactive ? <footer className="memory-reaction-footer" data-slot="memory-reaction-footer">
       {used.length ? <div aria-label={`Реакции: ${used.map(({ value, label }) => `${label} ${counts[value]}${current === value ? ', ваша реакция' : ''}`).join(', ')}`} className="memory-reactions" data-slot="memory-reactions" role="group">
       {used.map(({ value, emoji }) => <span className={`reaction-result${current === value ? ' is-mine' : ''}`} data-reaction={value} data-reaction-result="" key={value}>
         <Typography as="span" aria-hidden="true" className="reaction-result-emoji" variant="memoryMeta">{emoji}</Typography>
@@ -56,12 +54,6 @@ export function MemoryReactions({ counts, current, interactive, onSelect, open, 
         {onComments ? <CommentAction count={commentCount} onClick={onComments} /> : null}
       </div>
     </footer> : null}
-    {!uiV2 && (used.length || onComments) ? <div className="actions">
-      {used.length ? <div aria-label={`Реакции: ${used.map(({ value, label }) => `${label} ${counts[value]}${current === value ? ', ваша реакция' : ''}`).join(', ')}`} className="memory-reactions" data-slot="memory-reactions" role="group">
-        {used.map(({ value, emoji }) => <span className={`reaction-result${current === value ? ' is-mine' : ''}`} data-reaction={value} data-reaction-result="" key={value}><Typography as="span" aria-hidden="true" className="reaction-result-emoji" variant="memoryMeta">{emoji}</Typography><Typography as="span" className="reaction-result-count" variant="memoryMeta">{counts[value]}{current === value ? <span aria-hidden="true" className="reaction-own-dot" /> : null}</Typography></span>)}
-      </div> : null}
-      {onComments ? <CommentAction count={commentCount} onClick={onComments} /> : null}
-    </div> : null}
     {interactive ? <Popover onOpenChange={onOpenChange} open={open}>
       <>{trigger ? <PopoverTrigger asChild>{trigger}</PopoverTrigger> : <PopoverAnchor asChild><span aria-hidden="true" className="reaction-anchor" style={{ left: point.x, top: point.y }} /></PopoverAnchor>}</>
       <PopoverContent align="center" aria-label="Выбрать реакцию" className="reaction-picker" collisionPadding={collisionPadding()} onCloseAutoFocus={(event) => { event.preventDefault(); if (interactive && returnFocusRef.current?.isConnected) returnFocusRef.current.focus({ preventScroll: true }) }} onEscapeKeyDown={() => onOpenChange(false)} onOpenAutoFocus={(event) => event.preventDefault()} onPointerDownOutside={trigger ? undefined : () => onOpenChange(false)} side="top" sideOffset={14}>
@@ -79,7 +71,7 @@ export function MemoryReactions({ counts, current, interactive, onSelect, open, 
 
 function CommentAction({ count, onClick }: { count?: number; onClick: (trigger: HTMLButtonElement) => void }) {
   const label = count === undefined ? 'Открыть комментарии' : `Открыть комментарии, ${count}`
-  return <button aria-label={label} className="comments-entry" onClick={(event) => onClick(event.currentTarget)} type="button"><WebpIcon decorative monochrome name="comments" size={18} />{count && count > 0 ? <Typography as="span" aria-hidden="true" variant="memoryMeta">{count}</Typography> : null}</button>
+  return <button aria-label={label} className="comments-entry" onClick={(event) => onClick(event.currentTarget)} type="button"><WebpIcon decorative name="comments" size={18} />{count && count > 0 ? <Typography as="span" aria-hidden="true" variant="memoryMeta">{count}</Typography> : null}</button>
 }
 
 function collisionPadding() {

@@ -1,6 +1,5 @@
 import type {} from '../src/platform/diagnostics/window'
 import '../src/production.css'
-if (import.meta.env.VITE_MEMOLY_UI_VERSION === 'v2') document.documentElement.dataset.uiVersion = 'v2'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AuthContext } from '@/features/auth'

@@ -22,7 +22,7 @@ import { createReadinessProbe } from './http/readiness'
 import { createAuthSecurity, createFixedWindowRateLimit } from './http/security'
 import { createAuthModule, type AuthHttpEnv } from './modules/auth'
 import { createFamiliesModule } from './modules/families'
-import { previewQuestionRoutes } from './modules/max'
+import { previewIntroductionRoutes, previewQuestionRoutes } from './modules/max'
 import { freeWishlistRoutes, createGiftMetadataProvider, createGiftsModule, giftPrivacyMiddleware, type GiftMetadataProvider } from './modules/gifts'
 import { createAlbumsModule } from './modules/albums'
 import { commentPrivacyMiddleware, createMediaMemoryCatalog, createMemoriesModule } from './modules/memories'
@@ -76,6 +76,7 @@ export function createApp({
   const idempotencyExecutor = createPrismaIdempotencyExecutor(prisma)
   const auth = createAuthModule({ db: prisma, emailDelivery, env, legacyPasswordAuthForTests })
   const families = createFamiliesModule({
+    previewIntroduction: previewTools && env.NODE_ENV === 'test' && !env.MAX_ENABLED,
     db: prisma,
     idempotencyExecutor,
     idempotencySecret: env.JWT_SECRET,
@@ -192,6 +193,7 @@ export function createApp({
     app.use('/api/v1/families/*', middleware)
     app.use('/api/v1/invites/*', middleware)
     app.use('/api/v1/gift-guest/*', middleware)
+    if (previewTools) app.use('/api/v1/max/intro', middleware)
   }
   app.get('/', (c) => {
     return c.json({
@@ -236,6 +238,7 @@ export function createApp({
     if (env.NODE_ENV !== 'test' || env.MAX_ENABLED || !env.WEBAPP_ORIGIN) throw Error('Expected isolated TEST')
     app.route('/api/v1/free-wishlist', freeWishlistRoutes(prisma, env.WEBAPP_ORIGIN, giftMetadataProvider ?? createGiftMetadataProvider()))
     app.route('/api/v1', previewQuestionRoutes(prisma, families.access, auth.requireAuth))
+    app.route('/api/v1', previewIntroductionRoutes(prisma, families.access, auth.requireAuth, auth.requireAdmin, env.WEBAPP_ORIGIN, storage.storage))
   }
   app.route('/api/v1', albums.routes)
   app.route('/api/users', users.userRoutes)

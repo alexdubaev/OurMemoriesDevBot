@@ -74,6 +74,7 @@ type Props = {
   membershipEpoch?: number | null
   unreadCount?: number | null
   unreadState?: 'ready' | 'unavailable' | 'not_enabled'
+  onOwnCardSeen?: (memoryId: string) => void
   onSeenCandidate?: (memoryId: string) => void
   filter: FeedFilter
   hostBridge: HostBridge
@@ -132,7 +133,7 @@ function withCurrentVideoRenditions(memory: MemoryDto, current: MemoryDto | unde
 }
 
 export function FeedPage({
-  active = true, accountId = '', childAvatarCrop = null, childAvatarUrl, childAvatarStatus, childId, childName, childSubtitle, familyId, familyName, familyTimezone, filter, hostBridge, insets, membershipEpoch = null, unreadCount = null, unreadState = 'not_enabled', onSeenCandidate, onFamily, onGifts, onAllFamilies,
+  active = true, accountId = '', childAvatarCrop = null, childAvatarUrl, childAvatarStatus, childId, childName, childSubtitle, familyId, familyName, familyTimezone, filter, hostBridge, insets, membershipEpoch = null, unreadCount = null, unreadState = 'not_enabled', onSeenCandidate, onOwnCardSeen, onFamily, onGifts, onAllFamilies,
   isAppBootstrapped = true, maxVideoUploadAcceptance = false, onMaxVideoLaunchHandled, onAddRequestHandled, onAccessLost, onFilterChange, onOpenChild, onOpenSettings, onAlbums, role, transport,
   openAddInitially = false, childProfiles, childFilter = null, onChildFilterChange, onChildFilterMissing, childAvatarsEnabled = false, onOpenAlbum,
 }: Props) {
@@ -185,7 +186,14 @@ export function FeedPage({
   const [composer, setComposer] = useState<ComposerMode | { photoFor: string } | null>(maxVideoUploadAcceptance ? 'video' : null)
   const [editingMemory, setEditingMemory] = useState<MemoryDto | null>(null)
   const [tagsMemory, setTagsMemory] = useState<MemoryDto | null>(null)
-  const registerSeenContent = useMemorySeenObserver(active && Boolean(onSeenCandidate && membershipEpoch && unreadState !== 'not_enabled'), Boolean(detail || mixedViewer || addSheetOpen || actionsMemory || tagsMemory || deleteTarget || commentsSelection || dateSheetOpen), (id) => onSeenCandidate?.(id))
+  const trackUnread = Boolean(onSeenCandidate && membershipEpoch && unreadState !== 'not_enabled')
+  const registerSeenContent = useMemorySeenObserver(active && (trackUnread || Boolean(onOwnCardSeen)), Boolean(detail || mixedViewer || addSheetOpen || actionsMemory || tagsMemory || deleteTarget || commentsSelection || dateSheetOpen), id => {
+    if (id.startsWith('own:')) onOwnCardSeen?.(id.slice(4))
+    else if (trackUnread) onSeenCandidate?.(id)
+  })
+  // Keep the author's own card views separate from the family's unread queue.
+  const registerOwn = onOwnCardSeen ? (id: string, layer: 'feed' | 'detail' | 'fullscreen') => registerSeenContent('own:' + id, layer) : undefined
+  const observerFor = (authorId: string) => authorId === accountId ? registerOwn : trackUnread ? registerSeenContent : undefined
   const addButtonRef = useRef<HTMLButtonElement | null>(null)
   const feedScope = useMemo(() => ({ familyId, filter: 'all' as const, unreadOnly, unreadCycle, childFilter: activeChildFilter, dateBounds }), [familyId, unreadOnly, unreadCycle, activeChildFilter, dateBounds])
   const [newAvailableFor, setNewAvailableFor] = useState<typeof feedScope | null>(null)
@@ -507,7 +515,7 @@ export function FeedPage({
             : primary ? <Attachment attachment={primary} feedPreview hostBridge={hostBridge} memory={memory} onOpenPhoto={(trigger, photoUrl) => { detailReturnFocusRef.current = trigger; setMixedViewer({ memory, index: 0, photoUrl }) }} transport={transport} /> : null}
           memoryId={memory.id}
           reactionScopeKey={`${familyId}:${accountId}:${membershipEpoch ?? 0}`}
-          seenContentRef={memory.author.id !== accountId ? registerSeenContent(memory.id, 'feed') : undefined}
+          seenContentRef={observerFor(memory.author.id)?.(memory.id, 'feed')}
           occurredTime={timeLabel(memory.occurredAt, familyTimezone)}
           onReaction={(next) => reaction.setReaction(memory.id, next)}
           onReactionFeedback={(style) => requestReactionHaptic(hostBridge, style)}
@@ -519,8 +527,8 @@ export function FeedPage({
       {feed.isFetchNextPageError && items.length > 0 ? unreadOnly && feed.error instanceof ApiRequestError && feed.error.status === 409
         ? <div className="feed-unread-restart" role="status"><Typography as="p" variant="memoryMeta">Список изменился. Обновите непросмотренные, чтобы продолжить.</Typography><Button onClick={() => { window.scrollTo({ top: 0, behavior: 'instant' }); setUnreadCycle((value) => value + 1) }} type="button">Обновить список</Button></div>
         : <InlineError nextPage onRetry={() => void feed.fetchNextPage()} /> : null}
-      {active && currentDetail ? <MemoryDetail familyTimezone={familyTimezone} hostBridge={hostBridge} memory={currentDetail} onClose={() => setDetail(null)} onOpenPhoto={(index, trigger, photoUrl) => { detailReturnFocusRef.current = trigger; setMixedViewer({ memory: currentDetail, index, photoUrl }) }} registerSeenContent={currentDetail.author.id !== accountId ? registerSeenContent : undefined} returnFocusRef={detailReturnFocusRef} transport={transport} /> : null}
-      {active && currentMixedViewer ? <MixedMediaViewer childAvatarCrop={currentMixedViewer.memory.childId === childId ? childAvatarCrop : null} childAvatarStatus={currentMixedViewer.memory.childId === childId ? displayedChildAvatarStatus : 'absent'} childAvatarUrl={currentMixedViewer.memory.childId === childId ? displayedChildAvatarUrl : null} childName={childName} familyTimezone={familyTimezone} hostBridge={hostBridge} index={currentMixedViewer.index} initialPhotoUrl={currentMixedViewer.photoUrl} memory={currentMixedViewer.memory} onClose={closeMixedViewer} onIndexChange={(index) => { viewedSlideIndex.current = index }} registerSeenContent={currentMixedViewer.memory.author.id !== accountId ? registerSeenContent(currentMixedViewer.memory.id, 'fullscreen') : undefined} returnFocusRef={detailReturnFocusRef} transport={transport} /> : null}
+      {active && currentDetail ? <MemoryDetail familyTimezone={familyTimezone} hostBridge={hostBridge} memory={currentDetail} onClose={() => setDetail(null)} onOpenPhoto={(index, trigger, photoUrl) => { detailReturnFocusRef.current = trigger; setMixedViewer({ memory: currentDetail, index, photoUrl }) }} registerSeenContent={observerFor(currentDetail.author.id)} returnFocusRef={detailReturnFocusRef} transport={transport} /> : null}
+      {active && currentMixedViewer ? <MixedMediaViewer childAvatarCrop={currentMixedViewer.memory.childId === childId ? childAvatarCrop : null} childAvatarStatus={currentMixedViewer.memory.childId === childId ? displayedChildAvatarStatus : 'absent'} childAvatarUrl={currentMixedViewer.memory.childId === childId ? displayedChildAvatarUrl : null} childName={childName} familyTimezone={familyTimezone} hostBridge={hostBridge} index={currentMixedViewer.index} initialPhotoUrl={currentMixedViewer.photoUrl} memory={currentMixedViewer.memory} onClose={closeMixedViewer} onIndexChange={(index) => { viewedSlideIndex.current = index }} registerSeenContent={observerFor(currentMixedViewer.memory.author.id)?.(currentMixedViewer.memory.id, 'fullscreen')} returnFocusRef={detailReturnFocusRef} transport={transport} /> : null}
       {active && tagsMemory && canEditChildTags(role, childList, tagsMemory) ? <MemoryChildTagsEditor accountId={accountId} childOptions={childList} key={tagsMemory.id} memory={tagsMemory} onClose={() => setTagsMemory(null)} returnFocusRef={detailReturnFocusRef} transport={transport} /> : null}
       {commentsOpen && currentCommentsSelection ? <CommentsPanel familyTimezone={familyTimezone} hostBridge={hostBridge} onClose={() => setCommentsSelection(null)} open scope={currentCommentsSelection} transport={transport} returnFocusRef={detailReturnFocusRef} hostInsets={insets} /> : null}
     </FeedPresentation>
@@ -582,7 +590,7 @@ export function FeedPage({
 function ChildPageHeader({ child, enabled, familyId, familyTimezone, membershipEpoch, onAllFamilies, onOpenSettings, transport }: { child: ChildDto; enabled: boolean; familyId: string; familyTimezone: string; membershipEpoch: number | null; onAllFamilies: () => void; onOpenSettings?: () => void; transport: AuthenticatedTransport }) {
   const { theme } = useMemolyTheme()
   const avatar = useChildAvatar(transport, familyId, child.avatarMediaId, { childId: child.id, membershipEpoch, enabled })
-  return <ChildHeader childAvatarCrop={child.avatarCrop} childAvatarStatus={avatar.status} childAvatarUrl={avatar.url} childName={child.name} childSubtitle={feedChildSubtitle(child.birthDate, familyTimezone)} mode="feed" onAllFamilies={onAllFamilies} onOpenSettings={onOpenSettings} theme={theme} uiVersion="v2" />
+  return <ChildHeader childAvatarCrop={child.avatarCrop} childAvatarStatus={avatar.status} childAvatarUrl={avatar.url} childName={child.name} childSubtitle={feedChildSubtitle(child.birthDate, familyTimezone)} mode="feed" onAllFamilies={onAllFamilies} onOpenSettings={onOpenSettings} theme={theme} />
 }
 
 /** An empty child page invites a Full member to add a memory; an empty «Без отметки» leads back to «Все». */
@@ -985,7 +993,7 @@ function ViewerThumbnail({ attachment, active, index, onSelect, total, transport
     : attachment.source === 'telegram' ? attachment.thumbnailPath
       : attachment.posterState === 'ready' ? attachment.posterPath : null
   const url = usePrivateObjectUrl(previewPath ?? null, transport)
-  return <button aria-label={`Перейти к вложению ${index} из ${total}`} aria-pressed={active} className="memoly-viewer-thumbnail" onClick={onSelect} type="button">{url ? <img alt="" src={url} /> : <span aria-hidden="true">{attachment.kind === 'video' ? <WebpIcon decorative monochrome name="video" size={18} /> : <Typography as="span" variant="memoryMeta">Фото</Typography>}</span>}</button>
+  return <button aria-label={`Перейти к вложению ${index} из ${total}`} aria-pressed={active} className="memoly-viewer-thumbnail" onClick={onSelect} type="button">{url ? <img alt="" src={url} /> : <span aria-hidden="true">{attachment.kind === 'video' ? <WebpIcon decorative name="video" size={18} /> : <Typography as="span" variant="memoryMeta">Фото</Typography>}</span>}</button>
 }
 
 function Attachment({ attachment, autoplay = false, borrowedPhotoUrl, feedPreview = false, fullscreen = false, hostBridge, memory, onOpenPhoto, onPhotoUrlChange, photoInteractive = true, transport }: {
@@ -1057,27 +1065,27 @@ export function MemoryActionsContent({ memory, onDelete, onDetails, onEdit, onEd
     <DrawerDescription className="sr-only">Выберите действие для этого воспоминания.</DrawerDescription>
     <div className="memoly-memory-actions-list">
       <button aria-label="Выбрать или изменить реакцию" className="memoly-memory-action" onClick={onChooseReaction} type="button">
-        <span className="memoly-memory-action-icon"><WebpIcon decorative monochrome name="heart" size={18} /></span>
+        <span className="memoly-memory-action-icon"><WebpIcon decorative name="heart" size={18} /></span>
         <span className="memoly-memory-action-copy"><Typography as="span" className="memoly-memory-action-title" variant="memoryBody">Выбрать или изменить реакцию</Typography><Typography as="span" className="memoly-memory-action-subtitle" variant="memoryMeta">Откликнуться на воспоминание</Typography></span>
         <span className="memoly-memory-action-chevron"><WebpIcon decorative name="chevron" size={16} /></span>
       </button>
       <button className="memoly-memory-action" onClick={onDetails} type="button">
-        <span className="memoly-memory-action-icon"><WebpIcon decorative monochrome name="circle-info" size={18} /></span>
+        <span className="memoly-memory-action-icon"><WebpIcon decorative name="circle-info" size={18} /></span>
         <span className="memoly-memory-action-copy"><Typography as="span" className="memoly-memory-action-title" variant="memoryBody">Подробнее</Typography><Typography as="span" className="memoly-memory-action-subtitle" variant="memoryMeta">Открыть публикацию целиком</Typography></span>
         <span className="memoly-memory-action-chevron"><WebpIcon decorative name="chevron" size={16} /></span>
       </button>
       {onEdit ? <button className="memoly-memory-action state-action-row" onClick={onEdit} type="button">
-        <span className="memoly-memory-action-icon state-action-icon"><WebpIcon decorative monochrome name="pencil" size={18} /></span>
+        <span className="memoly-memory-action-icon state-action-icon"><WebpIcon decorative name="pencil" size={18} /></span>
         <span className="memoly-memory-action-copy state-action-copy"><Typography as="span" className="memoly-memory-action-title" variant="memoryBody">Редактировать</Typography><Typography as="span" className="memoly-memory-action-subtitle" variant="memoryMeta">Изменить подпись или дату</Typography></span>
         <span className="memoly-memory-action-chevron state-chevron"><WebpIcon decorative name="chevron" size={16} /></span>
       </button> : null}
       {onEditChildTags ? <button className="memoly-memory-action" data-memory-action="child-tags" onClick={onEditChildTags} type="button">
-        <span className="memoly-memory-action-icon"><WebpIcon decorative monochrome name="family" size={18} /></span>
+        <span className="memoly-memory-action-icon"><WebpIcon decorative name="family" size={18} /></span>
         <span className="memoly-memory-action-copy"><Typography as="span" className="memoly-memory-action-title" variant="memoryBody">Отметить детей</Typography><Typography as="span" className="memoly-memory-action-subtitle" variant="memoryMeta">Кто на фото и видео</Typography></span>
         <span className="memoly-memory-action-chevron"><WebpIcon decorative name="chevron" size={16} /></span>
       </button> : null}
       {onDelete ? <button className="memoly-memory-action is-danger" onClick={onDelete} type="button">
-        <span className="memoly-memory-action-icon"><WebpIcon decorative monochrome name="trash-can" size={18} /></span>
+        <span className="memoly-memory-action-icon"><WebpIcon decorative name="trash-can" size={18} /></span>
         <span className="memoly-memory-action-copy"><Typography as="span" className="memoly-memory-action-title" variant="memoryBody">Удалить воспоминание</Typography><Typography as="span" className="memoly-memory-action-subtitle" variant="memoryMeta">Удалить из семейной ленты</Typography></span>
         <span className="memoly-memory-action-chevron"><WebpIcon decorative name="chevron" size={16} /></span>
       </button> : null}
@@ -1445,7 +1453,7 @@ function VoiceSeek({ current, duration, onSeek, waveform }: { current: number; d
   return <div className="relative flex h-10 items-center gap-px" data-slot="voice-waveform">
     {peaks.map((peak, index) => {
       const played = isVoiceWaveformPeakPlayed(index, peaks.length, progress)
-      return <span aria-hidden="true" className="min-h-1 flex-1 rounded-full" data-waveform-peak="" data-waveform-played={played} key={index} style={{ backgroundColor: played ? 'var(--memory-accent-strong)' : 'var(--memory-line)', height: `${Math.max(10, Math.min(100, peak * 100))}%` }} />
+      return <span aria-hidden="true" className="min-h-1 flex-1 rounded-full" data-waveform-peak="" data-waveform-played={played} key={index} style={{ backgroundColor: played ? 'var(--astryx-accent)' : 'var(--astryx-line)', height: `${Math.max(10, Math.min(100, peak * 100))}%` }} />
     })}
     <div className="absolute inset-0 flex h-11 items-center opacity-0 focus-within:opacity-100"><input aria-label="Позиция голосового сообщения" className="h-11 w-full" max={Number.isFinite(duration) ? duration : 0} min="0" onChange={(event) => onSeek(Number(event.target.value))} step="0.1" type="range" value={current} /></div>
   </div>

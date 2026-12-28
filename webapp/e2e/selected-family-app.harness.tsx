@@ -11,7 +11,7 @@ import { activatePrivateCacheIdentity, allowPrivateFamilyCache, cachePrivateImag
 import { syncPrivateMediaAccessToken } from '@/platform/media/private-media-access'
 import { ApiRequestError, type AuthenticatedTransport } from '@/platform/api'
 import { giftsQueryKeys } from '@/features/gifts/queries'
-import { resolveWebpIconSource } from '@/components/webp-icon-manifest'
+import { astryxGiftCover } from '@/components/astryx-icon-manifest'
 import { memolyV4ReferenceImages } from './fixtures/memoly-v4-reference-images'
 import { albumFixture } from './fixtures/albums'
 import type { HttpRequestOptions } from '../src/platform/api/http-client'
@@ -149,7 +149,7 @@ const transport = {
       const state = params.get('giftMetadata') ?? 'ready'
       if (state === 'unavailable' || state === 'unsupported') return schema.parse({ status: state, title: null, price: null, photo: null })
       if (state === 'partial') return schema.parse({ status: 'partial', title: 'Кукла для игры', price: null, photo: null })
-      const bytes = new Uint8Array(await (await nativeFetch(resolveWebpIconSource('gift', 'default', 3).src)).arrayBuffer())
+      const bytes = new Uint8Array(await (await nativeFetch(astryxGiftCover.url)).arrayBuffer())
       let binary = ''
       for (const byte of bytes) binary += String.fromCharCode(byte)
       return schema.parse({ status: 'ready', title: 'Игрушка из магазина', price: '3490 ₽', photo: { contentType: 'image/webp', dataBase64: btoa(binary) } })
@@ -174,6 +174,16 @@ const transport = {
       const created = { ...giftFixture, id: crypto.randomUUID(), title: body.title, url: body.url, price: body.price ?? null, photoMediaId: body.photoMediaId, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
       createdGifts.unshift(created)
       return schema.parse({ gift: created })
+    }
+    if (path === `/api/v1/gift-events/${familyId}`) {
+      const body = options?.body as { childId: string }
+      const familyGift = body.childId === secondChild.id
+        ? { ...giftFixture, id: '87555555-5555-4555-8555-555555555555', childId: secondChild.id, title: 'Паровоз' } : currentGift
+      const { id, title, url, price, version } = familyGift
+      return schema.parse({ event: null, events: [], nextCursor: null, gifts: [{
+        id, title, url, price, version, status: 'free', plan: null, priority: 'normal', basePriority: 'normal',
+        familyGift, freePhoto: null, pledges: [], mine: null,
+      }] })
     }
     if (path === `/api/v1/families/${familyId}/gifts`) {
       if (params.has('giftAccessDenied')) throw new ApiRequestError(404, 'NOT_FOUND', 'Family membership revoked')

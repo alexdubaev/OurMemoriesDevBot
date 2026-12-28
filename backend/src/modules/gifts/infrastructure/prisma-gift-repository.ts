@@ -1,4 +1,5 @@
-import { createGiftRequestSchema, MAX_ACTIVE_GIFTS } from '@web-app-demo/contracts'
+import { createGiftRequestSchema } from '@web-app-demo/contracts'
+import { lockFreeList, freeItems } from './wishlist-store'
 import type { CreateGiftRequest, GiftDto, UpdateGiftRequest } from '@web-app-demo/contracts'
 import type { DbClient } from '../../../db'
 import type { IdempotencyExecutor, PrismaTransactionClient } from '../../../idempotency'
@@ -38,10 +39,10 @@ const idempotencyConflict = () =>
 const photoUnavailable = () => new GiftFailure('invalid_input', 'Фото подарка недоступно — загрузите его заново')
 
 export async function insertBotGift(tx: PrismaTransactionClient, scope: FamilyScope, input: CreateGiftRequest & { childId: string }) {
-  return insertGift(tx, scope, createGiftRequestSchema.parse(input), MAX_ACTIVE_GIFTS, true)
+  return insertGift(tx, scope, createGiftRequestSchema.parse(input), true)
 }
 
-async function insertGift(tx: PrismaTransactionClient, scope: FamilyScope, input: CreateGiftRequest, limit: number, dedupe = false) {
+async function insertGift(tx: PrismaTransactionClient, scope: FamilyScope, input: CreateGiftRequest, dedupe = false, ownerHash?: string) {
   assertMayEditGifts(await lockScope(tx, scope))
   const selected = input.childId ?? null
   const [child] = await tx.$queryRaw<Array<{ id: string; display_name: string }>>`
@@ -50,14 +51,23 @@ async function insertGift(tx: PrismaTransactionClient, scope: FamilyScope, input
     ORDER BY created_at ASC, id ASC LIMIT 1 FOR UPDATE`
   if (!child) throw new GiftFailure('conflict', 'Сначала заполните профиль ребёнка')
   const where = { familyId: scope.familyId, childId: child.id, boughtAt: null }
+  if (input.transfer) {
+    if (!ownerHash) throw missing()
+    const source = await lockFreeList(tx, ownerHash)
+    if (!source) throw missing()
+    const item = freeItems(source).find(i => i.id === input.transfer!.id)
+    if (!item || source.version !== input.transfer.version || item.url !== input.url
+      || item.title !== input.title || item.price !== (input.price ?? null)) throw versionConflict()
+    input.priority = item.priority ?? 'normal'
+  }
+  if (input.transfer && await tx.gift.findFirst({ where: { ...where, url: input.url } })) throw versionConflict()
   if (dedupe) {
     const existing = await tx.gift.findFirst({ where: { ...where, url: input.url }, select: { id: true } })
     if (existing) return { id: existing.id, duplicate: true, childName: child.display_name }
   }
   await lockGiftPhoto(tx, scope, input.photoMediaId)
-  if (await tx.gift.count({ where }) >= limit)
-    throw new GiftFailure('invalid_input', `В списке уже ${limit} подарков — удалите ненужные`)
   const row = await tx.gift.create({ data: {
+    priority: input.priority ?? 'normal',
     familyId: scope.familyId, childId: child.id, title: input.title, url: input.url,
     price: input.price ?? null, photoMediaId: input.photoMediaId, createdByUserId: scope.principal.userId,
   }, select: { id: true } })
@@ -82,7 +92,7 @@ export class PrismaGiftRepository implements GiftRepository {
     })
   }
 
-  async create(scope: FamilyScope, input: CreateGiftRequest, idempotency: GiftIdempotency, maxActiveGifts: number) {
+  async create(scope: FamilyScope, input: CreateGiftRequest, idempotency: GiftIdempotency, ownerHash?: string) {
     const result = await this.idempotency.run({
       actorUserId: scope.principal.userId,
       operation: `gift.create:${scope.familyId}`,
@@ -90,7 +100,7 @@ export class PrismaGiftRepository implements GiftRepository {
       payloadHash: idempotency.payloadHash,
       now: idempotency.now,
       execute: async (tx) => {
-        const row = await insertGift(tx, scope, input, maxActiveGifts)
+        const row = await insertGift(tx, scope, input, false, ownerHash)
         return { resourceId: row.id, response: { giftId: row.id }, responseSnapshot: { giftId: row.id } }
       },
       restore: (snapshot) => {
@@ -121,6 +131,7 @@ export class PrismaGiftRepository implements GiftRepository {
         where: { id: giftId, familyId: scope.familyId, version: input.expectedVersion },
         data: {
           ...(input.title !== undefined ? { title: input.title } : {}),
+          ...(input.priority !== undefined ? { priority: input.priority } : {}),
           ...(input.url !== undefined ? { url: input.url } : {}),
           ...(input.price !== undefined ? { price: input.price } : {}),
           ...(replacesPhoto ? { photoMediaId: input.photoMediaId } : {}),
@@ -139,6 +150,9 @@ export class PrismaGiftRepository implements GiftRepository {
       assertMayEditGifts(await lockScope(tx, scope))
       const row = await lockGift(tx, scope, giftId)
       if (row.version !== expectedVersion) throw versionConflict()
+      if (await tx.giftPledge.findFirst({ where: { giftId } }) || await tx.guestReservation.findUnique({ where: { giftId } })) {
+        throw new GiftFailure('conflict', 'Сначала завершите договорённости по подарку')
+      }
       const removed = await tx.gift.deleteMany({ where: { id: giftId, familyId: scope.familyId, version: expectedVersion } })
       if (!removed.count) throw versionConflict()
       await retirePhoto(tx, scope, row.photoMediaId, now)
@@ -153,6 +167,7 @@ export class PrismaGiftRepository implements GiftRepository {
     return this.db.$transaction(async (tx) => {
       const actor = await lockScope(tx, scope)
       const row = await lockGift(tx, scope, giftId)
+      if (await tx.giftPledge.findFirst({ where: { giftId } })) throw versionConflict()
       const guest = await tx.guestReservation.findUnique({ where: { giftId } })
       const reservedByName = guest ? 'Гость' : row.reservedByUserId
         ? (await memberNames(tx, scope, [row.reservedByUserId])).get(row.reservedByUserId) ?? null
@@ -247,7 +262,7 @@ async function memberNames(tx: PrismaTransactionClient, scope: FamilyScope, user
   ]))
 }
 
-async function project(tx: PrismaTransactionClient, scope: FamilyScope, rows: GiftRow[]): Promise<GiftDto[]> {
+export async function project(tx: PrismaTransactionClient, scope: FamilyScope, rows: GiftRow[]): Promise<GiftDto[]> {
   if (!rows.length) return []
   const names = await memberNames(tx, scope, rows.flatMap((row) =>
     row.reservedByUserId ? [row.createdByUserId, row.reservedByUserId] : [row.createdByUserId]))
@@ -259,6 +274,13 @@ async function project(tx: PrismaTransactionClient, scope: FamilyScope, rows: Gi
     reservedAt: reservedAt.toISOString(), boughtAt: null,
   }]))
   const nameOf = (userId: string) => names.get(userId) ?? 'Участник семьи'
+  const commitments = await tx.giftPledge.findMany({
+    where: { giftId: { in: rows.map(row => row.id) } }, orderBy: { id: 'asc' },
+    select: { giftId: true, id: true, createdAt: true },
+  })
+  for (const entry of commitments) if (!guests.has(entry.giftId)) guests.set(entry.giftId, {
+    userId: entry.id, name: 'Подарок к событию', reservedAt: entry.createdAt.toISOString(), boughtAt: null,
+  })
   return rows.map((row) => ({
     id: row.id,
     childId: row.childId,

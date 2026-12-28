@@ -1,3 +1,4 @@
+import { redactIntroductionDrafts } from '../../../intro-privacy'
 import { Prisma } from '../../../generated/prisma/client'
 import type { DbClient } from '../../../db'
 import type { PrivateStorage } from '../../../storage'
@@ -83,6 +84,8 @@ async function startExpiredUserOperations(db: DbClient, now: Date, limit: number
       if (familyIds.length) {
         await tx.family.updateMany({ where: { id: { in: familyIds }, status: 'active' }, data: { status: 'deleting' } })
       }
+      await redactIntroductionDrafts(tx, familyIds)
+      await tx.maxIntroduction.deleteMany({ where: { userId: cycle.targetUserId } })
       await tx.user.update({ where: { id: cycle.targetUserId }, data: { controlState: 'purging' } })
       await tx.controlUserDeletion.update({ where: { id: cycle.id }, data: { purgeStage: 'families', lastErrorCode: null } })
     }, { timeout: 15_000 })
@@ -426,6 +429,7 @@ async function eraseFamilyArchive(db: DbClient, operation: FamilyOperation, now:
       return
     }
     if (current.purgeStage !== 'finalize') return
+    await redactIntroductionDrafts(tx, [operation.familyId])
     await tx.$executeRaw`DELETE FROM family_invites WHERE family_id = ${operation.familyId}::uuid`
     await tx.$executeRaw`DELETE FROM family_members WHERE family_id = ${operation.familyId}::uuid AND user_id <> ${family.owner_user_id}::uuid`
     await tx.$executeRaw`UPDATE family_members SET family_display_name = NULL, revoked_at = COALESCE(revoked_at, ${now})

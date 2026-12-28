@@ -38,4 +38,6 @@ export {
 } from './api'
 export { createFamilyErrorMessage } from './bootstrap'
 export type { FamilyPhotoUploadResume } from './api'
+export { introRequest, maxPreview, recordIntro, trackWishlist, type IntroDestination } from './max-metrics'
+export const loadIntroduction = () => import('./MaxIntroduction')
 export { FirstYearReminders } from './FirstYearReminders'

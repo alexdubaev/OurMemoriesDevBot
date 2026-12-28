@@ -1,4 +1,8 @@
 .memoly-child-header-frame.ui-v2-child-header-frame {
+  box-sizing: border-box;
+  width: min(100%, 480px);
+  margin: 0 auto;
+  padding-inline: max(14px, var(--host-inset-left, 0px)) max(14px, var(--host-inset-right, 0px));
   padding-top: max(var(--host-inset-top, 0px), env(safe-area-inset-top, 0px));
   background: var(--astryx-surface);
 }

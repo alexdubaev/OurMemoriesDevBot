@@ -26,6 +26,7 @@ import { createFixedWindowRateLimit } from '../../../http/security'
 import type { AuthHttpEnv } from '../../auth'
 import type { GiftService } from '../application/gift-service'
 import { executeGift } from './errors'
+import { ownerFromCookie } from './wish-session'
 
 const json = <Schema extends ZodType>(schema: Schema) => ({ 'application/json': { schema } })
 const errors = {
@@ -34,7 +35,7 @@ const errors = {
   404: { content: json(apiErrorSchema), description: 'Family or gift is unavailable' },
   409: { content: json(apiErrorSchema), description: 'Reservation, version or idempotency conflict' },
   413: { content: json(apiErrorSchema), description: 'Body too large' },
-  422: { content: json(apiErrorSchema), description: 'Invalid input, unusable photo or list limit' },
+  422: { content: json(apiErrorSchema), description: 'Invalid input or unusable photo' },
   429: { content: json(apiErrorSchema), description: 'Rate limit' },
 } as const
 const security = [{ BearerAuth: [] }]
@@ -204,6 +205,7 @@ export function createGiftRoutes({
       scope(c.var.user, c.req.valid('param').familyId),
       c.req.valid('json'),
       c.req.valid('header')['idempotency-key'],
+      previewTools ? ownerFromCookie(c) : undefined,
     ))
     return c.json({ gift: result.gift }, result.replayed ? 200 : 201)
   })

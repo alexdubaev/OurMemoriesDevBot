@@ -229,68 +229,55 @@ Evidence профиля нужно, когда его требует выбра�
 <!-- autopilot:start -->
 ## 13. Подводные камни и проверенные команды
 
-### Подводные камни
-
-- Новое значение `MediaAssetPurpose` требует двух правок, иначе фото пропадёт: ветка в `resolveContent` (`backend/src/modules/media/infrastructure/prisma-media-repository.ts`, иначе контент отдаёт 404) и исключение связанных ассетов в обоих фильтрах `media:pending:cleanup` (`backend/src/jobs.ts`, иначе фото удалится через сутки). Пример: `gift` и relation `giftPhotoFor`.
-- Новый экран в `webapp/src/App.tsx` добавляй и в `PersistentFamilyPresentation.screen`, и в `validatePresentation` (`webapp/src/platform/persistence/private-cache.ts`). Иначе сохранённый экран при запуске отбрасывается и пользователь попадает на хаб. Ключи запросов приватных данных семьи также должны чиститься в `removePrivateFamilyQueries`.
-- `HostBridge.openExternalUrl` открывает только собственный https-адрес приложения. Для внешних ссылок (магазины и т. п.) используй `openExternalLink` и проверку `isSafeExternalLink` из `webapp/src/platform/external-link.ts`: только http/https, без логина и пароля в адресе. Метод необязательный, всегда проверяй результат и показывай запасное сообщение.
-- Docker Compose на этой машине может не создать сеть (ошибка «address pools fully subnetted»). Тогда интеграционные тесты backend запускай через отдельный PostgreSQL: `TEST_DATABASE_URL` (база строго `*_test`, loopback) + `TEST_SKIP_DOCKER=1`. Подробности: `docs/TESTING.md`.
-- Базовый `webapp/playwright.config.ts` стартует backend через `bun run start`. Эта команда проверяет бота через настоящий MAX API и падает без него. Для локального прохода используй backend `backend/scripts/max-verification-server.ts`, как в `webapp/playwright.max.config.ts` (требует `NODE_ENV=test`, одинаковые `DATABASE_URL` и `TEST_DATABASE_URL`, базу `*_test`).
-- Свайп карусели и полноэкранного просмотра решает одна функция `isSwipeBlockingTarget` (`webapp/src/features/feed/swipe-target.ts`), её зовут `watchDrag` и `onMediaTouchStart` в `webapp/src/features/feed/FeedPage.tsx`. Кнопки кадра (запуск видео, постер, `button.ml-media-button`) свайп не блокируют. Новую полноразмерную кнопку в слайде добавляй в `SWIPE_MEDIA_SURFACE_SELECTOR` там же, иначе свайп с неё не начнётся.
-- Кэш приватных картинок `webapp/src/platform/persistence/private-cache.ts`: IndexedDB версии 2 (метаданные и байты раздельно, хранилище `imageBytes`), лимиты 500 записей / 40 МБ / 2 МБ на картинку, чтения одного кадра идут одной транзакцией. Откат фронтенда на сборку до версии 2 не откроет базу. Загрузка картинки с `If-None-Match` и 304 — `webapp/src/platform/media/use-private-image-url.ts`.
-- Классификатор `scripts/verify-local.mjs`: заметки `.autopilot/**/*.md` и данные `state.js` — FAST, тесты `webapp/tests/` — STANDARD (кроме тестов auth, session, invite, private, cache — FULL), харнессы и фикстуры `webapp/e2e/` — STANDARD с прогоном сценариев, которые их загружают (правила в `docs/TESTING.md`). Новый `*.spec.ts` без своего Playwright-конфига по-прежнему останавливает проверку на `REVIEW_REQUIRED`. FULL гоняет `git diff --check` по всему диффу ветки, включая `.autopilot/`.
-- FULL гоняется в WSL Ubuntu на стенде `~/memoly-linux-validation`: Node, PostgreSQL 18 без `createdb`, своя PostgreSQL на loopback, база `*_test`, `TEST_SKIP_DOCKER=1 E2E_SKIP_DOCKER=1`. Docker-сокет пользователю WSL недоступен.
-- Playwright WebKit под Windows тратит 300–500 мс на транзакцию IndexedDB даже на пустом хранилище. Замеры скорости кэша в нём не отражают iPhone.
-- `bun run typecheck` внутри `webapp/` в чистом клоне падает TS2307 на `backend/src/generated/prisma/client`, пока клиент не сгенерирован. Запускай из корня: он сначала генерирует Prisma client.
-
-### Где что: карусель, просмотрщик, кэш, альбомы
-
-- Лента: `webapp/src/features/feed/FeedPage.tsx` (`MixedMediaCarousel` инлайн, `MixedMediaViewer` на весь экран), стили `webapp/src/features/feed/presentation/memoly-feed.css`.
-- Кэш и загрузка картинок: `webapp/src/platform/persistence/private-cache.ts` (`readPrivateImageEntry`, `markPrivateImageFresh`, `privateImageValidator`), `webapp/src/platform/media/use-private-image-url.ts`, service worker `webapp/public/private-media-sw.js`.
-- Альбомы: `webapp/src/features/albums/latest-transport.ts` (`useLatestTransport`, стабильный транспорт), `WorkshopGallery.tsx` (`nextWorkshopViewport`).
-- Нижние листы: `webapp/src/components/ui/drawer.tsx` (закрытый лист `pointer-events-none`).
-- Тесты: `webapp/tests/private-cache.test.ts`, `webapp/tests/private-cache-storage.test.ts`, фейк `webapp/tests/indexeddb-fake.ts` (журнал открытий, транзакций, курсоров).
-- E2E-харнесс `webapp/e2e/fixed-carousel.harness.tsx`, режимы в адресе: `?max-mixed`, `?video-chain`, `?viewer-geometry`, `?fullscreen-swipe`. Фикстура `webapp/e2e/fixtures/albums.ts` (`rawDelay`, ETag).
-- Замер альбомов: `webapp/e2e/album-timing.local.spec.ts` с конфигами `album-timing.local*.playwright.config.ts` (порты 5231, 5232). Вспомогательные, не закоммичены.
-
-### Где что: вишлист
-
-- Сервер: `backend/src/modules/gifts` (слои `domain|application|infrastructure|transport`, вход `createGiftsModule`, монтируется в `backend/src/app.ts`). Таблица `gifts`, миграция `20261023120000_gift_wishlist`. При удалении участника семьи его брони снимаются в `families/application/family-service.ts` (`removeMember`).
-- Контракты: `packages/contracts/src/gifts.ts` (в том числе `MAX_ACTIVE_GIFTS`, `isAllowedGiftUrl`), назначение медиа `gift` в `media.ts`.
-- Веб: `webapp/src/features/gifts` (`GiftsPage`, `GiftCard`, `GiftForm`, `api.ts`, `queries.ts`). Вкладка подключена в `App.tsx` и `BottomNavigation.tsx`, иконка `gift` в `assets/icons` и `webapp/public/assets/icons`.
-- Внешние ссылки: `webapp/src/platform/external-link.ts` (`isSafeExternalLink`), мосты в `platform/max/host-bridge.ts` и `platform/telegram/host-bridge.ts` (браузерный dev-мост).
+memoLy помогает семьям сохранять воспоминания о детях и делиться списками желаний. Границы модулей и движение данных описаны в [docs/architecture.md](docs/architecture.md).
 
 ### Проверенные команды
 
-Все прогнаны на ветке `feat/wishlist` и прошли.
+Из корня после настройки изолированной тестовой БД. В чистом клоне до проверки типов webapp сгенерируй Prisma Client, иначе TypeScript не найдёт типы backend.
 
 ```bash
 bun install --frozen-lockfile
-bun run typecheck && bun run lint && bun run architecture:check
-bun run test:contracts && bun run test:backend:unit && bun run test:webapp
-bun run build:webapp
+bun run --cwd backend prisma:deploy
+bun run --cwd backend prisma:generate
+bun run --cwd webapp typecheck
+bun run --cwd webapp lint
+bun run architecture:check
+bun run --cwd webapp vite build
+bun test webapp/tests/postcards.test.ts
+bun run --cwd webapp e2e --config=e2e/memoly-v4.playwright.config.ts -g postcards
 ```
 
-Из корня (проверено на ветке `fix/carousel-albums-smoothness`): `bun install --frozen-lockfile` (чистый клон, ~105 с), `bun run typecheck`, `bun run build:webapp`, `bun test scripts/verify-local.test.mjs`.
+Последняя команда сама запускает Vite на порту 5224 и проверяет редактор, экспорт и QR в Chromium. Эти команды не заменяют обязательные проверки по §6.
 
-Из `webapp/`:
+### Окружение
 
-```bash
-bun run lint
-bun test tests
-bun test tests/private-cache-storage.test.ts
-bunx playwright test -c e2e/fullscreen-swipe.playwright.config.ts
-bunx playwright test -c e2e/fixed-carousel.playwright.config.ts
-bunx playwright test -c e2e/memoly-v4.playwright.config.ts
-```
+- `DATABASE_URL` определяет, куда Prisma применит миграции. Для локальных тестов укажи ту же изолированную базу PostgreSQL 18 на loopback с суффиксом `_test`, что и в `TEST_DATABASE_URL`.
+- Для маршрутов событий, бесплатного списка и знакомства с MAX нужен `previewTools` в `backend/src/app.ts`. Приложение проверяет тестовый режим `NODE_ENV`, отключённый `MAX_ENABLED` и наличие `WEBAPP_ORIGIN` для сверки Origin.
+- Если Docker Compose не создаёт сеть из-за исчерпания пулов адресов, используй отдельный тестовый PostgreSQL и `TEST_SKIP_DOCKER` по [docs/TESTING.md](docs/TESTING.md). Для E2E с готовой БД предусмотрен `E2E_SKIP_DOCKER`.
+- Для локальных сценариев MAX см. `webapp/playwright.max.config.ts` и `backend/scripts/max-verification-server.ts`. Обычный запуск backend с включённым ботом обращается к настоящему MAX API.
 
-Порты e2e: 5197 (`fullscreen-swipe`, проекты iPhone/Pixel Chromium с CDP-touch и iPhone WebKit с synthetic touch), 5196 (`fixed-carousel`), 5224 (`memoly-v4`). Конфиги сами поднимают Vite с `VITE_MEMOLY_UI_VERSION=v2`.
+### Где что
 
-Интеграционный тест модуля (значения в адресе — заглушки, подставь свои; база строго `*_test`):
+- Контракты событий и диалога MAX лежат в `packages/contracts/src/gifts-events.ts` и `packages/contracts/src/max-intro.ts`. Базовые правила ссылок и подарков см. в `packages/contracts/src/gifts.ts`.
+- В `backend/src/modules/gifts` маршруты событий собраны в `transport/events.ts`, работа с приглашениями в `infrastructure/prisma-gift-events.ts`, блокировки и покупки в `infrastructure/event-list.ts` и `infrastructure/event-purchase.ts`.
+- В `webapp/src/features/gifts` редактор открывается через `EventBoard.tsx`, гостевой экран через `FreeWishlist.tsx` и `Invitation.tsx`. Для запросов используй `event-api.ts`.
+- Общий редактор и экспорт открыток доступны через `webapp/src/features/postcards/index.ts`. Формат ссылки проверяет `webapp/src/features/postcards/qr.ts`.
+- Диалог MAX связывает `webapp/src/features/family/MaxIntroduction.tsx` с `backend/src/modules/max/application/introduction.ts`. Для метрик используй `webapp/src/features/family/max-metrics.ts`.
+- Карусель и просмотрщик находятся в `webapp/src/features/feed/FeedPage.tsx`. Сценарии `?max-mixed`, `?video-chain`, `?viewer-geometry` и `?fullscreen-swipe` собраны в `webapp/e2e/fixed-carousel.harness.tsx`.
+- В альбомах см. `webapp/src/features/albums/latest-transport.ts` и `webapp/src/features/albums/WorkshopGallery.tsx`. У закрытого нижнего листа в `webapp/src/components/ui/drawer.tsx` сохраняй `pointer-events-none`.
+- Повторную проверку изображений по ETag см. в `webapp/src/platform/media/use-private-image-url.ts` и `webapp/public/private-media-sw.js`. Журнал транзакций тестового IndexedDB ведёт `webapp/tests/indexeddb-fake.ts`.
 
-```bash
-TEST_DATABASE_URL=postgresql://<user>:<pass>@127.0.0.1:<port>/<name>_test DATABASE_URL=$TEST_DATABASE_URL TEST_SKIP_DOCKER=1 bun run test:backend:integration -- src/modules/gifts/gifts.integration.test.ts
-```
+### Подводные камни
+
+- Гостевой токен читай из фрагмента `#event=` и передавай только в теле POST. Не включай его в query string, метрики или логи. Формат ссылки в `event-api.ts` и проверка QR должны совпадать.
+- После HTTP 409 заново открой список и запроси подтверждение. Сохраняй `requestId` только для точного повтора запроса. Цены и доли передавай целым числом копеек.
+- При пагинации `gifts` содержит текущую страницу, а `event.items` — весь выбор события. Сохраняй выбор за пределами видимой страницы.
+- Для нового `MediaAssetPurpose` проверь `resolveContent` в `backend/src/modules/media/infrastructure/prisma-media-repository.ts` и оба фильтра `media:pending:cleanup` в `backend/src/jobs.ts`. Без первого чтение даст 404, без второго очистка может удалить связанное фото. Образец — `giftPhotoFor`.
+- При добавлении сохраняемого экрана в `webapp/src/App.tsx` обнови `PersistentFamilyPresentation.screen` и `validatePresentation` в `webapp/src/platform/persistence/private-cache.ts`. При отзыве доступа новые ключи приватных запросов должна удалять `removePrivateFamilyQueries`.
+- В IndexedDB версии 2 байты изображений хранятся отдельно в `imageBytes`. Старый клиент с версией 1 не откроет обновлённую базу. Лимиты кэша составляют 500 записей, 40 МиБ всего и 2 МиБ на изображение. Скорость WebKit на Windows не характеризует физический iPhone.
+- Для внешних ссылок на магазины вызывай `isSafeExternalLink` из `webapp/src/platform/external-link.ts` и проверяй результат необязательного `openExternalLink`. `HostBridge.openExternalUrl` предназначен для собственного адреса приложения.
+- Для свайпа с новой полноразмерной кнопки кадра обнови `SWIPE_MEDIA_SURFACE_SELECTOR` в `webapp/src/features/feed/swipe-target.ts`. Проверку используют и карусель, и просмотрщик.
+- В `scripts/verify-local.mjs` новый E2E-сценарий без поддерживаемой конфигурации Playwright приводит к `REVIEW_REQUIRED`. Проверяй пробелы во всём diff ветки, включая `.autopilot/`.
 
 ### Правка без автопилота
 Мелкий баг или доводка после сборки — обычная сессия, без прогона.

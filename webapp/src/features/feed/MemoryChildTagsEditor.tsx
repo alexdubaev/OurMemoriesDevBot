@@ -26,7 +26,7 @@ function previewPath(attachment: MemoryAttachment) {
 
 function SlotThumbnail({ accountId, attachment, transport }: { accountId: string; attachment: MemoryAttachment; transport: AuthenticatedTransport }) {
   const url = usePrivateImageUrl(accountId, previewPath(attachment) ?? null, transport)
-  return <span aria-hidden="true" className="memoly-tag-editor-thumb">{url ? <img alt="" src={url} /> : attachment.kind === 'video' ? <WebpIcon decorative monochrome name="video" size={20} /> : <Typography as="span" variant="memoryMeta">Фото</Typography>}</span>
+  return <span aria-hidden="true" className="memoly-tag-editor-thumb">{url ? <img alt="" src={url} /> : attachment.kind === 'video' ? <WebpIcon decorative name="video" size={20} /> : <Typography as="span" variant="memoryMeta">Фото</Typography>}</span>
 }
 
 /**

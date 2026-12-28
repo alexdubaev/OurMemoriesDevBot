@@ -28,13 +28,15 @@ export function FirstYearReminders({ profiles, timezone, scope, onPhoto }: Props
       document.removeEventListener('visibilitychange', tick)
     }
   }, [])
-  return <>{profiles.map(child => {
+  for (const child of profiles) {
     const item = firstYearReminder(child.birthDate, timezone, now)
-    if (!item) return null
+    if (!item) continue
     const reminderKey = 'memoly:first-year:' + scope + ':' + child.id
+    if (dismissed.get(reminderKey) === item.month) continue
     return <Reminder key={reminderKey + ':' + item.month} item={item} name={child.name} reminderKey={reminderKey}
       add={onPhoto ? () => onPhoto(child.id) : undefined} />
-  })}</>
+  }
+  return null
 }
 
 function Reminder({ item, reminderKey, name, add }: {
@@ -54,7 +56,7 @@ function Reminder({ item, reminderKey, name, add }: {
     <Typography as="p" variant="memoryBodyMedium">{item.title}</Typography>
     <Typography as="p" variant="memoryBody">{item.idea}</Typography>
     <div>
-      {add && <button className="little-submit" type="button" onClick={add}>
+      {add && <button className="little-submit" type="button" onClick={() => { dismiss(); add() }}>
         <Typography as="span" variant="memoryButton">{copy.addPhoto}</Typography>
       </button>}
       <button type="button" onClick={dismiss}><Typography as="span" variant="memoryButton">{copy.hide}</Typography></button>

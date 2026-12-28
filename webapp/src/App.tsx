@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { BrowserLinkStartResponse, FamilyHomeResponse, FamilyInviteDto, FamilyMemberDto, FamilyResponse, InvitePreviewResponse } from '@web-app-demo/contracts'
 
 import { WebpIcon } from '@/components/WebpIcon'
@@ -15,6 +15,7 @@ import { AuthContext, shouldKeepHostAuthPreloader, useHostAuthHandoff, type Host
 import { BootPreloader } from '@/features/app'
 import {
   acceptInvite,
+  introRequest, loadIntroduction, maxPreview, recordIntro, type IntroDestination,
   createFamilyBootstrap,
   canStartMaxVideoUpload,
   createFamilyErrorMessage,
@@ -43,11 +44,12 @@ import { ThemeProvider } from '@/features/theme'
 import { claimWelcome, WelcomeSplash } from '@/features/welcome'
 import { memberAvatarUpdatedEvent, MemberAvatarDirectoryProvider } from '@/features/avatar'
 import { readPwaInstallIntent, setPwaInstallDismissed } from '@/platform/pwa-install'
-import { readUiVersion } from '@/features/ui-version'
 import { allowPrivateFamilyCache, persistentUiQueryKey, privateFamilyAccessRevokedEvent, removePrivateFamilyCache, type PersistentFamilyPresentation } from '@/platform/persistence/private-cache'
 import { invalidatePrivateChildAvatar } from '@/platform/media/use-private-image-url'
 import { attachControlActivity } from '@/platform/control-activity'
 import { readHostLayout, sameHostLayout, subscribeHostLayoutRefresh, type HostLayoutSnapshot } from '@/platform/host-layout'
+
+const MaxIntroduction = lazy(loadIntroduction)
 
 export type AppProps = { hostBridge: HostBridge }
 
@@ -70,7 +72,8 @@ function AppContent({ hostBridge }: AppProps) {
     })()
     : null
   const explicitInviteIntent = maxInviteLaunch !== null && maxInviteLaunch.kind !== 'none'
-  const inviteToken = maxInviteLaunch?.kind === 'valid' ? maxInviteLaunch.token : hostBridge.kind === 'max' ? null : hostBridge.inviteToken()
+  const [testInvite] = useState(() => maxPreview ? /^#family=([a-zA-Z0-9_-]{32,128})$/.exec(location.hash)?.[1] : undefined)
+  const inviteToken = testInvite ?? (maxInviteLaunch?.kind === 'valid' ? maxInviteLaunch.token : hostBridge.kind === 'max' ? null : hostBridge.inviteToken())
   const invalidInviteIntent = maxInviteLaunch?.kind === 'invalid'
   const maxBrowserChallengeId = hostBridge.kind === 'max'
     ? maxBrowserLinkChallengeId(typeof window === 'undefined' ? undefined : window)
@@ -258,6 +261,9 @@ function yesNo(value: boolean) {
 function FamilyController({ currentUserId, hostBridge, insets, insetsStyle, inviteIntentInvalid, inviteToken, maxVideoUploadAcceptance, transport }: { currentUserId: string; hostBridge: HostBridge; insets: TelegramInsets; insetsStyle: CSSProperties; inviteIntentInvalid: boolean | undefined; inviteToken: string | null; maxVideoUploadAcceptance: boolean; transport: AuthenticatedTransport }) {
   const queryClient = useQueryClient()
   const explicitInviteIntent = Boolean(inviteToken || inviteIntentInvalid)
+  const [dialogue, setDialogue] = useState<Awaited<ReturnType<typeof introRequest>> | null>(null)
+  const [giftIntent, setGiftIntent] = useState<IntroDestination>()
+  const viewedFamily = useRef<string | null>(null)
   const savedPresentation = explicitInviteIntent ? undefined : queryClient.getQueryData<PersistentFamilyPresentation>(persistentUiQueryKey(currentUserId))
   const hasCachedHome = Boolean(savedPresentation?.home)
   const installIntent = useMemo(() => hostBridge.kind === 'browser' ? readPwaInstallIntent(window.location) : null, [hostBridge.kind])
@@ -697,7 +703,7 @@ function FamilyController({ currentUserId, hostBridge, insets, insetsStyle, invi
       }
       if (cancelled) return
       setWelcomeClaimError(false)
-      if (showWelcome && !welcomeSeen.current) {
+      if (showWelcome && !welcomeSeen.current && !maxPreview) {
         await new Promise<void>((resolve) => {
           welcomeResolve.current = resolve
           setWelcomeVisible(true)
@@ -729,7 +735,7 @@ function FamilyController({ currentUserId, hostBridge, insets, insetsStyle, invi
             else if (!cancelled) setInviteIssue('UNKNOWN')
             return
           }
-          if (hostBridge.kind === 'browser') {
+          if (hostBridge.kind === 'browser' && !maxPreview) {
             autoAcceptingInvite.current ??= acceptInvite(transport, inviteToken)
             try { await autoAcceptingInvite.current }
             catch (reason) { autoAcceptingInvite.current = null; throw reason }
@@ -751,6 +757,16 @@ function FamilyController({ currentUserId, hostBridge, insets, insetsStyle, invi
       }
       const result = await refreshHome(true)
       if (cancelled) return
+      if (maxPreview && !installIntent && !maxVideoUploadAcceptance && result && !explicitInviteIntent) {
+        const requested = new URLSearchParams(location.search).get('max') === '1'
+        const state = await introRequest(transport, { action: 'open' }).catch(() => null)
+        if (cancelled) return
+        if (state && (requested || state.reminderDue || (!state.deferred && state.phase !== 'card' && state.phase !== 'regular' &&
+          (state.phase !== 'welcome' || !result.items.length)))) {
+          setDialogue(state)
+          return
+        }
+      }
       if (selectedFamilyIdRef.current && familyResponseRef.current) {
         void refreshSelectedEvent()
         return
@@ -781,7 +797,7 @@ function FamilyController({ currentUserId, hostBridge, insets, insetsStyle, invi
       welcomeResolve.current = null
       resolve?.()
     }
-  }, [currentUserId, dismissedInvalidInvite, dismissedInviteToken, hostBridge.kind, installIntent, inviteIntentInvalid, inviteToken, maxVideoUploadAcceptance, refreshHome, selectFamily, transport, welcomeClaimRetry])
+  }, [currentUserId, explicitInviteIntent, dismissedInvalidInvite, dismissedInviteToken, hostBridge.kind, installIntent, inviteIntentInvalid, inviteToken, maxVideoUploadAcceptance, refreshHome, selectFamily, transport, welcomeClaimRetry])
 
   const loadMore = async () => {
     if (!home?.nextCursor || loadingMore) return
@@ -858,11 +874,21 @@ function FamilyController({ currentUserId, hostBridge, insets, insetsStyle, invi
     catch (reason) { setInviteIssue(inviteIssueCode(reason)) }
     finally { setInvitePending(false) }
   }} style={insetsStyle} />
-  if (invitePreview && inviteToken) return <IncomingInvite preview={invitePreview} style={insetsStyle} onAccept={async () => {
+  if (invitePreview && inviteToken) return <IncomingInvite onDecline={maxPreview ? () => {
+    recordIntro(transport, { action: 'decline' })
+    history.replaceState(null, '', '/')
+    setInviteHandled(true)
+    setDismissedInviteToken(inviteToken)
+    setInvitePreview(null)
+  } : undefined} preview={invitePreview} style={insetsStyle} onAccept={async () => {
     setInvitePending(true)
     try {
       await acceptInvite(transport, inviteToken)
       const familyId = invitePreview.family.id
+      if (maxPreview) {
+        recordIntro(transport, { action: 'accepted', familyId })
+        history.replaceState(null, '', '/')
+      }
       setInvitePreview(null)
       await refreshHome(true)
       if (await selectFamily(familyId)) setInviteHandled(true)
@@ -874,12 +900,31 @@ function FamilyController({ currentUserId, hostBridge, insets, insetsStyle, invi
       setInvitePending(false)
     }
   }} />
-  if (screen === 'hub' || !familyResponse) return <div style={insetsStyle}><FamilyHubPage avatarAccessConfirmed={homeAccessConfirmed} busy={busy} error={homeError} home={home} loading={homeLoading} loadingMore={loadingMore} notice={notice} onCreate={() => void createOwnFamily()} onLoadMore={() => void loadMore()} onRetry={() => void refreshHome(true)} onSelect={(id) => void selectFamily(id)} transport={transport} /></div>
+  const openMax = maxPreview ? () => {
+    void introRequest(transport, { action: 'open' }).then(setDialogue).catch(() => setNotice('Не удалось открыть пробный чат. Попробуйте ещё раз.'))
+  } : undefined
+  if (dialogue) return <Suspense fallback={<BootPreloader style={insetsStyle} />}>
+    <MaxIntroduction initial={dialogue} transport={transport} onExit={async destination => {
+      history.replaceState(null, '', '/')
+      await refreshHome(true)
+      if (!destination) { setDialogue(null); return }
+      if (!await selectFamily(destination.familyId)) { setDialogue(null); return }
+      if (destination.birthdayHint || destination.productHint) {
+        setGiftIntent(destination)
+        switchSurface('gifts')
+      } else if (destination.show === 'albums') switchSurface('albums')
+      else if (destination.show === 'voice') setFilter('voice')
+      else if (destination.show === 'photo') {
+        setChildFilter(destination.childId ?? null)
+        setOpenAddFromFamily(true)
+      }
+      setDialogue(null)
+    }} />
+  </Suspense>
+  if (screen === 'hub' || !familyResponse) return <div style={insetsStyle}><FamilyHubPage onMax={openMax} avatarAccessConfirmed={homeAccessConfirmed} busy={busy} error={homeError} home={home} loading={homeLoading} loadingMore={loadingMore} notice={notice} onCreate={() => void createOwnFamily()} onLoadMore={() => void loadMore()} onRetry={() => void refreshHome(true)} onSelect={(id) => void selectFamily(id)} transport={transport} /></div>
   const selectedSummary = home?.items.find((item) => item.familyId === familyResponse.family.id && item.membershipEpoch === selectedMembershipEpoch)
   const currentRole = current?.role ?? selectedSummary?.role
   const familyChildList = familyChildren(familyResponse)
-  // Only the v2 interface knows several children; legacy stays the one-child app.
-  const feedChildProfiles = readUiVersion() === 'v2' ? familyChildList : undefined
   const editedChild = childEditor?.kind === 'edit' ? familyChildList.find((item) => item.id === childEditor.childId) : undefined
   const childEditorOpen = childEditor?.kind === 'add' || Boolean(editedChild)
   const finishChildEditor = async () => {
@@ -899,11 +944,18 @@ function FamilyController({ currentUserId, hostBridge, insets, insetsStyle, invi
   const albumsMounted = visitedSurfaces.has('albums') || albumsActive
   return <MemberAvatarDirectoryProvider accountId={currentUserId} familyId={familyResponse.family.id} key={`${currentUserId}:${familyResponse.family.id}:${selectedMembershipEpoch ?? 0}`} membershipEpoch={selectedMembershipEpoch ?? 0} seedMembers={members} transport={transport} enabled={avatarScopeConfirmed}>
   <>
-    {familyResponse.child && feedMounted ? <div aria-hidden={!feedActive || globalEditorOpen} data-navigation-surface="feed" hidden={!feedActive || globalEditorOpen} style={insetsStyle}><FeedPage active={feedActive} key={familyResponse.family.id} accountId={currentUserId} childAvatarCrop={familyResponse.child.avatarCrop} childAvatarMediaId={familyResponse.child.avatarMediaId} childAvatarUrl={childAvatar.url} childAvatarStatus={childAvatar.status} childId={familyResponse.child.id} childName={familyResponse.child.name} childSubtitle={feedChildSubtitle(familyResponse.child.birthDate, familyResponse.family.timezone)} familyId={familyResponse.family.id} familyName={familyResponse.family.name} familyTimezone={familyResponse.family.timezone} filter={filter} hostBridge={hostBridge} insets={insets} isAppBootstrapped maxVideoUploadAcceptance={maxVideoPending} membershipEpoch={selectedMembershipEpoch} onAddRequestHandled={() => setOpenAddFromFamily(false)} onMaxVideoLaunchHandled={() => { maxVideoPendingRef.current = false; setMaxVideoPending(false) }} onSeenCandidate={(memoryId) => { if (selectedMembershipEpoch !== null) seenQueueRef.current?.enqueue({ accountId: currentUserId, familyId: familyResponse.family.id, membershipEpoch: selectedMembershipEpoch }, memoryId) }} openAddInitially={openAddFromFamily} onAccessLost={() => { seenQueueRef.current?.cancelFamily(familyResponse.family.id); returnHome('Доступ к этой семье закрыт.', familyResponse.family.id) }} onAllFamilies={() => returnHome()} onAlbums={() => { setOpenAddFromFamily(false); switchSurface('albums') }} onFamily={() => { setOpenAddFromFamily(false); switchSurface('family') }} onGifts={() => { setOpenAddFromFamily(false); switchSurface('gifts') }} onOpenChild={readUiVersion() === 'v2' && current?.isOwner ? () => { setChildEditor({ kind: 'edit', childId: familyResponse.child!.id }); setOpenAddFromFamily(false); switchSurface('family') } : undefined} onOpenSettings={readUiVersion() === 'v2' ? () => { setFamilySettingsRequest((request) => request + 1); setOpenAddFromFamily(false); switchSurface('family') } : undefined} onFilterChange={setFilter} childProfiles={feedChildProfiles} childFilter={childFilter} onChildFilterChange={setChildFilter} onChildFilterMissing={handleChildFilterMissing} childAvatarsEnabled={avatarScopeConfirmed} onOpenAlbum={(album) => { setAlbumOpenRequest((current) => ({ albumId: album.id, nonce: (current?.nonce ?? 0) + 1 })); setOpenAddFromFamily(false); switchSurface('albums') }} role={current?.role === 'full' ? 'full' : 'viewer'} transport={transport} unreadCount={home?.items.find((item) => item.familyId === familyResponse.family.id)?.unreadCount ?? null} unreadState={home?.items.find((item) => item.familyId === familyResponse.family.id)?.unreadState ?? 'unavailable'} /></div> : null}
-    {familyResponse.child && familyMounted ? <div aria-hidden={!familyActive || globalEditorOpen} data-navigation-surface="family" hidden={!familyActive || globalEditorOpen} style={insetsStyle}><FamilyScreen active={familyActive} settingsRequest={familySettingsRequest} onSettingsRequestHandled={() => setFamilySettingsRequest(0)} canOpenInstall={isInstallOfferSupported(hostBridge)} installLabel={isMaxIos(hostBridge) ? 'Открыть в браузере' : 'Установить memoLy'} createInviteLink={hostBridge.inviteLink} maxBotUsername={import.meta.env.VITE_MAX_BOT_USERNAME} currentUserId={currentUserId} familyResponse={familyResponse} childAvatar={childAvatar} hostBridge={hostBridge} invites={invites} members={members} onAdd={openGlobalComposer} onAlbums={() => switchSurface('albums')} onAllFamilies={() => returnHome()} onEditChild={(childId) => setChildEditor({ kind: 'edit', childId })} onAddChild={() => setChildEditor({ kind: 'add' })} childAvatarsEnabled={avatarScopeConfirmed} membershipEpoch={selectedMembershipEpoch} onFeed={() => { setOpenAddFromFamily(false); switchSurface('feed') }} onGifts={() => { setOpenAddFromFamily(false); switchSurface('gifts') }} onOpenInstall={() => { setPwaInstallDismissed({ setItem: (key, value) => window.localStorage.setItem(key, value), removeItem: (key) => window.localStorage.removeItem(key) }, false); switchSurface('feed') }} onRefresh={refreshSelected} transport={transport} /></div> : null}
-    {albumsMounted && selectedMembershipEpoch !== null ? <div aria-hidden={!albumsActive || globalEditorOpen} data-navigation-surface="albums" hidden={!albumsActive || globalEditorOpen} style={insetsStyle}><AlbumsPage accountId={currentUserId} active={albumsActive && !globalEditorOpen} child={familyResponse.child} childAvatar={childAvatar} childSubtitle={familyResponse.child ? feedChildSubtitle(familyResponse.child.birthDate, familyResponse.family.timezone) : 'Семейные истории'} childProfiles={feedChildProfiles} childFilter={childFilter} childAvatarsEnabled={avatarScopeConfirmed} onOpenChild={(childId) => { setChildFilter(childId); switchSurface('feed') }} familyId={familyResponse.family.id} familyName={familyResponse.family.name} hostBridge={hostBridge} key={albumScope} membershipEpoch={selectedMembershipEpoch} onAccessLost={() => { seenQueueRef.current?.cancelFamily(familyResponse.family.id); returnHome('Доступ к этой семье закрыт.', familyResponse.family.id) }} onAdd={openGlobalComposer} onAllFamilies={() => returnHome()} onFamily={() => switchSurface('family')} onFeed={() => switchSurface('feed')} onGifts={() => switchSurface('gifts')} openAlbumRequest={albumOpenRequest} onOpenAlbumRequestHandled={() => setAlbumOpenRequest(null)} role={currentRole === 'full' ? 'full' : 'viewer'} timezone={familyResponse.family.timezone} transport={transport} /></div> : null}
-    {giftsMounted && familyResponse.child ? <div aria-hidden={!giftsActive || globalEditorOpen} data-navigation-surface="gifts" hidden={!giftsActive || globalEditorOpen} style={insetsStyle}><GiftsPage profiles={familyChildList} active={giftsActive && !globalEditorOpen} key={familyResponse.family.id} child={{ id: familyResponse.child.id, name: familyResponse.child.name }} currentUserId={currentUserId} familyId={familyResponse.family.id} hostBridge={hostBridge} isOwner={Boolean(current?.isOwner)} membershipEpoch={selectedMembershipEpoch} onAccessLost={() => { seenQueueRef.current?.cancelFamily(familyResponse.family.id); returnHome('Доступ к этой семье закрыт.', familyResponse.family.id) }} onAdd={openGlobalComposer} onAlbums={() => { setOpenAddFromFamily(false); switchSurface('albums') }} onFamily={() => { setOpenAddFromFamily(false); switchSurface('family') }} onFeed={() => { setOpenAddFromFamily(false); switchSurface('feed') }} role={current?.role === 'full' ? 'full' : 'viewer'} timeZone={familyResponse.family.timezone} transport={transport} /></div> : null}
-    {globalComposerOpen && familyResponse.child ? <ComposerHost childId={familyResponse.child.id} childOptions={feedChildProfiles && feedChildProfiles.length >= 2 ? feedChildProfiles : undefined} initialChildIds={composerInitialChildIds(childFilter, familyChildList)} familyId={familyResponse.family.id} familyTimezone={familyResponse.family.timezone} hostBridge={hostBridge} key={`composer:${albumScope}`} onClose={() => setGlobalComposer(null)} onEditorOpen={() => setGlobalComposer((current) => current && { ...current, editing: true })} transport={transport} /> : null}
+    {familyResponse.child && feedMounted ? <div aria-hidden={!feedActive || globalEditorOpen} data-navigation-surface="feed" hidden={!feedActive || globalEditorOpen} style={insetsStyle}><FeedPage active={feedActive} key={familyResponse.family.id} accountId={currentUserId} childAvatarCrop={familyResponse.child.avatarCrop} childAvatarMediaId={familyResponse.child.avatarMediaId} childAvatarUrl={childAvatar.url} childAvatarStatus={childAvatar.status} childId={familyResponse.child.id} childName={familyResponse.child.name} childSubtitle={feedChildSubtitle(familyResponse.child.birthDate, familyResponse.family.timezone)} familyId={familyResponse.family.id} familyName={familyResponse.family.name} familyTimezone={familyResponse.family.timezone} filter={filter} hostBridge={hostBridge} insets={insets} isAppBootstrapped maxVideoUploadAcceptance={maxVideoPending} membershipEpoch={selectedMembershipEpoch} onAddRequestHandled={() => setOpenAddFromFamily(false)} onMaxVideoLaunchHandled={() => { maxVideoPendingRef.current = false; setMaxVideoPending(false) }} onOwnCardSeen={maxPreview && !globalEditorOpen ? memoryId => recordIntro(transport, { action: 'cardSeen', familyId: familyResponse.family.id, memoryId }) : undefined} onSeenCandidate={(memoryId) => { if (maxPreview && feedActive && viewedFamily.current !== familyResponse.family.id) {
+      viewedFamily.current = familyResponse.family.id
+      recordIntro(transport, { action: 'feed', familyId: familyResponse.family.id })
+    }
+    if (selectedMembershipEpoch !== null) seenQueueRef.current?.enqueue({ accountId: currentUserId, familyId: familyResponse.family.id, membershipEpoch: selectedMembershipEpoch }, memoryId) }} openAddInitially={openAddFromFamily} onAccessLost={() => { seenQueueRef.current?.cancelFamily(familyResponse.family.id); returnHome('Доступ к этой семье закрыт.', familyResponse.family.id) }} onAllFamilies={() => returnHome()} onAlbums={() => { setOpenAddFromFamily(false); switchSurface('albums') }} onFamily={() => { setOpenAddFromFamily(false); switchSurface('family') }} onGifts={() => { setOpenAddFromFamily(false); switchSurface('gifts') }} onOpenChild={current?.isOwner ? () => { setChildEditor({ kind: 'edit', childId: familyResponse.child!.id }); setOpenAddFromFamily(false); switchSurface('family') } : undefined} onOpenSettings={() => { setFamilySettingsRequest((request) => request + 1); setOpenAddFromFamily(false); switchSurface('family') }} onFilterChange={setFilter} childProfiles={familyChildList} childFilter={childFilter} onChildFilterChange={setChildFilter} onChildFilterMissing={handleChildFilterMissing} childAvatarsEnabled={avatarScopeConfirmed} onOpenAlbum={(album) => { setAlbumOpenRequest((current) => ({ albumId: album.id, nonce: (current?.nonce ?? 0) + 1 })); setOpenAddFromFamily(false); switchSurface('albums') }} role={current?.role === 'full' ? 'full' : 'viewer'} transport={transport} unreadCount={home?.items.find((item) => item.familyId === familyResponse.family.id)?.unreadCount ?? null} unreadState={home?.items.find((item) => item.familyId === familyResponse.family.id)?.unreadState ?? 'unavailable'} /></div> : null}
+    {familyResponse.child && familyMounted ? <div aria-hidden={!familyActive || globalEditorOpen} data-navigation-surface="family" hidden={!familyActive || globalEditorOpen} style={insetsStyle}><FamilyScreen onMax={openMax} active={familyActive} settingsRequest={familySettingsRequest} onSettingsRequestHandled={() => setFamilySettingsRequest(0)} canOpenInstall={isInstallOfferSupported(hostBridge)} installLabel={isMaxIos(hostBridge) ? 'Открыть в браузере' : 'Установить memoLy'} createInviteLink={hostBridge.inviteLink} maxBotUsername={import.meta.env.VITE_MAX_BOT_USERNAME} currentUserId={currentUserId} familyResponse={familyResponse} childAvatar={childAvatar} hostBridge={hostBridge} invites={invites} members={members} onAdd={openGlobalComposer} onAlbums={() => switchSurface('albums')} onAllFamilies={() => returnHome()} onEditChild={(childId) => setChildEditor({ kind: 'edit', childId })} onAddChild={() => setChildEditor({ kind: 'add' })} childAvatarsEnabled={avatarScopeConfirmed} membershipEpoch={selectedMembershipEpoch} onFeed={() => { setOpenAddFromFamily(false); switchSurface('feed') }} onGifts={() => { setOpenAddFromFamily(false); switchSurface('gifts') }} onOpenInstall={() => { setPwaInstallDismissed({ setItem: (key, value) => window.localStorage.setItem(key, value), removeItem: (key) => window.localStorage.removeItem(key) }, false); switchSurface('feed') }} onRefresh={refreshSelected} transport={transport} /></div> : null}
+    {albumsMounted && selectedMembershipEpoch !== null ? <div aria-hidden={!albumsActive || globalEditorOpen} data-navigation-surface="albums" hidden={!albumsActive || globalEditorOpen} style={insetsStyle}><AlbumsPage accountId={currentUserId} active={albumsActive && !globalEditorOpen} child={familyResponse.child} childAvatar={childAvatar} childSubtitle={familyResponse.child ? feedChildSubtitle(familyResponse.child.birthDate, familyResponse.family.timezone) : 'Семейные истории'} childProfiles={familyChildList} childFilter={childFilter} childAvatarsEnabled={avatarScopeConfirmed} onOpenChild={(childId) => { setChildFilter(childId); switchSurface('feed') }} familyId={familyResponse.family.id} familyName={familyResponse.family.name} hostBridge={hostBridge} key={albumScope} membershipEpoch={selectedMembershipEpoch} onAccessLost={() => { seenQueueRef.current?.cancelFamily(familyResponse.family.id); returnHome('Доступ к этой семье закрыт.', familyResponse.family.id) }} onAdd={openGlobalComposer} onAllFamilies={() => returnHome()} onFamily={() => switchSurface('family')} onFeed={() => switchSurface('feed')} onGifts={() => switchSurface('gifts')} openAlbumRequest={albumOpenRequest} onOpenAlbumRequestHandled={() => setAlbumOpenRequest(null)} role={currentRole === 'full' ? 'full' : 'viewer'} timezone={familyResponse.family.timezone} transport={transport} /></div> : null}
+    {giftsMounted && familyResponse.child ? <div aria-hidden={!giftsActive || globalEditorOpen} data-navigation-surface="gifts" hidden={!giftsActive || globalEditorOpen} style={insetsStyle}><GiftsPage key={familyResponse.family.id} {...(giftIntent?.familyId === familyResponse.family.id ? {
+      birthdayHint: giftIntent.birthdayHint, productHint: giftIntent.productHint,
+      onBirthdayHandled: () => setGiftIntent(undefined), onProductHandled: () => setGiftIntent(undefined),
+    } : {})} profiles={familyChildList} active={giftsActive && !globalEditorOpen} child={{ id: familyResponse.child.id, name: familyResponse.child.name }} currentUserId={currentUserId} familyId={familyResponse.family.id} hostBridge={hostBridge} isOwner={Boolean(current?.isOwner)} membershipEpoch={selectedMembershipEpoch} onAccessLost={() => { seenQueueRef.current?.cancelFamily(familyResponse.family.id); returnHome('Доступ к этой семье закрыт.', familyResponse.family.id) }} onAdd={openGlobalComposer} onAlbums={() => { setOpenAddFromFamily(false); switchSurface('albums') }} onFamily={() => { setOpenAddFromFamily(false); switchSurface('family') }} onFeed={() => { setOpenAddFromFamily(false); switchSurface('feed') }} role={current?.role === 'full' ? 'full' : 'viewer'} timeZone={familyResponse.family.timezone} transport={transport} /></div> : null}
+    {globalComposerOpen && familyResponse.child ? <ComposerHost childId={familyResponse.child.id} childOptions={familyChildList && familyChildList.length >= 2 ? familyChildList : undefined} initialChildIds={composerInitialChildIds(childFilter, familyChildList)} familyId={familyResponse.family.id} familyTimezone={familyResponse.family.timezone} hostBridge={hostBridge} key={`composer:${albumScope}`} onClose={() => setGlobalComposer(null)} onEditorOpen={() => setGlobalComposer((current) => current && { ...current, editing: true })} transport={transport} /> : null}
   </>
   </MemberAvatarDirectoryProvider>
 }

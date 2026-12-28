@@ -1,6 +1,7 @@
 import copy from '@/content/ru'
 import { useEffect, useState } from 'react'
 import { littleQuestionSchema, type LittleQuestionAction } from '@web-app-demo/contracts'
+import { MaxPostcard } from './MaxPostcard'
 import { Typography } from '@/components/typography'
 import type { AuthenticatedTransport } from '@/platform/api'
 import { uploadAnswerVoice, uploadFamilyPhoto } from './api'
@@ -25,7 +26,7 @@ export function LittleQuestions({ familyId, profiles, transport }: Props) {
 }
 
 type Turn = ReturnType<typeof littleQuestionSchema.parse>
-function Dialogue({ familyId, childId, transport }: Omit<Props, 'profiles'> & { childId: string }) {
+export function Dialogue({ familyId, childId, transport }: Omit<Props, 'profiles'> & { childId: string }) {
   const path = '/api/v1/families/' + familyId + '/questions/' + childId + '?hints=1'
   const [turn, setTurn] = useState<Turn>()
   const [text, setText] = useState('')
@@ -35,6 +36,7 @@ function Dialogue({ familyId, childId, transport }: Omit<Props, 'profiles'> & { 
   const [capturing, setCapturing] = useState(false)
   const [last, setLast] = useState<{ question: string; answer: string }>()
   const [refresh, setRefresh] = useState(0)
+  const [answering, setAnswering] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
     async function read() {
@@ -71,6 +73,7 @@ function Dialogue({ familyId, childId, transport }: Omit<Props, 'profiles'> & { 
         setNotice('Сохранено в семейной ленте.')
       }
       setTurn(result)
+      setAnswering(false)
       if (command.action !== 'open' || result.turn !== turn?.turn) {
         setText('')
         setFile(undefined)
@@ -80,18 +83,23 @@ function Dialogue({ familyId, childId, transport }: Omit<Props, 'profiles'> & { 
   }
   return <div className="little-dialog">
     {turn?.needsBirthDate && <Typography as="p" variant="memoryCaption">Пока доступны общие вопросы. Укажите дату рождения в профиле ребёнка, чтобы появились вопросы по возрасту.</Typography>}
-    {turn && <label><Typography as="span" variant="memoryMeta">Как часто задавать вопрос</Typography>
+    {turn && <label><Typography as="span" variant="memoryMeta">Настроить частоту</Typography>
       <select value={turn.days} disabled={busy || capturing || Boolean(file || text)} onChange={e => void send({ action: 'schedule', days: Number(e.target.value) as 0 | 1 | 3 | 7 })}>
         <option value="0">Только по запросу</option><option value="1">Каждый день</option>
         <option value="3">Раз в три дня</option><option value="7">Раз в неделю</option>
       </select></label>}
+    {turn && (turn.days > 0 || turn.question) && <button type="button" disabled={busy || capturing} onClick={() => void send({ action: 'schedule', days: 0 })}>
+      <Typography as="span" variant="memoryButton">Не получать вопросы</Typography>
+    </button>}
     {last && <><Typography as="p" className="little-prompt" variant="memoryBody">{last.question}</Typography><Typography as="p" className="little-reply" variant="memoryBody">{last.answer}</Typography></>}
     {notice && <Typography as="p" role="status" variant="memoryCaption">{notice}</Typography>}
     {turn?.question ? <>
+      <MaxPostcard series="question" title={turn.question} message={turn.hint} />
       <div className="little-prompt">
         <Typography as="p" variant="memoryBodyMedium">{turn.question}</Typography>
         {turn.hint && <Typography as="p" className="little-hint" variant="memoryBody">{turn.hint}</Typography>}
       </div>
+      {!answering ? <button className="little-submit" onClick={() => setAnswering(true)}><Typography as="span" variant="memoryButton">Ответить</Typography></button> : <>
       <textarea key={turn.turn} aria-label="Ваш ответ" disabled={busy} rows={3} value={text} placeholder="Ваш ответ" maxLength={3000} onChange={e => setText(e.target.value)} />
       {!file && <QuestionAudio key={turn.turn} disabled={busy} attach={setFile} onBusy={setCapturing} />}
       {!capturing && <label className="little-file"><Typography as="span" variant="memoryCaption">{file?.name ?? copy.attachFile}</Typography>
@@ -99,7 +107,8 @@ function Dialogue({ familyId, childId, transport }: Omit<Props, 'profiles'> & { 
       {file?.type.startsWith('audio/') && <AudioReview file={file} />}
       {file && <button disabled={busy} onClick={() => setFile(undefined)}><Typography as="span" variant="memoryButton">Убрать вложение</Typography></button>}
       <button className="little-submit" disabled={busy || capturing || (!text.trim() && !file)} onClick={() => void send({ action: 'answer', turn: turn.turn, text })}><Typography as="span" variant="memoryButton">{busy ? 'Сохраняем…' : copy.saveAnswer}</Typography></button>
-      <button disabled={busy || capturing || Boolean(file || text)} onClick={() => void send({ action: 'skip', turn: turn.turn })}><Typography as="span" variant="memoryButton">{copy.skipQuestion}</Typography></button>
+      </>}
+      <button disabled={busy || capturing || Boolean(file || text)} onClick={() => void send({ action: 'skip', turn: turn.turn })}><Typography as="span" variant="memoryButton">Другой вопрос</Typography></button>
     </> : turn?.exhausted ? (
       <Typography as="p" role="status" variant="memoryBody">Вы посмотрели все подходящие вопросы. Загляните снова, когда сменится сезон или ребёнок подрастёт.</Typography>
     ) : turn ? <>

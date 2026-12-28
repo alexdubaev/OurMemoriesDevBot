@@ -1,7 +1,7 @@
 .little-chat {
   margin: 16px auto 32px; padding: 16px; width: min(480px, calc(100% - 32px)); border-radius: 22px;
-  color: var(--ui-v2-color-text, #2b3934); background: var(--ui-v2-color-surface, #fffefa);
-  box-shadow: var(--ui-v2-shadow-surface, 0 4px 20px rgb(102 90 69 / 8%));
+  color: var(--ui-v2-color-text); background: var(--ui-v2-color-surface);
+  box-shadow: var(--ui-v2-shadow-surface);
 }
 .little-chat summary { padding: 10px 0; cursor: pointer; }
 .little-chat :is(textarea, select, button) { scroll-margin-block: 100px; }
@@ -9,22 +9,22 @@
 .little-chat label, .little-dialog { display: grid; gap: 8px; min-width: 0; margin-top: 14px; }
 .little-chat :is(button, select, textarea), .little-chat .little-file {
   min-height: 46px; width: 100%; padding: 10px 12px; border-radius: 14px; color: inherit;
-  background: var(--ui-v2-color-field, #fffefa); border: 1px solid var(--ui-v2-color-line, #bbc7bd);
+  background: var(--ui-v2-color-field); border: 1px solid var(--ui-v2-color-line);
 }
-.little-chat :is(button, select, summary, textarea, .little-file):focus-within { outline: 2px solid var(--ui-v2-color-accent, #416d58); outline-offset: 2px; }
+.little-chat :is(button, select, summary, textarea, .little-file):focus-within { outline: 2px solid var(--ui-v2-color-accent); outline-offset: 2px; }
 .little-chat button, .little-chat select { cursor: pointer; }
 .little-chat .little-file { position: relative; margin: 0; text-align: center; overflow-wrap: anywhere; }
 .little-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
-.little-chat button.little-submit { color: white; background: var(--ui-v2-color-accent, #416d58); }
+.little-chat button.little-submit { color: white; background: var(--ui-v2-color-accent); }
 .little-chat button:disabled { opacity: .6; cursor: default; }
-.little-prompt, .little-reply { margin: 8px 0; padding: 14px; max-width: 90%; border-radius: 18px 18px 18px 4px; background: var(--ui-v2-color-accent-soft, #e6eee7); }
-.little-reply { justify-self: end; border-radius: 18px 18px 4px 18px; background: var(--ui-v2-color-field, #f8f6f1); white-space: pre-wrap; }
+.little-prompt, .little-reply { margin: 8px 0; padding: 14px; max-width: 90%; border-radius: 18px 18px 18px 4px; background: var(--ui-v2-color-accent-soft); }
+.little-reply { justify-self: end; border-radius: 18px 18px 4px 18px; background: var(--ui-v2-color-field); white-space: pre-wrap; }
 .little-chat[open] { margin-bottom: calc(100px + env(safe-area-inset-bottom)); }
 .little-chat .little-file input { height: 100%; }
 .little-dialog audio, .little-dialog > * { min-width: 0; }
 .little-dialog audio { width: 100%; }
 .little-prompt .little-hint { margin-top: 8px; line-height: 1.45; }
 .little-record, .first-year-note { display: grid; gap: 8px; }
-.first-year-note { background: var(--ui-v2-color-accent-soft, #e6eee7); margin-bottom: 16px; }
+.first-year-note { background: var(--ui-v2-color-accent-soft); margin-bottom: 16px; }
 .little-actions, .first-year-note > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .little-actions button, .first-year-note button { flex: 1 1 124px; }

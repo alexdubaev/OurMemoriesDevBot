@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
 import {
-  MAX_ACTIVE_GIFTS,
   createGiftRequestSchema,
   giftDtoSchema,
   giftListResponseSchema,
@@ -63,6 +62,8 @@ describe('gift contracts', () => {
   })
 
   test('create requires title, url and photo; price is optional', () => {
+    expect(createGiftRequestSchema.safeParse({ ...valid, priority: 'high' }).success).toBe(true)
+    expect(createGiftRequestSchema.safeParse({ ...valid, priority: 'urgent' }).success).toBe(false)
     expect(createGiftRequestSchema.safeParse(valid).success).toBe(true)
     expect(createGiftRequestSchema.safeParse({ ...valid, price: 'около 3000' }).success).toBe(true)
     for (const key of ['title', 'url', 'photoMediaId'] as const) {
@@ -92,7 +93,6 @@ describe('gift contracts', () => {
   })
 
   test('media purpose accepts gift photos only', () => {
-    expect(MAX_ACTIVE_GIFTS).toBe(200)
     expect(mediaPurposeSchema.parse('gift')).toBe('gift')
     expect(reserveMediaUploadRequestSchema.safeParse({ purpose: 'gift', kind: 'photo', contentType: 'image/png', byteSize: 1024 }).success).toBe(true)
     expect(reserveMediaUploadRequestSchema.safeParse({ purpose: 'gift', kind: 'video', contentType: 'video/mp4', byteSize: 1024 }).success).toBe(false)

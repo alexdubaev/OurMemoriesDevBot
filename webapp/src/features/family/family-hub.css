@@ -93,7 +93,7 @@
   .family-hub-card:not(:disabled):hover { border-color: var(--astryx-line-strong); }
 }
 
-.family-context{display:flex;align-items:center;gap:12px;min-height:44px;max-width:480px;margin:0 auto 8px;padding:0 14px;color:var(--theme-accent-text)}
-.family-context-back{min-height:44px;flex:none;border:0;background:transparent;color:var(--theme-accent-text);font-size:13px;font-weight:650;cursor:pointer}
+.family-context{display:flex;align-items:center;gap:12px;min-height:44px;max-width:480px;margin:0 auto 8px;padding:0 14px;color:var(--astryx-accent)}
+.family-context-back{min-height:44px;flex:none;border:0;background:transparent;color:var(--astryx-accent);font-size:13px;font-weight:650;cursor:pointer}
 .family-context-back:focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:8px}
-.family-context-title{min-width:0;margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;font-size:13px;font-weight:650;color:var(--memory-text)}
+.family-context-title{min-width:0;margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;font-size:13px;font-weight:650;color:var(--astryx-text)}

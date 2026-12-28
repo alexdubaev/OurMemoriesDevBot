@@ -1,9 +1,8 @@
-import { useContext, type Ref } from 'react'
+import type { Ref } from 'react'
 
 import { Typography } from '@/components/typography'
 import { LiquidNavbarSurface, type NimbusFx } from '@/components/ui/liquid-glass-navbar'
 import { WebpIcon, type WebpIconName } from '@/components/WebpIcon'
-import { UiVersionContext } from '@/features/ui-version'
 import { useIsMobile } from '@/hooks/use-mobile'
 
 import { useNavigationAppearance, type NavigationTab } from './navigation-appearance-context'
@@ -35,10 +34,9 @@ export function BottomNavigation({
   onGifts,
   role,
 }: BottomNavigationProps) {
-  const showIcons = useContext(UiVersionContext) === 'v2'
   const navAppearance = useNavigationAppearance()
   const mobile = useIsMobile()
-  const style = showIcons && navAppearance?.style === 'glass' ? 'glass' : 'classic'
+  const style = navAppearance?.style ?? 'classic'
   const glass = mobile && style === 'glass'
   const moving = glass && navAppearance?.motion?.to === active ? navAppearance.motion : null
 
@@ -65,23 +63,20 @@ export function BottomNavigation({
         fromIndex={moving ? columns[moving.from] : undefined}
         onSettled={() => { if (moving) navAppearance?.finishMotion(moving) }}
       >
-        <NavButton active={active === 'feed'} fx={moving?.to === 'feed' ? 'glow' : undefined} icon={showIcons ? 'home' : undefined} label="Лента" onClick={() => navigate('feed', onFeed)} position="home" />
-        <NavButton active={active === 'albums'} fx={moving?.to === 'albums' ? 'spin' : undefined} icon={showIcons ? 'archive-box' : undefined} label="Альбомы" onClick={() => navigate('albums', onAlbums)} position="archive-box" />
+        <NavButton active={active === 'feed'} fx={moving?.to === 'feed' ? 'glow' : undefined} icon="home" label="Лента" onClick={() => navigate('feed', onFeed)} position="home" />
+        <NavButton active={active === 'albums'} fx={moving?.to === 'albums' ? 'spin' : undefined} icon="archive-box" label="Альбомы" onClick={() => navigate('albums', onAlbums)} position="archive-box" />
         {role === 'full' ? (
           <button
             aria-label="Добавить"
             className="astryx-nav-item astryx-nav-add"
             data-liquid-nav-item
             data-nav-position="add"
-            data-v2-add="true"
             disabled={!onAdd}
             onClick={onAdd}
             ref={addButtonRef}
             type="button"
           >
-            {showIcons
-              ? <span aria-hidden="true" className="astryx-nav-plus"><WebpIcon decorative name="plus" size={glass ? 18 : 20} /></span>
-              : <Typography aria-hidden="true" as="span" className="astryx-nav-plus" variant="memoryNav">+</Typography>}
+            <span aria-hidden="true" className="astryx-nav-plus"><WebpIcon decorative name="plus" size={glass ? 18 : 20} /></span>
             <Typography as="span" className="nimbus-label" variant="memoryNav">Добавить</Typography>
           </button>
         ) : (
@@ -93,12 +88,12 @@ export function BottomNavigation({
             data-nav-viewer="true"
             role="img"
           >
-            {showIcons ? <WebpIcon decorative name="lock" size={glass ? 18 : 20} /> : null}
+            <WebpIcon decorative name="lock" size={glass ? 18 : 20} />
             <Typography as="span" className="nimbus-label" variant="memoryNav">Просмотр</Typography>
           </div>
         )}
-        <NavButton active={active === 'gifts'} fx={moving?.to === 'gifts' ? 'pop' : undefined} icon={showIcons ? 'gift' : undefined} label="Вишлист" onClick={() => navigate('gifts', onGifts)} position="gifts" />
-        <NavButton active={active === 'family'} fx={moving?.to === 'family' ? 'wave' : undefined} icon={showIcons ? 'family' : undefined} label="Семья" onClick={() => navigate('family', onFamily)} position="family" />
+        <NavButton active={active === 'gifts'} fx={moving?.to === 'gifts' ? 'pop' : undefined} icon="gift" label="Вишлист" onClick={() => navigate('gifts', onGifts)} position="gifts" />
+        <NavButton active={active === 'family'} fx={moving?.to === 'family' ? 'wave' : undefined} icon="family" label="Семья" onClick={() => navigate('family', onFamily)} position="family" />
       </LiquidNavbarSurface>
     </nav>
   )
@@ -107,7 +102,7 @@ export function BottomNavigation({
 function NavButton({ active, fx, icon, label, onClick, position }: {
   active: boolean
   fx?: NimbusFx
-  icon?: WebpIconName
+  icon: WebpIconName
   label: string
   onClick?: () => void
   position: string
@@ -119,11 +114,10 @@ function NavButton({ active, fx, icon, label, onClick, position }: {
       className="astryx-nav-item"
       data-liquid-nav-item
       data-nav-position={position}
-      data-v2-active={active ? 'true' : undefined}
       onClick={onClick}
       type="button"
     >
-      {icon ? <span className="astryx-nav-icon nv-ico" data-fx={fx}><WebpIcon decorative name={icon} size={20} /></span> : null}
+      <span className="astryx-nav-icon nv-ico" data-fx={fx}><WebpIcon decorative name={icon} size={20} /></span>
       <Typography as="span" className="nimbus-label" variant="memoryNav">{label}</Typography>
     </button>
   )

@@ -186,6 +186,10 @@ export function albumFixture(familyId: string, childId: string, userId: string, 
   async function raw(path: string) {
     if (!path.includes('/media/a1000000-')) return null
     evidence.rawPaths.push(path)
+    if (params.has('invitationPhotos')) {
+      const index = Number(/(\d{12})\/content/.exec(path)?.[1] ?? 0)
+      return fetch(index % 2 ? '/assets/max-demo/reading.webp' : '/assets/max-demo/autumn.webp')
+    }
     // `rawDelay` simulates a network round trip so cache-versus-network timing is measurable.
     const rawDelay = Number(params.get('rawDelay') ?? 0)
     if (rawDelay > 0) await new Promise((resolve) => setTimeout(resolve, rawDelay))
