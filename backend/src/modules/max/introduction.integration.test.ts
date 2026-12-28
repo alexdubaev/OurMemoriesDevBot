@@ -8,6 +8,7 @@ import { signAccessToken } from '../auth'
 import { createPrismaFamilyAccess } from '../families'
 import { introduction } from './application/introduction'
 import { introductionReport } from './application/intro-metrics'
+import { littleQuestions } from './application/little-questions'
 
 const url = requireIntegrationDatabaseUrl()!
 const prisma = createPrisma(url)
@@ -41,6 +42,48 @@ test('daily questions wait until 10 local time tomorrow, and stopping clears the
   const next = await (await call({ action: 'schedule', days: 0 }, path)).json()
   expect(next.dueAt).toBeNull()
   expect(await prisma.littleQuestion.findFirst({ where: { userId: id } })).toMatchObject({ intervalDays: 0, promptId: null })
+})
+
+test('quiet hours delay automatic questions but never hide manual exhaustion or block a new explicit question', async () => {
+  const { call, principal } = await parent()
+  const created = await call({ name: 'Тест', timezone: 'Europe/Moscow' }, '/api/v1/families')
+  const familyId = (await created.json()).family.id
+  const scope = { familyId, principal }
+  const profile = () => prisma.child.create({ data: { familyId, displayName: 'Без даты' } })
+  const manual = await profile()
+  const evening = await profile()
+  const morning = await profile()
+  let now = new Date('2026-03-26T20:00:00+03:00')
+  const respond = littleQuestions(prisma, createPrismaFamilyAccess(prisma), () => now)
+  const open = (id: string) => respond(scope, id, { action: 'open' })
+  for (const { id } of [evening, morning]) {
+    expect(await respond(scope, id, { action: 'schedule', days: 1 })).toMatchObject({
+      dueAt: '2026-03-27T07:00:00.000Z', question: null, exhausted: false,
+    })
+  }
+  now = new Date('2026-03-27T19:59:59.999+03:00')
+  const active = await open(evening.id)
+  expect(active.question).toBeTruthy()
+  now = new Date('2026-03-27T20:00:00+03:00')
+  const waiting = await open(morning.id)
+  expect(waiting).toMatchObject({ question: null, exhausted: false, dueAt: '2026-03-27T07:00:00.000Z' })
+  expect(await open(evening.id)).toEqual(active)
+  const other = await respond(scope, evening.id, { action: 'skip', turn: active.turn })
+  expect(other.question).toBeTruthy()
+  expect(other.question).not.toBe(active.question)
+  let turn = await respond(scope, manual.id, { action: 'ask', turn: (await open(manual.id)).turn })
+  for (let n = 0; n < 8; n++) {
+    expect(turn.question).toBeTruthy()
+    turn = await respond(scope, manual.id, { action: 'skip', turn: turn.turn })
+  }
+  expect(turn).toMatchObject({ exhausted: true, question: null, dueAt: null, days: 0 })
+  expect(await open(manual.id)).toEqual(turn)
+  await prisma.child.update({ where: { id: manual.id }, data: { birthDate: new Date('2026-03-01') } })
+  expect((await open(manual.id)).question).toBeTruthy()
+  now = new Date('2026-03-28T08:59:59.999+03:00')
+  expect(await open(morning.id)).toEqual(waiting)
+  now = new Date('2026-03-28T09:00:00+03:00')
+  expect((await open(morning.id)).question).toBeTruthy()
 })
 
 async function parent() {

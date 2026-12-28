@@ -43,7 +43,9 @@ export function littleQuestions(db: DbClient, access: FamilyAccess, clock = () =
     }
     const guard = { ...key, epoch, turn: row.turn }
     if ('turn' in command && command.turn !== row.turn) throw stale()
-    const ready = row.dueAt && row.dueAt <= now && (row.promptId !== null || awake(now, member.family.timezone))
+    // Quiet hours gate scheduled delivery, never a pending reply or a manual request.
+    const ready = row.dueAt && row.dueAt <= now &&
+      (row.promptId !== null || row.intervalDays === 0 || awake(now, member.family.timezone))
     const active = promptById(row.promptId)
     const days = row.intervalDays
     const advance = {
@@ -95,7 +97,9 @@ export function littleQuestions(db: DbClient, access: FamilyAccess, clock = () =
     if (current.epoch !== epoch) throw stale()
     const prompt = promptById(current.promptId)
     const question = prompt?.text ?? null
-    const exhausted = !question && !!current.dueAt && current.dueAt <= now && awake(now, member.family.timezone)
+    // A scheduled question waiting for daylight still has an eligible prompt.
+    const exhausted = !question && !!current.dueAt && current.dueAt <= now &&
+      !pickPrompt([...legacyIds.slice(0, current.position), ...current.seenIds], context)
     return { turn: current.turn, days: current.intervalDays, dueAt: exhausted ? null : current.dueAt?.toISOString() ?? null,
       question, ...(withHints && prompt ? { hint: prompt.hint } : {}), exhausted, needsBirthDate: context.months === null }
   }
