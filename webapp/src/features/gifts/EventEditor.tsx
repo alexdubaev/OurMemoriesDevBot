@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { GiftEventAction, GiftEventCard, GiftPriority } from '@web-app-demo/contracts'
 import { Typography as Text } from '@/components/typography'
 import { WebpIcon } from '@/components/WebpIcon'
-import { templates, Postcard, PostcardEditor, PostcardFields, PostcardScreen, type PostcardData } from '@/features/postcards'
+import { templates, postcardArtworkUrl, Postcard, PostcardEditor, PostcardFields, PostcardScreen, type PostcardData } from '@/features/postcards'
 import { Button, Check, Field, PriorityPicker } from './EventControls'
 import { FamilyPhotoPicker } from './FamilyPhotoPicker'
 import { occasions, postcard, type Birthday, type FamilySource, type GiftItem, type SelectedEvent } from './event-api'
@@ -14,17 +14,17 @@ const options = (Object.keys(series) as Occasion[]).map(value => {
   return { value, cover: designs[0].id, count: designs.length }
 })
 
+const designCount = options.reduce((total, option) => total + option.count, 0)
+
 function OccasionPicker({ current, onChoose, back, suspended }: {
   current?: Occasion; onChoose: (choice: Occasion) => void; back: () => void; suspended: boolean
 }) {
   return <PostcardScreen title="Выберите событие" className="wish-occasions" back={back} suspended={suspended} actions={null}>
-    {options.map(({ value, cover, count }) => <button key={value} type="button" className="wish-occasion"
+    <Text as="p" variant="memoryCaption" tone="muted">Для любого события можно выбрать один из {designCount} дизайнов.</Text>
+    {options.map(({ value, cover }) => <button key={value} type="button" className="wish-occasion"
       aria-pressed={current === value} onClick={() => onChoose(value)}>
-      <img src={'/assets/postcards/' + cover + '-small.webp'} alt="" width={56} height={70} />
-      <span>
-        <Text as="span" variant="memoryBodyMedium">{occasions[value]}</Text>
-        <Text as="span" variant="memoryCaption">{count} {count === 8 ? 'дизайнов' : 'дизайна'}</Text>
-      </span>
+      <img src={postcardArtworkUrl(cover, true)} alt="" width={56} height={70} />
+      <Text as="span" variant="memoryBodyMedium">{occasions[value]}</Text>
       <WebpIcon name="chevron" decorative size={18}/>
     </button>)}
   </PostcardScreen>
@@ -107,7 +107,7 @@ export function EventEditor({ suspended, initial, birthdayShortcut, birthday, ch
         </Button>
       </div>
     </>}>
-    <PostcardEditor data={data} series={[series[occasion]]} onChange={setData}
+    <PostcardEditor data={data} series={[series[occasion], ...Object.values(series).filter(key => key !== series[occasion])]} onChange={setData}
       onPhotoChange={photo => { setPrivatePhoto(null); setData({ ...data, photo }) }}
       onDetails={() => setDetails({ data, confirmed, timezone })}
       library={source ? props => <FamilyPhotoPicker source={source} {...props}/> : undefined}/>

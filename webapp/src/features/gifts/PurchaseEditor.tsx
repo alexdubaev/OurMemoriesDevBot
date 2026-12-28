@@ -24,7 +24,7 @@ export function PurchaseEditor({ gift, canEdit, busy, issue, change }: {
   const locked = !!plan?.participants
   const finished = status === 'gifted' || status === 'purchased'
   return <>
-    <PurchaseSummary gift={gift}/>
+    {(!gift.familyGift || plan || pledges.length > 0 || status === 'purchased') && <PurchaseSummary gift={gift}/>}
     {pledges.length > 0 && <div className="wish-fields">
       <Text variant="memoryBodyMedium">Договорённости</Text>
       {pledges.map(pledge => <div className="gift-card-actions" key={pledge.id}>
@@ -56,7 +56,7 @@ export function PurchaseEditor({ gift, canEdit, busy, issue, change }: {
         {together ? 'Подтвердить цель' : 'Сохранить настройки'}
       </Button>
       <Button disabled={busy} onClick={() => setEditing(false)}>Отмена</Button>
-    </div> : <Button disabled={busy} onClick={() => setEditing(true)}>{plan ? 'Настроить покупку' : 'Приоритет и совместная покупка'}</Button>)}
+    </div> : <Button kind="link" disabled={busy} onClick={() => setEditing(true)}>{plan ? 'Настроить покупку' : 'Приоритет и совместная покупка'}</Button>)}
     {canEdit && !confirmation && ((status === 'taken' && pledges.length > 0) || status === 'purchased') && <Button kind="primary" disabled={busy}
       onClick={() => setConfirmation({ action: status === 'purchased' ? 'gift' : 'purchase' })}>{status === 'purchased' ? 'Подарено' : 'Куплено'}</Button>}
     {confirmation && <div className="wish-fields">
