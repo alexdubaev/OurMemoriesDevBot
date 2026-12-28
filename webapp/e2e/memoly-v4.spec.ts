@@ -1110,7 +1110,14 @@ test('postcards • editor keeps the story, exports and validates the exact even
   const design = page.getByRole('button', { name: 'Дизайн', exact: true })
   const apply = page.getByRole('button', { name: 'Применить дизайн' })
   await design.click()
-  await page.getByRole('button', { name: 'Медвежонок с тортом' }).click()
+  const filter = page.getByRole('combobox', { name: 'Серия' })
+  const strip = page.getByRole('group', { name: 'Оформление' })
+  await expect(filter).toHaveValue('all')
+  await expect(filter.locator('option:checked')).toHaveText('Все дизайны · 22')
+  await expect(strip.getByRole('button')).toHaveCount(22)
+  await expect(page.getByText('День рождения · 1 из 22')).toBeVisible()
+  await page.getByRole('button', { name: 'Чаепитие в облаках' }).click()
+  await expect(page.getByText('День рождения · 4 из 22')).toBeVisible()
   await apply.click()
   const preview = page.locator('.pc-stage canvas')
   await expect(preview).toHaveAccessibleName(/Пётр-Илья.*18 января 2027 · 11 лет/s)
@@ -1138,9 +1145,13 @@ test('postcards • editor keeps the story, exports and validates the exact even
   await expect.poll(() => crop.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(480)
   await page.getByRole('button', { name: 'Добавить в открытку' }).click()
   await design.click()
-  await page.getByRole('button', { name: 'Бумажный театр' }).click()
+  await filter.selectOption('winter')
+  await expect(strip.getByRole('button')).toHaveCount(4)
+  await expect(strip.getByRole('button', { name: 'Снежный экспресс' })).toHaveAttribute('aria-pressed', 'true')
+  await filter.selectOption('all')
+  await expect(page.getByText('Новый год · 9 из 22')).toBeVisible()
   await apply.click()
-  await expect(preview).toHaveAccessibleName(/с фотографией.*Пётр-Илья/s)
+  await expect(preview).toHaveAccessibleName(/с фотографией.*День рождения.*Пётр-Илья.*18 января 2027 · 11 лет.*Приходите праздновать/s)
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({ width, height: 790 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
@@ -1159,6 +1170,19 @@ test('postcards • editor keeps the story, exports and validates the exact even
   await expect(page.getByRole('button', { name: 'Скопировать ссылку' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Скачать QR-код · SVG' })).toBeVisible()
   await expect(page.locator('.pc-copy')).toContainText('#event=' + 'z'.repeat(43))
+})
+
+test('postcards • changing illustration keeps the custom occasion and personal message', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto('/e2e/postcards.harness.html?id=custom-1')
+  const occasion = page.getByLabel('Повод', { exact: true })
+  await occasion.fill('Первый звонок')
+  await page.getByLabel('Личные слова').fill('Отметим вместе!')
+  await page.getByRole('button', { name: 'Дизайн', exact: true }).click()
+  await page.getByRole('button', { name: 'До Луны и обратно' }).click()
+  await page.getByRole('button', { name: 'Применить дизайн' }).click()
+  await expect(occasion).toHaveValue('Первый звонок')
+  await expect(page.locator('.pc-stage canvas')).toHaveAccessibleName(/Первый звонок.*Наш праздник.*18 января 2027.*Отметим вместе!/s)
 })
 
 for (const [format, width, height] of [['chat', 1080, 1350], ['story', 1080, 1920], ['a5', 1748, 2480]] as const) {
@@ -1194,7 +1218,7 @@ for (const [format, width, height] of [['chat', 1080, 1350], ['story', 1080, 192
     expect(result).toHaveLength(format === 'chat' ? 36 : 22)
     result.forEach(({ id, ...output }, n) => expect(output, id).toEqual({ width, height, decoded: n < 22 ? url : null }))
     if (format === 'a5') {
-      // A patterned token produces a denser alignment region on the textured linen card.
+      // A patterned token produces a dense alignment region after A5 resampling.
       const alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-'
       const token = Array.from({ length: 43 }, (_, n) => alphabet[(n * 27 + 41 * 13 + 11) % alphabet.length]).join('')
       const target = 'https://test.memoly.ru/api/v1/auth/preview?wishlist#event=' + token
@@ -1210,7 +1234,7 @@ for (const [format, width, height] of [['chat', 1080, 1350], ['story', 1080, 192
 
 const longInvitation = 'Александр-Константин и Мария-Антуанетта приглашают на праздник'
 
-test('postcards • a long theatre invitation preserves all four corners of the portrait', async ({ page }) => {
+test('postcards • a long birthday invitation preserves all four corners of the portrait', async ({ page }) => {
   await page.goto('/e2e/postcards.harness.html?id=birthday-1')
   const intact = await page.evaluate(async (title) => {
     const { samples, exportPostcard } = window.postcardProof
