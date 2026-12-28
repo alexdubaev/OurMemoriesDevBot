@@ -2,7 +2,8 @@ import { useState } from 'react'
 import type { IntroView } from '@web-app-demo/contracts'
 import { Typography } from '@/components/typography'
 import type { AuthenticatedTransport } from '@/platform/api'
-import { Postcard, PostcardActions, PostcardEditor, type PostcardData } from '@/features/postcards'
+import { MaxPostcard } from './MaxPostcard'
+import { PostcardActions, PostcardEditor, type PostcardData } from '@/features/postcards'
 import { createInvite } from './api'
 import { firstYearReminder } from './first-year'
 import { familyCalendarDate } from './model'
@@ -40,7 +41,7 @@ export function MaxNext({ state, send, exit, transport, family, child }: Props) 
       </>}
     </section>}
     {month ? <section>
-      <Postcard data={{ templateId: 'year-1', title: child.name, month: month.month === 12 ? 13 : month.month, message: month.idea }} />
+      <MaxPostcard series="year" title={child.name} month={month.month} message={month.idea} />
       <Typography as="p" variant="memoryBody">{month.title} {month.idea}</Typography>
       <button onClick={() => exit({ ...destination, show: 'photo' })}><Typography as="span" variant="memoryButton">Добавить снимок · {child.name}</Typography></button>
     </section> : birthday ? <button onClick={() => exit({ familyId, birthdayHint: { childId: child.id, ...birthday } })}>

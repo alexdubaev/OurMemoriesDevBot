@@ -60,7 +60,7 @@ async function parent() {
     expect(response.status).toBe(200)
     return response.json()
   }
-  return { id, call, step, principal: { userId: id, sessionId: session.id } }
+  return { id, token, call, step, principal: { userId: id, sessionId: session.id } }
 }
 
 test('TEST introduction resumes the approved profile, publishes once, and rejects stale or revoked turns', async () => {
@@ -114,6 +114,77 @@ test('TEST introduction resumes the approved profile, publishes once, and reject
   expect(JSON.stringify(blocked)).not.toContain('Тёплый вечер')
 })
 
+async function skippedIntro() {
+  const account = await parent()
+  const welcome = await account.step({ action: 'open' })
+  const created = await account.call({ name: 'Тест', timezone: 'Europe/Moscow' }, '/api/v1/families')
+  const familyId = (await created.json()).family.id
+  const { id: childId } = await prisma.child.create({ data: { familyId, displayName: 'Демо' } })
+  const profile = await account.step({ action: 'begin', turn: welcome.turn, familyId, childId })
+  const skipped = await account.step({ action: 'skip', turn: profile.turn })
+  return { ...account, familyId, childId, turn: skipped.turn }
+}
+
+test('skipping the introduction still counts editor and question publications, and only the visible first card', async () => {
+  const { call, step, familyId, childId } = await skippedIntro()
+  const path = '/api/v1/families/' + familyId
+  const baseline = await introductionReport(prisma)
+  const response = await call({ kind: 'note', childId, body: 'Летний день', occurredAt: '2025-03-01T10:00:00Z' }, path + '/memories')
+  expect(response.status).toBe(201)
+  const memoryId = (await response.json()).id
+  const before = await introductionReport(prisma)
+  expect(before.counts['ordinary.first']).toBe((baseline.counts['ordinary.first'] ?? 0) + 1)
+  expect(before.counts['ordinary.card']).toBe(baseline.counts['ordinary.card'])
+  expect(before.conversion!).toBeGreaterThan(baseline.conversion!)
+  const questions = path + '/questions/' + childId
+  const open = await (await call({ action: 'open' }, questions)).json()
+  const ask = await (await call({ action: 'ask', turn: open.turn }, questions)).json()
+  expect((await call({ action: 'answer', turn: ask.turn, text: 'Утром' }, questions)).status).toBe(200)
+  const other = await prisma.memory.findFirstOrThrow({ where: { familyId, id: { not: memoryId } } })
+  await step({ action: 'cardSeen', familyId, memoryId: other.id })
+  expect((await introductionReport(prisma)).counts['ordinary.card']).toBe(baseline.counts['ordinary.card'])
+  const seen = { action: 'cardSeen', familyId, memoryId }
+  expect((await (await parent()).call(seen)).status).toBe(404)
+  await Promise.all([step(seen), step(seen)])
+  const after = await introductionReport(prisma)
+  expect(after.counts['ordinary.repeat']).toBe((baseline.counts['ordinary.repeat'] ?? 0) + 1)
+  expect(after.counts['ordinary.card']).toBe((baseline.counts['ordinary.card'] ?? 0) + 1)
+  expect((await step({ action: 'open' })).remindersAvailable).toBe(false)
+})
+
+test('a question reply can be the first memory, including when a later capture uses the introduction', async () => {
+  const { call, step, familyId, childId, turn } = await skippedIntro()
+  const baseline = await introductionReport(prisma)
+  const path = '/api/v1/families/' + familyId + '/questions/' + childId
+  const open = await (await call({ action: 'open' }, path)).json()
+  const ask = await (await call({ action: 'ask', turn: open.turn }, path)).json()
+  expect((await call({ action: 'answer', turn: ask.turn, text: 'Утром' }, path)).status).toBe(200)
+  const { id: memoryId } = await prisma.memory.findFirstOrThrow({ where: { familyId } })
+  expect((await introductionReport(prisma)).counts['ordinary.first']).toBe((baseline.counts['ordinary.first'] ?? 0) + 1)
+  await step({ action: 'cardSeen', familyId, memoryId })
+  const review = await step({ action: 'draft', turn, text: 'Второе воспоминание', date: '2025-03-01' })
+  const saved = await step({ action: 'save', turn: review.turn })
+  expect(saved.first).toBe(false)
+  await step({ action: 'shown', turn: saved.turn })
+  const after = await introductionReport(prisma)
+  expect(after.counts['ordinary.repeat']).toBe((baseline.counts['ordinary.repeat'] ?? 0) + 1)
+  expect(after.counts['ordinary.card']).toBe((baseline.counts['ordinary.card'] ?? 0) + 1)
+})
+
+test('child deletion erases the linked review before any reopen and invalidates outstanding saves', async () => {
+  const { id, call, step, token, familyId, childId, turn } = await skippedIntro()
+  await prisma.child.create({ data: { familyId, displayName: 'Другой' } })
+  const review = await step({ action: 'draft', turn, text: 'Приватный текст', date: '2025-03-01' })
+  const deletion = await app.request('/api/v1/families/' + familyId + '/children/' + childId, {
+    method: 'DELETE', headers: { Origin: origin, Authorization: 'Bearer ' + token, 'If-Match': '1' },
+  })
+  expect(deletion.status).toBe(204)
+  const stored = await prisma.maxIntroduction.findUniqueOrThrow({ where: { userId: id } })
+  expect(stored.draft).toEqual({ phase: 'regular' })
+  expect(stored.turn).not.toBe(review.turn)
+  expect((await call({ action: 'save', turn: review.turn })).status).toBe(409)
+})
+
 test('inactivity reminders are opt-in, quiet at night, limited to two, and reset neither the draft nor the limit', async () => {
   const { principal } = await parent()
   let now = new Date('2026-03-26T21:30:00Z')
@@ -129,11 +200,18 @@ test('inactivity reminders are opt-in, quiet at night, limited to two, and reset
   now = new Date('2026-03-27T23:00:00Z')
   expect(await open()).toMatchObject({ reminderDue: false, turn: agreed.turn })
   now = new Date('2026-03-28T07:00:00Z')
-  expect(await open()).toMatchObject({ name: 'Эля', reminderDue: true, reminders: true })
+  const first = await open()
+  expect(first).toMatchObject({ name: 'Эля', reminderDue: true, reminders: true, turn: asking.turn })
+  expect(await open()).toMatchObject({ reminderAt: first.reminderAt, reminderDue: true, turn: asking.turn })
+  const ack = { action: 'reminderShown', turn: asking.turn, dueAt: first.reminderAt! } as const
+  await Promise.all([send(principal, ack), send(principal, ack)])
   expect((await open()).reminderDue).toBe(false)
   now = new Date('2026-03-31T07:00:00Z')
   const last = await open()
-  expect(last).toMatchObject({ reminderDue: true, reminders: false })
+  expect(last).toMatchObject({ reminderDue: true, reminders: true, turn: asking.turn })
+  await send(principal, ack)
+  expect((await open()).reminderDue).toBe(true)
+  expect(await send(principal, { ...ack, dueAt: last.reminderAt! })).toMatchObject({ reminders: false, turn: asking.turn })
   expect((await send(principal, { action: 'reminders', enabled: true, timezone: 'Europe/Moscow', turn: last.turn })).reminders).toBe(false)
   now = new Date('2026-04-04T07:00:00Z')
   expect((await open()).reminderDue).toBe(false)

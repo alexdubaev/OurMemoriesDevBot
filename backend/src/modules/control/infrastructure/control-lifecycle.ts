@@ -1,3 +1,4 @@
+import { redactIntroductionDrafts } from '../../../intro-privacy'
 import { createHash } from 'node:crypto'
 import { Prisma } from '../../../generated/prisma/client'
 import { acquireUserAuthenticationAuthorityLock, type DbClient, userAuthorityTransitionTransactionOptions } from '../../../db'
@@ -300,6 +301,7 @@ export async function trashControlUser(
         data: { status: 'deleting', controlVersion: { increment: 1 } },
       })
     }
+    await redactIntroductionDrafts(tx, ownedFamilyIds)
     await tx.user.update({ where: { id: input.targetId }, data: { controlState: 'trashed', controlVersion: { increment: 1 } } })
     await tx.authSession.updateMany({ where: { userId: input.targetId, revokedAt: null }, data: { revokedAt: actionNow } })
     await tx.passwordResetToken.updateMany({ where: { userId: input.targetId, usedAt: null }, data: { usedAt: actionNow } })
@@ -427,6 +429,7 @@ export async function purgeControlFamily(
     if (family.status === 'active') {
       await tx.family.update({ where: { id: input.targetId }, data: { status: 'deleting', controlVersion: family.controlVersion + 1 } })
     }
+    await redactIntroductionDrafts(tx, [input.targetId])
     const result: LifecycleResult = { operation: 'family_purge_started', targetId: input.targetId, state: 'deleting' }
     return recordCommand(tx, { actorId: input.actorId, key: input.key, operation, targetId: input.targetId, hash, result })
   }, userAuthorityTransitionTransactionOptions)

@@ -6,6 +6,8 @@ const date = z.iso.date().refine(value => value >= '1900-01-01')
 const text = z.string().trim().max(3000)
 export const introActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('open') }).strict(),
+  z.object({ action: z.literal('reminderShown'), turn, dueAt: z.iso.datetime() }).strict(),
+  z.object({ action: z.literal('cardSeen'), familyId: z.uuid(), memoryId: z.uuid() }).strict(),
   z.object({ action: z.enum(['save', 'reset', 'again', 'cancel', 'edit', 'skip', 'shown', 'defer', 'noQuestions']), turn }).strict(),
   z.object({ action: z.literal('begin'), turn, familyId: z.uuid().optional(), childId: z.uuid().optional() }).strict(),
   z.object({ action: z.literal('name'), turn, name: z.string().trim().min(1).max(60).regex(/^[^\p{Cc}]+$/u) }).strict(),
@@ -28,7 +30,7 @@ export const introDraftSchema = z.object({
 }).strict()
 export type IntroDraft = z.infer<typeof introDraftSchema>
 export const introViewSchema = introDraftSchema.extend({
-  turn, reminders: z.boolean(), reminderDue: z.boolean(), remindersAvailable: z.boolean(), first: z.boolean(),
+  turn, reminders: z.boolean(), reminderDue: z.boolean(), reminderAt: z.iso.datetime().optional(), remindersAvailable: z.boolean(), first: z.boolean(),
   hint: z.enum(['voice', 'album']).optional(),
   product: z.object({ url: z.string(), shop: z.string() }).optional(),
   families: z.array(z.object({ id: z.uuid(), name: z.string(), timezone: z.string(), owner: z.boolean(), full: z.boolean(),

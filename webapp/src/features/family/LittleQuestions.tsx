@@ -1,7 +1,7 @@
 import copy from '@/content/ru'
 import { useEffect, useState } from 'react'
 import { littleQuestionSchema, type LittleQuestionAction } from '@web-app-demo/contracts'
-import { Postcard } from '@/features/postcards'
+import { MaxPostcard } from './MaxPostcard'
 import { Typography } from '@/components/typography'
 import type { AuthenticatedTransport } from '@/platform/api'
 import { uploadAnswerVoice, uploadFamilyPhoto } from './api'
@@ -94,7 +94,7 @@ export function Dialogue({ familyId, childId, transport }: Omit<Props, 'profiles
     {last && <><Typography as="p" className="little-prompt" variant="memoryBody">{last.question}</Typography><Typography as="p" className="little-reply" variant="memoryBody">{last.answer}</Typography></>}
     {notice && <Typography as="p" role="status" variant="memoryCaption">{notice}</Typography>}
     {turn?.question ? <>
-      <Postcard data={{ templateId: 'question-1', title: turn.question }} />
+      <MaxPostcard series="question" title={turn.question} message={turn.hint} />
       <div className="little-prompt">
         <Typography as="p" variant="memoryBodyMedium">{turn.question}</Typography>
         {turn.hint && <Typography as="p" className="little-hint" variant="memoryBody">{turn.hint}</Typography>}

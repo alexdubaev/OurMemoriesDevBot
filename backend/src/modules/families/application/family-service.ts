@@ -1,3 +1,4 @@
+import { redactIntroductionDrafts } from '../../../intro-privacy'
 import { createHash, createHmac } from 'node:crypto'
 
 import {
@@ -683,6 +684,7 @@ export class FamilyService {
       })
       if (upload) throw new FamilyFailure('conflict', 'Для ребёнка загружается видео. Дождитесь окончания загрузки')
       await tx.child.update({ where: { id: childId }, data: { deletedAt: at, version: { increment: 1 } } })
+      await redactIntroductionDrafts(tx, [scope.familyId], childId)
       if (child.avatarMediaId) await retireReplacedAvatar(tx, scope.familyId, child.avatarMediaId, at)
     })
   }

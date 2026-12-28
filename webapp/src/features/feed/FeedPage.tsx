@@ -74,6 +74,7 @@ type Props = {
   membershipEpoch?: number | null
   unreadCount?: number | null
   unreadState?: 'ready' | 'unavailable' | 'not_enabled'
+  onOwnCardSeen?: (memoryId: string) => void
   onSeenCandidate?: (memoryId: string) => void
   filter: FeedFilter
   hostBridge: HostBridge
@@ -132,7 +133,7 @@ function withCurrentVideoRenditions(memory: MemoryDto, current: MemoryDto | unde
 }
 
 export function FeedPage({
-  active = true, accountId = '', childAvatarCrop = null, childAvatarUrl, childAvatarStatus, childId, childName, childSubtitle, familyId, familyName, familyTimezone, filter, hostBridge, insets, membershipEpoch = null, unreadCount = null, unreadState = 'not_enabled', onSeenCandidate, onFamily, onGifts, onAllFamilies,
+  active = true, accountId = '', childAvatarCrop = null, childAvatarUrl, childAvatarStatus, childId, childName, childSubtitle, familyId, familyName, familyTimezone, filter, hostBridge, insets, membershipEpoch = null, unreadCount = null, unreadState = 'not_enabled', onSeenCandidate, onOwnCardSeen, onFamily, onGifts, onAllFamilies,
   isAppBootstrapped = true, maxVideoUploadAcceptance = false, onMaxVideoLaunchHandled, onAddRequestHandled, onAccessLost, onFilterChange, onOpenChild, onOpenSettings, onAlbums, role, transport,
   openAddInitially = false, childProfiles, childFilter = null, onChildFilterChange, onChildFilterMissing, childAvatarsEnabled = false, onOpenAlbum,
 }: Props) {
@@ -185,7 +186,14 @@ export function FeedPage({
   const [composer, setComposer] = useState<ComposerMode | { photoFor: string } | null>(maxVideoUploadAcceptance ? 'video' : null)
   const [editingMemory, setEditingMemory] = useState<MemoryDto | null>(null)
   const [tagsMemory, setTagsMemory] = useState<MemoryDto | null>(null)
-  const registerSeenContent = useMemorySeenObserver(active && Boolean(onSeenCandidate && membershipEpoch && unreadState !== 'not_enabled'), Boolean(detail || mixedViewer || addSheetOpen || actionsMemory || tagsMemory || deleteTarget || commentsSelection || dateSheetOpen), (id) => onSeenCandidate?.(id))
+  const trackUnread = Boolean(onSeenCandidate && membershipEpoch && unreadState !== 'not_enabled')
+  const registerSeenContent = useMemorySeenObserver(active && (trackUnread || Boolean(onOwnCardSeen)), Boolean(detail || mixedViewer || addSheetOpen || actionsMemory || tagsMemory || deleteTarget || commentsSelection || dateSheetOpen), id => {
+    if (id.startsWith('own:')) onOwnCardSeen?.(id.slice(4))
+    else if (trackUnread) onSeenCandidate?.(id)
+  })
+  // Keep the author's own card views separate from the family's unread queue.
+  const registerOwn = onOwnCardSeen ? (id: string, layer: 'feed' | 'detail' | 'fullscreen') => registerSeenContent('own:' + id, layer) : undefined
+  const observerFor = (authorId: string) => authorId === accountId ? registerOwn : trackUnread ? registerSeenContent : undefined
   const addButtonRef = useRef<HTMLButtonElement | null>(null)
   const feedScope = useMemo(() => ({ familyId, filter: 'all' as const, unreadOnly, unreadCycle, childFilter: activeChildFilter, dateBounds }), [familyId, unreadOnly, unreadCycle, activeChildFilter, dateBounds])
   const [newAvailableFor, setNewAvailableFor] = useState<typeof feedScope | null>(null)
@@ -507,7 +515,7 @@ export function FeedPage({
             : primary ? <Attachment attachment={primary} feedPreview hostBridge={hostBridge} memory={memory} onOpenPhoto={(trigger, photoUrl) => { detailReturnFocusRef.current = trigger; setMixedViewer({ memory, index: 0, photoUrl }) }} transport={transport} /> : null}
           memoryId={memory.id}
           reactionScopeKey={`${familyId}:${accountId}:${membershipEpoch ?? 0}`}
-          seenContentRef={memory.author.id !== accountId ? registerSeenContent(memory.id, 'feed') : undefined}
+          seenContentRef={observerFor(memory.author.id)?.(memory.id, 'feed')}
           occurredTime={timeLabel(memory.occurredAt, familyTimezone)}
           onReaction={(next) => reaction.setReaction(memory.id, next)}
           onReactionFeedback={(style) => requestReactionHaptic(hostBridge, style)}
@@ -519,8 +527,8 @@ export function FeedPage({
       {feed.isFetchNextPageError && items.length > 0 ? unreadOnly && feed.error instanceof ApiRequestError && feed.error.status === 409
         ? <div className="feed-unread-restart" role="status"><Typography as="p" variant="memoryMeta">Список изменился. Обновите непросмотренные, чтобы продолжить.</Typography><Button onClick={() => { window.scrollTo({ top: 0, behavior: 'instant' }); setUnreadCycle((value) => value + 1) }} type="button">Обновить список</Button></div>
         : <InlineError nextPage onRetry={() => void feed.fetchNextPage()} /> : null}
-      {active && currentDetail ? <MemoryDetail familyTimezone={familyTimezone} hostBridge={hostBridge} memory={currentDetail} onClose={() => setDetail(null)} onOpenPhoto={(index, trigger, photoUrl) => { detailReturnFocusRef.current = trigger; setMixedViewer({ memory: currentDetail, index, photoUrl }) }} registerSeenContent={currentDetail.author.id !== accountId ? registerSeenContent : undefined} returnFocusRef={detailReturnFocusRef} transport={transport} /> : null}
-      {active && currentMixedViewer ? <MixedMediaViewer childAvatarCrop={currentMixedViewer.memory.childId === childId ? childAvatarCrop : null} childAvatarStatus={currentMixedViewer.memory.childId === childId ? displayedChildAvatarStatus : 'absent'} childAvatarUrl={currentMixedViewer.memory.childId === childId ? displayedChildAvatarUrl : null} childName={childName} familyTimezone={familyTimezone} hostBridge={hostBridge} index={currentMixedViewer.index} initialPhotoUrl={currentMixedViewer.photoUrl} memory={currentMixedViewer.memory} onClose={closeMixedViewer} onIndexChange={(index) => { viewedSlideIndex.current = index }} registerSeenContent={currentMixedViewer.memory.author.id !== accountId ? registerSeenContent(currentMixedViewer.memory.id, 'fullscreen') : undefined} returnFocusRef={detailReturnFocusRef} transport={transport} /> : null}
+      {active && currentDetail ? <MemoryDetail familyTimezone={familyTimezone} hostBridge={hostBridge} memory={currentDetail} onClose={() => setDetail(null)} onOpenPhoto={(index, trigger, photoUrl) => { detailReturnFocusRef.current = trigger; setMixedViewer({ memory: currentDetail, index, photoUrl }) }} registerSeenContent={observerFor(currentDetail.author.id)} returnFocusRef={detailReturnFocusRef} transport={transport} /> : null}
+      {active && currentMixedViewer ? <MixedMediaViewer childAvatarCrop={currentMixedViewer.memory.childId === childId ? childAvatarCrop : null} childAvatarStatus={currentMixedViewer.memory.childId === childId ? displayedChildAvatarStatus : 'absent'} childAvatarUrl={currentMixedViewer.memory.childId === childId ? displayedChildAvatarUrl : null} childName={childName} familyTimezone={familyTimezone} hostBridge={hostBridge} index={currentMixedViewer.index} initialPhotoUrl={currentMixedViewer.photoUrl} memory={currentMixedViewer.memory} onClose={closeMixedViewer} onIndexChange={(index) => { viewedSlideIndex.current = index }} registerSeenContent={observerFor(currentMixedViewer.memory.author.id)?.(currentMixedViewer.memory.id, 'fullscreen')} returnFocusRef={detailReturnFocusRef} transport={transport} /> : null}
       {active && tagsMemory && canEditChildTags(role, childList, tagsMemory) ? <MemoryChildTagsEditor accountId={accountId} childOptions={childList} key={tagsMemory.id} memory={tagsMemory} onClose={() => setTagsMemory(null)} returnFocusRef={detailReturnFocusRef} transport={transport} /> : null}
       {commentsOpen && currentCommentsSelection ? <CommentsPanel familyTimezone={familyTimezone} hostBridge={hostBridge} onClose={() => setCommentsSelection(null)} open scope={currentCommentsSelection} transport={transport} returnFocusRef={detailReturnFocusRef} hostInsets={insets} /> : null}
     </FeedPresentation>

@@ -505,12 +505,17 @@ describe('Control bounded deletion maintenance', () => {
   test('standalone family purge removes its MAX bindings and preserves another active archive', async () => {
     await seed()
     const localStorage = storage()
+    await prisma.maxIntroduction.create({ data: { userId: targetId, turn: crypto.randomUUID(), reminders: true,
+      draft: { phase: 'review', text: 'Private draft', familyId, attachment: { mediaId, kind: 'photo' } } } })
     const preview = await previewFamilyDeletion(prisma, familyId)
     await purgeControlFamily(prisma, {
       actorId, targetId: familyId, protectedIds: [actorId], key: '79400000-0000-4000-8000-000000000003',
       fingerprint: preview.fingerprint, confirmation: familyId,
     }, epoch)
     const operation = await prisma.controlFamilyDeletion.findUniqueOrThrow({ where: { familyId } })
+    const introduction = await prisma.maxIntroduction.findUniqueOrThrow({ where: { userId: targetId } })
+    expect(introduction.draft).toEqual({ phase: 'regular' })
+    expect(introduction.reminders).toBe(false)
     let explicitPurgeAt = new Date(epoch.getTime() + 17 * 60 * 1000)
     for (let pass = 0; pass < 24 && !((await prisma.controlFamilyDeletion.findUniqueOrThrow({ where: { familyId } })).purgedAt); pass += 1) {
       await runControlDeletionMaintenance({ db: prisma, storage: localStorage }, explicitPurgeAt, 10)

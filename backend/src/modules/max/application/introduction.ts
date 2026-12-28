@@ -6,7 +6,7 @@ import type { PrismaTransactionClient } from '../../../idempotency'
 import type { FamilyAccess, FamilyScope } from '../../families'
 import { createSourceMemoryPublisher, MemoryFailure } from '../../memories'
 import { parseGiftShare } from './gift-share'
-import { metric, recordVisit } from './intro-metrics'
+import { firstPublication, metric, recordVisit } from './intro-metrics'
 import { awake, localHour, today } from './local-time'
 
 const stored = introDraftSchema.extend({ firstMemoryId: z.uuid().optional() })
@@ -45,22 +45,32 @@ export function introduction(db: DbClient, access: FamilyAccess, clock = () => n
     const { firstMemoryId, ...saved } = stored.parse(row.draft)
     const guard = { userId, turn: row.turn }
     let draft: IntroDraft = saved
-    let reminderDue = false
     let product: IntroView['product']
     const current = families.find(f => f.id === draft.familyId)
     const child = current?.children.find(c => c.id === draft.childId)
     const lost = draft.familyId && (!current?.full || current.epoch !== draft.epoch || (draft.childId && !child))
-    const write = async (tx: Pick<PrismaTransactionClient, 'maxIntroduction'>, next: IntroDraft,
-      options: { finish?: string; enabled?: boolean; timezone?: string; delivered?: boolean } = {}) => {
-      const completed = Boolean(row.finished || options.finish)
-      const reminderCount = row.reminderCount + Number(Boolean(options.delivered))
-      const reminders = !completed && reminderCount < 2 && (options.enabled ?? row.reminders)
-      const result = await tx.maxIntroduction.updateMany({ where: guard, data: {
-        turn: randomUUID(), draft: { ...next, firstMemoryId: firstMemoryId ?? options.finish },
-        finished: completed, reminders, reminderCount, timezone: options.timezone ?? row.timezone,
-        dueAt: reminders ? new Date(now.getTime() + (reminderCount ? 3 : 1) * day) : null,
+    const write = async (tx: PrismaTransactionClient, next: IntroDraft,
+      options: { finish?: { firstId?: string }; enabled?: boolean } = {}): Promise<void> => {
+      if (tx === db) return db.$transaction(inner => write(inner, next, options))
+      if (next.familyId && input.action === 'begin') {
+        // Serialize a new binding with deletion. Later steps already have a guarded, bound turn.
+        await tx.$queryRaw`SELECT id FROM families WHERE id = ${next.familyId}::uuid FOR SHARE`
+        const valid = await tx.familyMember.findFirst({ where: {
+          familyId: next.familyId, userId, membershipEpoch: next.epoch, role: 'full', revokedAt: null,
+          family: { status: 'active', ...(next.childId ? { children: { some: { id: next.childId, deletedAt: null } } } : {}) },
+        } })
+        if (!valid) throw unavailable()
+      }
+      await tx.$queryRaw`SELECT user_id FROM max_introductions WHERE user_id = ${userId}::uuid FOR UPDATE`
+      const latest = await tx.maxIntroduction.findFirst({ where: guard })
+      if (!latest) throw stale()
+      const completed = Boolean(latest.finished || options.finish)
+      const reminders = !completed && latest.reminderCount < 2 && (options.enabled ?? latest.reminders)
+      await tx.maxIntroduction.update({ where: { userId }, data: {
+        turn: randomUUID(), draft: { ...next, firstMemoryId: options.finish ? options.finish.firstId : next.familyId === draft.familyId ? firstMemoryId : undefined },
+        finished: completed, reminders,
+        dueAt: reminders ? new Date(now.getTime() + (latest.reminderCount ? 3 : 1) * day) : null,
       } })
-      if (!result.count) throw stale()
       draft = next
     }
     if (lost) {
@@ -68,12 +78,24 @@ export function introduction(db: DbClient, access: FamilyAccess, clock = () => n
       if (input.action !== 'open') throw unavailable()
     }
     if ('turn' in input && input.turn !== row.turn) throw stale()
-    if (input.action === 'open') {
-      await recordVisit(db, userId, regular, now)
-      const zone = current?.timezone ?? row.timezone
-      if (!lost && !row.finished && row.reminders && row.reminderCount < 2 && row.dueAt && row.dueAt <= now && awake(now, zone)) {
-        await write(db, draft, { delivered: true })
-        reminderDue = true
+    if (input.action === 'open') await recordVisit(db, userId, regular, now)
+    const zone = current?.timezone ?? row.timezone
+    if (input.action === 'open' || input.action === 'reminderShown' || input.action === 'cardSeen') {
+      if (input.action === 'cardSeen' && !families.some(f => f.id === input.familyId)) throw unavailable()
+      const first = !row.finished || input.action === 'cardSeen' ? await firstPublication(db, userId) : null
+      if (first && !row.finished) {
+        await db.maxIntroduction.updateMany({ where: { ...guard, finished: false },
+          data: { finished: true, reminders: false, dueAt: null } })
+      }
+      if (input.action === 'cardSeen' && first?.id === input.memoryId && first.familyId === input.familyId &&
+        !first.deletedAt && first.status === 'published') await metric(db, userId, 'card', first.familyId, first.id)
+      if (input.action === 'reminderShown' && !first && !row.finished && row.reminders && row.reminderCount < 2 &&
+          row.dueAt && row.dueAt <= now && row.dueAt.toISOString() === input.dueAt && awake(now, zone)) {
+        const more = row.reminderCount === 0
+        await db.maxIntroduction.updateMany({
+          where: { ...guard, finished: false, reminders: true, reminderCount: row.reminderCount, dueAt: row.dueAt },
+          data: { reminderCount: { increment: 1 }, reminders: more, dueAt: more ? new Date(now.getTime() + 3 * day) : null },
+        })
       }
     } else if (input.action === 'demo' || input.action === 'decline' || input.action === 'error') {
       await metric(db, userId, input.action)
@@ -90,7 +112,13 @@ export function introduction(db: DbClient, access: FamilyAccess, clock = () => n
         orderBy: { createdAt: 'desc' }, select: { id: true } })
       if (invite) await metric(db, userId, input.action, familyId, input.action === 'feed' ? 'first' : invite.id)
     } else if (input.action === 'reminders' && !row.finished) {
-      await write(db, draft, { enabled: input.enabled, timezone: input.timezone })
+      const enabled = input.enabled && row.reminderCount < 2
+      const result = await db.maxIntroduction.updateMany({ where: { ...guard, finished: false,
+        ...(enabled ? { reminderCount: row.reminderCount } : {}) }, data: {
+        reminders: enabled, timezone: input.timezone,
+        dueAt: enabled ? new Date(now.getTime() + (row.reminderCount ? 3 : 1) * day) : null,
+      } })
+      if (!result.count) throw stale()
       if (!input.enabled) await metric(db, userId, 'decline')
     } else if (input.action === 'reset') {
       await write(db, initial, { enabled: false })
@@ -152,8 +180,11 @@ export function introduction(db: DbClient, access: FamilyAccess, clock = () => n
       async tx => {
         if (!await tx.familyMember.findFirst({ where: { familyId, userId, membershipEpoch: current.epoch, role: 'full', revokedAt: null } })) throw unavailable()
         if (attachment && !await tx.mediaAsset.findFirst({ where: { id: attachment.mediaId, uploaderId: userId, sourceKind: 'upload', familyId } })) throw unavailable()
-        await write(tx, { phase: 'card', familyId, epoch: current.epoch, childId: child.id, memoryId: id }, { finish: id })
-        await metric(tx, userId, row.finished ? 'repeat' : 'first', familyId, id)
+        const first = await firstPublication(tx, userId)
+        const isFirst = first ? first.id === id : !row.finished
+        await write(tx, { phase: 'card', familyId, epoch: current.epoch, childId: child.id, memoryId: id },
+          { finish: { firstId: isFirst ? id : first?.familyId === familyId ? first.id : undefined } })
+        await metric(tx, userId, isFirst ? 'first' : 'repeat', familyId, id)
       })
     } else if (input.action === 'noQuestions' && draft.phase === 'card') {
       await write(db, { ...draft, noQuestions: true })
@@ -195,8 +226,11 @@ export function introduction(db: DbClient, access: FamilyAccess, clock = () => n
         delete state.memoryId
       }
     }
-    return { ...state, hint, turn: latest.turn, reminders: latest.reminders, reminderDue,
-      remindersAvailable: !latest.finished && latest.reminderCount < 2, first: !latest.finished || state.memoryId === first,
+    const reminderAt = input.action === 'open' && !lost && latest.turn === row.turn && !latest.finished &&
+      latest.reminders && latest.reminderCount < 2 && latest.dueAt && latest.dueAt <= now && awake(now, zone)
+      ? latest.dueAt.toISOString() : undefined
+    return { ...state, hint, turn: latest.turn, reminders: latest.reminders, reminderDue: Boolean(reminderAt), reminderAt,
+      remindersAvailable: !latest.finished && latest.reminderCount < 2, first: !latest.finished || Boolean(first && state.memoryId === first),
       families: families.map(f => ({ id: f.id, name: f.name, full: f.full, owner: f.owner, children: f.children, timezone: f.timezone })), product }
   }
 }

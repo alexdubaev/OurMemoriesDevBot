@@ -34,6 +34,9 @@
 .max-dialogue .primary { color: white; background: var(--green); border-color: transparent; }
 .max-dialogue :where(button, a):hover { filter: brightness(.96); }
 .max-dialogue :where(button, input):disabled { opacity: .6; cursor: default; }
+.max-dialogue .max-prompt { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; padding: 14px; background: var(--wash); border-radius: 16px; }
+.max-dialogue .max-prompt p { grid-column: 1 / -1; }
+.max-dialogue .max-prompt button { padding: 8px; }
 .max-dialogue .max-reminder { background: transparent; border: 0; }
 .max-dialogue .max-bubble { background: var(--wash); padding: 16px; border-radius: 18px 18px 18px 4px; white-space: pre-wrap; }
 .max-dialogue :where(audio, video, img) { width: 100%; max-height: 55dvh; object-fit: contain; border-radius: 16px; }
