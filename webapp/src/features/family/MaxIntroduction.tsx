@@ -186,7 +186,7 @@ export default function MaxIntroduction({ initial, transport, onExit }: Props) {
           <MaxPostcard series="welcome" title="Дети растут быстрее, чем нам кажется" message="Начнём с одного воспоминания?" />
         </details>}
       </> : phase === 'name' || phase === 'birth' || phase === 'confirm' ?
-        <ProfileEntry {...common} key={turn} confirm={confirm} /> :
+        <ProfileEntry key={turn} {...common} confirm={confirm} /> :
         family && child ? <>
           <MaxCapture state={state} transport={transport} key={turn} send={send} lock={lock} />
           {phase === 'card' && <MaxNext {...common} transport={transport} family={family} child={child} />}
