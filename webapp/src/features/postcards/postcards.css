@@ -26,6 +26,13 @@
   caret-color: var(--astryx-accent);
 }
 :is(.pc-editor,.pc-actions,.pc-screen) :where(button) { cursor: pointer; }
+.pc-fields .pc-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 158px), 1fr)); }
+:is(.pc-fields,.pc-actions,.pc-screen) :is(input:not([type="file"],[type="checkbox"]),select,textarea) {
+  font-size: 16px;
+  max-width: 100%;
+  border-color: var(--astryx-line-strong);
+}
+.pc-fields input[type="date"] { min-width: 0; text-align: left; }
 .pc-row button { width: auto; flex: 1 1 auto; }
 :is(.pc-editor,.pc-actions,.pc-screen) button:disabled { cursor: default; opacity: .55; }
 :is(.pc-editor,.pc-actions,.pc-screen) :focus-visible { outline: 2px solid var(--astryx-focus); outline-offset: 2px; }
@@ -44,12 +51,12 @@
 body:has(.pc-screen[open]) { overflow: hidden; }
 dialog.pc-screen {
   position: fixed;
-  inset: 0;
+  inset: var(--pc-top, 0px) 0 auto;
   padding: var(--host-inset-top, env(safe-area-inset-top)) 0 max(var(--host-inset-bottom, 0px), env(safe-area-inset-bottom));
   box-sizing: border-box;
   width: 100%;
   max-width: 540px;
-  height: 100dvh;
+  height: var(--pc-height, 100dvh);
   max-height: 100dvh;
   margin: auto;
   border: 0;
@@ -62,7 +69,7 @@ dialog.pc-screen[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) 
 .pc-screen > header, .pc-design-nav {
   display: grid;
   align-items: center;
-  grid-template-columns: 44px 1fr 44px;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
   gap: 8px;
   text-align: center;
 }
@@ -104,8 +111,10 @@ dialog.pc-screen[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) 
 .pc-existing { align-items: center; margin-bottom: 12px; }
 .pc-existing img { max-width: 64px; max-height: 64px; }
 .pc-existing button { flex: 1; }
-.pc-photo > .pc-scroll:has(.pc-crop) { display: grid; }
-.pc-crop { display: flex; flex-direction: column; gap: 12px; }
+.pc-photo > .pc-scroll:has(.pc-crop) { display: grid; grid-template-rows: minmax(0, 1fr); }
+.pc-crop { display: flex; flex-direction: column; gap: 8px; }
+.pc-crop > :not(img) { flex: none; }
+.pc-crop label { display: grid; grid-template-columns: minmax(100px, 40%) 1fr; align-items: center; gap: 8px; }
 .pc-crop img { min-height: 100px; height: 0; width: 100%; flex: 1; object-fit: contain; }
 .pc-crop input[type=range] { margin: 0; padding: 0; display: block; }
 @media (hover: hover) {

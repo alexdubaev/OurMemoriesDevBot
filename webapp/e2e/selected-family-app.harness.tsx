@@ -31,7 +31,7 @@ const giftPhotoId = '99999999-9999-4999-8999-999999999999'
 const giftFixture = { id: giftId, childId, title: 'Конструктор', url: 'https://shop.example/item', price: '2500 ₽', photoMediaId: giftPhotoId, createdBy: { userId, name: 'Synthetic owner' }, reservation: null, version: 1, createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z' }
 let currentGift: GiftDto = giftFixture
 const createdGifts: GiftDto[] = []
-const giftEvidence = { metadataRequests: [] as Array<{ familyId: string; url: string }>, uploadReservations: [] as Array<{ purpose: string; contentType: string; byteSize: number; uploadId: string; assetId: string }>, uploadBytes: [] as Array<{ size: number; type: string; name: string }>, finalizedUploads: [] as string[], createBodies: [] as Array<Record<string, unknown>>, updateBodies: [] as Array<Record<string, unknown>> }
+const giftEvidence = { shareBodies: [] as Array<Record<string, unknown>>, metadataRequests: [] as Array<{ familyId: string; url: string }>, uploadReservations: [] as Array<{ purpose: string; contentType: string; byteSize: number; uploadId: string; assetId: string }>, uploadBytes: [] as Array<{ size: number; type: string; name: string }>, finalizedUploads: [] as string[], createBodies: [] as Array<Record<string, unknown>>, updateBodies: [] as Array<Record<string, unknown>> }
 const albums = params.has('albums') ? albumFixture(familyId, childId, userId, params) : null
 const welcomeClaimKey = `__selected-family-welcome-claimed:${userId}`
 const user: NonNullable<AuthContextValue['user']> = { id: userId, email: null, displayName: 'Synthetic owner', role: 'user', theme: 'lavender', createdAt: '2026-10-01T00:00:00.000Z' }
@@ -167,6 +167,10 @@ const transport = {
       const assetId = reservation.assetId
       giftEvidence.finalizedUploads.push(assetId)
       return schema.parse({ asset: { id: assetId, purpose: reservation.purpose, kind: 'photo', originalStatus: 'stored', renditionStatus: 'ready', width: 72, height: 72, durationMs: null, waveform: null, previewPath: `/api/v1/families/${familyId}/media/${assetId}/content?variant=preview`, displayPath: `/api/v1/families/${familyId}/media/${assetId}/content?variant=display`, playbackPath: null, originalDownloadPath: `/api/v1/families/${familyId}/media/${assetId}/content?variant=original` } })
+    }
+    if (path === `/api/v1/families/${familyId}/gifts/shares` && options?.method === 'POST') {
+      giftEvidence.shareBodies.push(options.body as Record<string, unknown>)
+      return schema.parse({ token: 'A'.repeat(43) })
     }
     if (path === `/api/v1/families/${familyId}/gifts` && options?.method === 'POST') {
       const body = options.body as { title: string; url: string; price?: string; photoMediaId: string }

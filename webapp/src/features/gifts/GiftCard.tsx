@@ -75,7 +75,7 @@ export function GiftCardPresentation({ eventItem, details: children, gift, locke
             : null}
         </span>
         <span className="gift-card-body">
-          {eventItem && <Priority value={eventItem.priority}/>}
+          {eventItem && eventItem.priority !== 'normal' && <Priority value={eventItem.priority}/>}
           <Typography as="span" className="gift-card-title" variant="memoryBodyMedium">{gift.title}</Typography>
           {meta ? <Typography as="span" className="gift-card-meta" variant="memoryCaption">{meta}</Typography> : null}
           {coordinated ? null : showStatus

@@ -12,7 +12,7 @@ import {
 
 type Props = {
   source?: FamilySource; childName?: string; birthday?: Birthday; birthdayStart?: Birthday; onBirthdayHandled?: () => void
-  creating?: boolean; active?: boolean; canEdit: boolean; revision: number; added?: string; onCreate: () => void
+  creating?: boolean; createBusy?: boolean; active?: boolean; canEdit: boolean; revision: number; added?: string; onCreate: () => void
   onDenied: () => void; onVersion?: (version: number) => void; children?: ReactNode; renderRemove?: (gift: GiftItem) => ReactNode
   renderFamily?: (gift: GiftItem, details: ReactNode, busy: boolean) => ReactNode
 }
@@ -37,17 +37,20 @@ function Sharing({ event, busy, perform, edit }: {
   if (mutable) choices.push('close')
   if (event.state !== 'archived') choices.push('archive')
   return <section className="wish-fields">
-    <div className="gift-card-actions">
+    {(mutable || event.token) && <div className="gift-card-actions">
       {mutable && <Button kind="primary" disabled={busy} onClick={edit}>Изменить событие</Button>}
       {event.token && <Button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Свернуть приглашение' : 'Приглашение и QR'}</Button>}
-    </div>
+    </div>}
     {event.token && expanded && <>
       <a className="wish-enter" href={data.url} target="_blank" rel="noopener noreferrer"><Text variant="memoryButton">Посмотреть как гость</Text></a>
       <PostcardActions data={data}/>
     </>}
     {open && !event.active && <Text variant="memoryBody">Приглашение отключено. Для гостей понадобится новая ссылка.</Text>}
-    <div className="gift-card-actions">{choices.map(action =>
-      <Button key={action} kind="link" disabled={busy} onClick={() => setConfirm(action)}>{actions[action]}</Button>)}</div>
+    {choices.length > 0 && <details onToggle={e => { if (!e.currentTarget.open) setConfirm(undefined) }}>
+      <summary><Text variant="memoryButton">Управление событием</Text></summary>
+      <div className="wish-fields">{choices.map(action =>
+        <Button key={action} disabled={busy} onClick={() => setConfirm(action)}>{actions[action]}</Button>)}</div>
+    </details>}
     {confirm && <div className="wish-fields">
       <Text variant="memoryBody">{actions[confirm]}? Старая ссылка и QR перестанут работать. Сохранённые изображения останутся у гостей. Договорённости сохранятся для вас.</Text>
       {(confirm === 'close' || confirm === 'archive') && <Text variant="memoryBody">Изменить или снова открыть событие будет нельзя.</Text>}
@@ -59,11 +62,10 @@ function Sharing({ event, busy, perform, edit }: {
   </section>
 }
 
-export function EventBoard({ source, childName, birthday, birthdayStart, onBirthdayHandled, creating, active = true, canEdit,
+export function EventBoard({ source, childName, birthday, birthdayStart, onBirthdayHandled, creating, createBusy, active = true, canEdit,
   revision, added, onCreate, onDenied, onVersion, children, renderFamily, renderRemove }: Props) {
   const [page, setPage] = useState<GiftEventPage>()
   const [editing, setEditing] = useState<{ initial: SelectedEvent | null; suggestion?: Birthday }>()
-  const [archive, setArchive] = useState(false)
   const [busy, setBusy] = useState(false)
   const [issue, setIssue] = useState('')
   const [problemId, setProblemId] = useState('')
@@ -114,11 +116,10 @@ export function EventBoard({ source, childName, birthday, birthdayStart, onBirth
         setEditing(edit)
         if (edit?.suggestion && birthdayStart) onBirthdayHandled?.()
       }
-      if (command.action === 'archive' && !collided) setArchive(true)
       if (command.action !== 'open' || !more) setHistoryOpen(false)
       if (next.gifts[0]) onVersion?.(next.gifts[0].version)
       setPage(next)
-      if (page && !more && !collided && !('giftId' in command)) section.current?.scrollIntoView({ block: 'start' })
+      if (page && !more && !collided && event?.id !== next.event?.id) section.current?.scrollIntoView({ block: 'start' })
     } catch (error) {
       if (abort.signal.aborted) return
       if ([401, 403, 404, 410].includes(statusOf(error))) {
@@ -165,21 +166,20 @@ export function EventBoard({ source, childName, birthday, birthdayStart, onBirth
       childName={childName} source={source} gifts={list} added={added} onCreate={onCreate}
       more={!!page.nextCursor} onMore={more} busy={busy} issue={issue} save={input => void send(input)} onCancel={() => open(editing.initial?.id)}/>
       : <>
-        {page && <nav aria-label="События" className="gifts-children">
-          <button type="button" disabled={busy} aria-pressed={!event && !archive} onClick={() => { setArchive(false); open() }}>
-            <Text variant="memoryButton">Все желания</Text>
-          </button>
-          {canEdit && (source || !page.events.length) && <button type="button" disabled={busy} onClick={() => begin(null)}>
-            <Text variant="memoryButton">Создать событие</Text>
-          </button>}
-          {(archive ? archived : current).map(item =>
-            <button type="button" disabled={busy} key={item.id} aria-pressed={event?.id === item.id} onClick={() => open(item.id)}>
-              <Text variant="memoryButton">{item.title}{item.state === 'draft' ? ' · Черновик' : ''}</Text>
-            </button>)}
-          {archived.length > 0 && <button type="button" disabled={busy} aria-pressed={archive} onClick={() => { setArchive(!archive); open() }}>
-            <Text variant="memoryButton">{archive ? 'К событиям' : 'Архив'}</Text>
-          </button>}
-        </nav>}
+        {page && page.events.length > 0 && <label className="gift-field">
+          <Text variant="memoryMeta">Показать желания</Text>
+          <select disabled={busy} value={event?.id ?? ''} onChange={e => open(e.target.value || undefined)}>
+            <option value="">Все желания</option>
+            {current.length > 0 && <optgroup label="События">{current.map(item =>
+              <option key={item.id} value={item.id}>{item.title} · {new Date(item.date).toLocaleDateString('ru-RU', { timeZone: 'UTC' })}{item.state === 'draft' ? ' · Черновик' : ''}</option>)}</optgroup>}
+            {archived.length > 0 && <optgroup label="Архив">{archived.map(item =>
+              <option key={item.id} value={item.id}>{item.title} · {new Date(item.date).toLocaleDateString('ru-RU', { timeZone: 'UTC' })}</option>)}</optgroup>}
+          </select>
+        </label>}
+        {page && !event && !creating && canEdit && <div className="wish-toolbar">
+          <Button kind="primary" disabled={busy || createBusy} onClick={onCreate}>Добавить подарок</Button>
+          {(source || !page.events.length) && <Button disabled={busy || createBusy} onClick={() => begin(null)}>Создать событие</Button>}
+        </div>}
         {event && <>
           <Text as="h2" variant="memoryEmptyTitle">{event.title}</Text>
           <Text variant="memoryCaption">{labels[event.state]} · {new Date(event.date).toLocaleDateString('ru-RU', { timeZone: 'UTC' })} · {event.timezone} · Желаний {event.count}</Text>
@@ -191,14 +191,14 @@ export function EventBoard({ source, childName, birthday, birthdayStart, onBirth
             <Button kind="link" onClick={() => { setSuggest(false); trackWishlist('decline', 'free') }}>Не сейчас</Button>
           </div>}
         </>}
-        {page && !event && !archive && children}
+        {page && !event && children}
         {issue && !list.some(gift => gift.id === problemId) && <Text role="alert" variant="memoryBody">{issue}</Text>}
         {busy && !page && <Text variant="memoryBody">Открываем список…</Text>}
-        <div className="gift-card-actions">
-          <Text variant="memoryBodyMedium">{archive && !event ? 'Выберите событие из архива' : event ? 'Желания на праздник' : 'Все желания'}</Text>
+        <div className="gift-card-actions wish-section">
+          <Text as="h2" variant="memoryBodyMedium">{event ? 'Желания на праздник' : 'Подарки'}</Text>
           <Button kind="link" disabled={busy} onClick={() => open(event?.id)}>Обновить</Button>
         </div>
-        {(!archive || event) && page && <>
+        {page && <>
           {!list.length && <Text variant="memoryBody">{event ? 'В этом событии пока нет желаний.' : 'Здесь появятся первые желания.'}</Text>}
           <ul className="gifts-list">{list.filter(gift => gift.status !== 'gifted').map(render)}</ul>
           {!!history.length && <>

@@ -356,7 +356,9 @@ function GiftFormBody({ accountId, childId, familyId, onBusyChange, onClose, onS
     <form className="gift-form" data-slot="gift-form" onSubmit={(event) => void save(event)}>
       <div className="gift-form-fields">
         <DrawerTitle className="gift-form-title">{editing ? 'Изменить подарок' : 'Новый подарок'}</DrawerTitle>
-        <DrawerDescription className="gift-form-subtitle">{manualOnly ? 'Добавьте ссылку и заполните карточку. Мы не будем запрашивать данные магазина.' : 'Нужна только ссылка. Название и фото заполнятся автоматически, если данные доступны.'}</DrawerDescription>
+        <DrawerDescription className="gift-form-subtitle">{editing ? 'Измените нужные поля. Текущее фото можно оставить.'
+            : manualOnly ? 'Заполните карточку вручную. Мы не будем запрашивать данные магазина.'
+              : 'Вставьте ссылку на товар. Если магазин передаст название и фото, мы добавим их сами.'}</DrawerDescription>
         {!editing && target.priority && <Check checked={manualOnly} disabled={busy} onChange={event => {
           if (event.target.checked) handleUrlChange(url)
           setManualOnly(event.target.checked)

@@ -1,16 +1,18 @@
 /* Shared wishlist and invitation controls use the memoLy presentation tokens. */
 :is(.gifts-page, .gift-form) {
-  --gift-text: var(--ui-v2-color-text);
-  --gift-muted: var(--ui-v2-color-muted);
-  --gift-surface: var(--ui-v2-color-surface);
-  --gift-field: var(--ui-v2-color-field);
-  --gift-line: var(--ui-v2-color-line);
-  --gift-accent: var(--ui-v2-color-accent);
-  --gift-accent-soft: var(--ui-v2-color-accent-soft);
-  --gift-danger: var(--ui-v2-color-danger);
-  --gift-danger-soft: var(--ui-v2-color-danger-soft);
-  --gift-radius: var(--ui-v2-radius-surface);
-  --gift-shadow: var(--ui-v2-shadow-surface);
+  --gift-text: var(--astryx-text);
+  --gift-muted: var(--astryx-muted);
+  --gift-surface: var(--astryx-surface);
+  --gift-field: var(--astryx-surface);
+  --gift-line: var(--astryx-line);
+  --gift-accent: var(--astryx-accent);
+  --gift-accent-soft: var(--astryx-accent-soft);
+  --gift-danger: var(--astryx-danger);
+  --gift-danger-soft: var(--astryx-danger-soft);
+  --gift-radius: var(--astryx-radius-panel);
+  color-scheme: only light;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .gifts-page {
@@ -26,16 +28,20 @@
   padding: calc(var(--host-inset-top, 0px) + 14px) clamp(12px, 3.5vw, 16px) calc(var(--layout-bottom-nav, 96px) + var(--ui-v2-effective-bottom-inset, var(--host-inset-bottom, 0px)) + 28px);
   color: var(--gift-text);
 }
-.gifts-page *, .gifts-page *::before, .gifts-page *::after { box-sizing: border-box; }
+.gifts-page *, .gifts-page *::before, .gifts-page *::after, .gift-form, .gift-form * { box-sizing: border-box; }
+.gifts-page > *, .gift-form *, .gifts-list > li, .gift-card > *, .gift-card-body > * { min-width: 0; }
+.gifts-page > .gifts-header p { margin: 0; }
+.gifts-page.wish-guest .gifts-header { flex-direction: row; align-items: center; justify-content: space-between; }
+.gifts-page.wish-guest { background: var(--astryx-canvas); padding-bottom: calc(28px + var(--ui-v2-effective-bottom-inset)); }
 
 .gifts-children { display: flex; flex-wrap: wrap; gap: 8px; }
 .gifts-children button {
-  max-width: 100%; min-height: 44px; padding: 8px 16px; border-radius: 24px;
+  flex: 1 1 auto; min-width: 0; max-width: 100%; min-height: 44px; padding: 8px; border-radius: var(--astryx-radius-control);
   color: var(--gift-text); background: var(--gift-surface); border: 1px solid var(--gift-line);
   cursor: pointer; overflow-wrap: anywhere;
 }
 .gifts-children button[aria-pressed="true"] {
-  color: var(--gift-accent); background: var(--gift-accent-soft); border-color: currentColor;
+  border-color: var(--gift-accent); box-shadow: inset 0 0 0 1px var(--gift-accent);
 }
 .gifts-children button:focus-visible { outline: 2px solid var(--gift-accent); outline-offset: 2px; }
 
@@ -62,7 +68,7 @@
 .gift-card {
   display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 10px;
   border: 1px solid var(--gift-line); border-radius: var(--gift-radius);
-  background: var(--gift-surface); box-shadow: var(--gift-shadow);
+  background: var(--gift-surface);
 }
 .gifts-page button.gift-card-link {
   display: flex; align-items: stretch; gap: 12px; width: 100%; min-height: 44px; padding: 0;
@@ -73,21 +79,21 @@
   outline: 2px solid var(--gift-accent); outline-offset: 2px;
 }
 .gift-card-photo {
-  display: grid; flex: 0 0 88px; width: 88px; height: 88px; place-items: center; overflow: hidden;
-  border-radius: 16px; background: var(--gift-accent-soft); color: var(--gift-accent);
+  display: grid; flex: none; width: clamp(72px, 22vw, 88px); aspect-ratio: 1; align-self: center; place-items: center; overflow: hidden;
+  border-radius: var(--astryx-radius-control); background: var(--gift-accent-soft); color: var(--gift-accent);
 }
 .gift-card-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .gift-card-body { display: flex; min-width: 0; flex: 1; flex-direction: column; justify-content: center; gap: 3px; }
-.gift-card-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
-.gift-card-meta { display: block; overflow: hidden; color: var(--gift-muted); text-overflow: ellipsis; white-space: nowrap; }
+.gift-card-title { display: block; overflow-wrap: anywhere; }
+.gift-card-meta { display: block; color: var(--gift-muted); overflow-wrap: anywhere; }
 .gift-card-status { display: block; color: var(--gift-muted); overflow-wrap: anywhere; }
 .gift-card-status[data-status='mine'] { color: var(--gift-accent); font-weight: 600; }
 .gift-card-status[data-status='other'] { color: var(--gift-text); }
 .gift-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 :is(.gifts-page, .gift-form) :is(button, label).gift-button {
-  display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: 6px; padding: 0 16px;
-  border: 1px solid var(--gift-line); border-radius: var(--ui-v2-button-radius);
+  display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: 6px; min-width: 0; max-width: 100%; padding: 6px 12px; text-align: center; overflow-wrap: anywhere;
+  border: 1px solid var(--gift-line); border-radius: var(--astryx-radius-control);
   background: var(--gift-field); color: var(--gift-text); font: inherit; cursor: pointer;
 }
 :is(.gifts-page, .gift-form) :is(button, label).gift-button--primary { border-color: transparent; background: var(--gift-accent); color: var(--astryx-on-accent); }
@@ -97,8 +103,12 @@
 .gifts-page button.gift-manage-button {
   display: inline-flex; min-width: 44px; min-height: 44px; flex-shrink: 0;
   align-items: center; justify-content: center; padding-inline: 8px;
-  border: 0; border-radius: 12px; background: transparent; color: var(--gift-muted); cursor: pointer;
+  border: 0; border-radius: var(--astryx-radius-control); background: transparent; color: var(--gift-muted); cursor: pointer;
 }
+.gifts-page .gift-card[data-gift-id] .gift-card-actions { gap: 4px; }
+.gifts-page .gift-card[data-gift-id] > .gift-card-actions > button { padding-inline: 5px; flex-grow: 1; }
+.gifts-page .gift-card > .wish-fields:empty { display: none; }
+.gifts-page .gift-card > .wish-fields > .gift-link-button { border-top: 1px solid var(--gift-line); color: var(--gift-muted); }
 .gift-manage-button > [data-slot='typography'] { font-size: .75rem; }
 .gifts-page button.gift-link-button { min-height: 44px; padding: 0 10px; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 
@@ -113,7 +123,8 @@
 .gift-card[data-gift-variant='bought'] .gift-card-photo { flex-basis: 56px; width: 56px; height: 56px; border-radius: 12px; }
 
 /* Bottom sheet form */
-.gift-form { display: flex; flex-direction: column; gap: 14px; padding: 4px 4px 8px; color: var(--ui-v2-color-text); }
+.memoly-bottom-sheet-body:has(> .gift-form) { overflow-y: auto; overscroll-behavior: contain; }
+.gift-form { display: flex; flex-direction: column; gap: 14px; padding: 4px 4px 8px; color: var(--astryx-text); }
 .memoly-bottom-sheet-body:has(> [data-slot='gift-form']) {
   display: grid;
   min-height: 0;
@@ -132,7 +143,8 @@
   padding: 4px;
   overflow-y: auto;
   overscroll-behavior-y: contain;
-  scroll-padding-block: 4px;
+  scroll-padding-block: 12px;
+  min-height: 0;
 }
 .gift-form-fields > * { flex-shrink: 0; }
 .gift-form[data-slot='gift-form'] .gift-form-actions {
@@ -141,27 +153,29 @@
   padding: 0 4px;
 }
 .gift-form-title { margin: 0; font-size: 1.125rem; font-weight: 700; line-height: 1.3; }
-.gift-form-subtitle { margin: -8px 0 0; color: var(--ui-v2-color-muted); font-size: .8125rem; line-height: 1.4; overflow-wrap: anywhere; }
-.gift-field { display: flex; flex-direction: column; gap: 6px; }
-.gift-field > label, .gift-field-label { color: var(--ui-v2-color-muted); }
+.gift-form-subtitle { margin: -8px 0 0; color: var(--astryx-muted); font-size: .8125rem; line-height: 1.4; overflow-wrap: anywhere; }
+.gift-field { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.gift-field > label, .gift-field-label { color: var(--astryx-muted); }
+.gift-field :is(input:not([type='file']), select) { min-width: 0; max-width: 100%; width: 100%; }
 .gift-field input[type='text'] {
-  width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid var(--ui-v2-color-line); border-radius: var(--ui-v2-radius-field);
-  background: var(--ui-v2-color-field); color: inherit; font: inherit; font-size: 16px;
+  width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid var(--astryx-line); border-radius: var(--astryx-radius-control);
+  background: var(--astryx-surface); color: inherit; font: inherit; font-size: 16px;
 }
-.gift-field input[aria-invalid='true'] { border-color: var(--ui-v2-color-danger); }
-.gift-field-error { color: var(--ui-v2-color-danger); }
+.gift-field input[aria-invalid='true'] { border-color: var(--astryx-danger); }
+.gift-field-error { color: var(--astryx-danger); }
 .gift-photo-picker { position: relative; display: flex; align-items: center; gap: 12px; }
 .gift-photo-preview {
   display: grid; flex: 0 0 72px; width: 72px; height: 72px; place-items: center; overflow: hidden;
-  border-radius: 14px; background: var(--ui-v2-color-accent-soft); color: var(--ui-v2-color-accent);
+  border-radius: var(--astryx-radius-control); background: var(--astryx-accent-soft); color: var(--astryx-accent);
 }
 .gift-photo-preview img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.gift-photo-picker:has(.gift-photo-input:focus-visible) label { outline: 2px solid var(--gift-accent); outline-offset: 2px; }
 .gift-photo-input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); opacity: 0; }
-.gift-form-failure { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--ui-v2-color-danger-soft); color: var(--ui-v2-color-danger); }
+.gift-form-failure { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--astryx-danger-soft); color: var(--astryx-danger); }
 .gift-form-actions { display: flex; flex-direction: column; gap: 8px; }
-.gift-form :is(button, label).gift-button { border: 1px solid var(--ui-v2-color-line); background: var(--ui-v2-color-field); color: inherit; }
-.gift-form :is(button, label).gift-button--primary { border-color: transparent; background: var(--ui-v2-color-accent); color: var(--astryx-on-accent); }
-.gift-form :is(button, label).gift-button--danger { border-color: transparent; background: var(--ui-v2-color-danger); color: var(--astryx-on-accent); }
+.gift-form :is(button, label).gift-button { border: 1px solid var(--astryx-line); background: var(--astryx-surface); color: inherit; }
+.gift-form :is(button, label).gift-button--primary { border-color: transparent; background: var(--astryx-accent); color: var(--astryx-on-accent); }
+.gift-form :is(button, label).gift-button--danger { border-color: transparent; background: var(--astryx-danger); color: var(--astryx-on-accent); }
 .gift-form :is(button, label).gift-button:disabled { opacity: .55; }
 
 .wish-standalone { padding-bottom: calc(28px + var(--ui-v2-effective-bottom-inset)); overflow-wrap: anywhere; }
@@ -170,7 +184,18 @@
 .wish-product { display: flex; gap: 12px; align-items: center; color: inherit; text-decoration: none; }
 .wish-enter { display: block; padding-block: 12px; color: var(--gift-accent); text-underline-offset: 4px; }
 .wish-standalone :is(a, label):focus-within { outline: 2px solid var(--gift-accent); outline-offset: 3px; }
-.wish-standalone .wish-section { justify-content: space-between; }
+.wish-section { justify-content: space-between; }
+.wish-toolbar { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 8px; }
+.gifts-page .wish-toolbar button.gift-button { padding-inline: 6px; }
+.wish-fields .wish-share summary {
+  list-style: none;
+  text-align: center;
+  background: var(--gift-surface);
+  border: 1px solid var(--gift-line);
+  border-radius: var(--astryx-radius-control);
+}
+.wish-share summary::-webkit-details-marker { display: none; }
+.wish-share[open] .gift-form { padding-top: 12px; }
 .wish-standalone .gift-field input { border-color: var(--gift-muted); }
 .wish-standalone .gift-field input::placeholder { color: var(--gift-muted); }
 
