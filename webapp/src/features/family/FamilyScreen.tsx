@@ -7,6 +7,7 @@ import type { AuthenticatedTransport } from '@/platform/api'
 import type { HostBridge } from '@/platform/host-bridge'
 import { createMaxInviteLink } from '@/platform/max-invite-link'
 import { createInvite, leaveFamily, loadFamilyUsage, revokeInvite, updateFamily, updateFamilyMember } from './api'
+import { FirstYearReminders } from './FirstYearReminders'
 import { LittleQuestions } from './LittleQuestions'
 import { FamilyChildAvatar } from './FamilyChildAvatar'
 import { createInviteLink as createTelegramInviteLink } from './invite-link'
@@ -185,8 +186,12 @@ export function FamilyScreen({
     <div className="ml-page">
       <FamilyPresentation
           questions={active && current?.role === 'full' && children.length && typeof location !== 'undefined' && location.hostname === 'test.memoly.ru'
-            ? <LittleQuestions key={[currentUserId, familyResponse.family.id, membershipEpoch].join(':')}
-                familyId={familyResponse.family.id} profiles={children} transport={transport} /> : null}
+            ? <>
+              <FirstYearReminders profiles={children} timezone={familyResponse.family.timezone}
+                scope={[currentUserId, familyResponse.family.id, membershipEpoch].join(':')} />
+              <LittleQuestions key={[currentUserId, familyResponse.family.id, membershipEpoch].join(':')}
+                familyId={familyResponse.family.id} profiles={children} transport={transport} />
+            </> : null}
           active={active}
           busy={busy}
           canEditChild={isOwner}

@@ -38,3 +38,4 @@ export {
 } from './api'
 export { createFamilyErrorMessage } from './bootstrap'
 export type { FamilyPhotoUploadResume } from './api'
+export { FirstYearReminders } from './FirstYearReminders'

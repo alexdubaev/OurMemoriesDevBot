@@ -11,7 +11,7 @@ const stale = () => new MemoryFailure('conflict', 'Вопрос уже изме�
 /** MAX dialogue engine. Only explicit replies consume a turn, never unrelated incoming messages. */
 export function littleQuestions(db: DbClient, access: FamilyAccess, clock = () => new Date()) {
   const publisher = createSourceMemoryPublisher(db, access)
-  return async (scope: FamilyScope, childId: string, command: LittleQuestionAction) => {
+  return async (scope: FamilyScope, childId: string, command: LittleQuestionAction, withHints = false) => {
     await access.requireFull(scope)
     const { familyId, principal: { userId } } = scope
     const key = { userId, familyId, childId }
@@ -91,9 +91,10 @@ export function littleQuestions(db: DbClient, access: FamilyAccess, clock = () =
     }
     const current = await db.littleQuestion.findUniqueOrThrow({ where })
     if (current.epoch !== epoch) throw stale()
-    const question = promptById(current.promptId)?.text ?? null
+    const prompt = promptById(current.promptId)
+    const question = prompt?.text ?? null
     const exhausted = !question && !!current.dueAt && current.dueAt <= now
     return { turn: current.turn, days: current.intervalDays, dueAt: exhausted ? null : current.dueAt?.toISOString() ?? null,
-      question, exhausted, needsBirthDate: context.months === null }
+      question, ...(withHints && prompt ? { hint: prompt.hint } : {}), exhausted, needsBirthDate: context.months === null }
   }
 }

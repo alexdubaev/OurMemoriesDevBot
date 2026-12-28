@@ -241,6 +241,10 @@ describe('Gift wishlist API', () => {
     }
     const { turn, question } = (await call(owner, { action: 'schedule', days: 7 })).body
     expect(question).toBeTruthy()
+    const enriched = (await api(owner, 'POST', path + '?hints=1', { action: 'open' }, undefined, {}, preview)).body
+    expect(enriched).toMatchObject({ turn, question })
+    expect(enriched.hint.length).toBeGreaterThan(40)
+    expect((await call(owner, { action: 'open' })).body.hint).toBeUndefined()
     const answer = { action: 'answer', turn, text: 'Солнышко' }
     const wrong = await giftPhoto(owner, family.id)
     expect((await call(owner, { ...answer, attachment: { mediaId: wrong, kind: 'photo' } })).status).toBe(404)
@@ -251,6 +255,7 @@ describe('Gift wishlist API', () => {
     expect(memories[0]?.body).toBe(question + '\nСолнышко')
     const waiting = (await call(owner, { action: 'open' })).body
     expect(waiting.question).toBeNull()
+    expect((await api(owner, 'POST', path + '?hints=1', { action: 'open' }, undefined, {}, preview)).body.hint).toBeUndefined()
     expect(Date.parse(waiting.dueAt)).toBeGreaterThan(Date.now() + 6 * 86400_000)
     const next = (await call(owner, { action: 'ask', turn: waiting.turn })).body
     expect(next.question).not.toBe(question)
