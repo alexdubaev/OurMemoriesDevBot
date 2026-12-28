@@ -12,12 +12,59 @@ import receiver as r
 
 def record():
     now=int(time.time()*1000)
-    return dict(version=1, api='a'*40, web='b'*40, checked='c'*40, tree='d'*40, source='e'*40,
+    return dict(version=2, schema=70, migration=False, api='a'*40, web='b'*40, checked='c'*40, tree='d'*40, source='e'*40,
                 policy='a'*64, instance='b'*64, digest=hashlib.sha256(b'payload').hexdigest(),
                 issued=now, verifiedAt=now, size=7, split=7, backend=False, profile='fast')
 
 
 class ReceiverTests(unittest.TestCase):
+    def test_partial_or_mismatched_migrations_are_never_a_retry(self):
+        baseline='first|sum'
+        ready='first|sum\nsecond|sum'
+        states={70:(hashlib.sha256(baseline.encode()).hexdigest(),'catalog-70'),
+                72:(hashlib.sha256(ready.encode()).hexdigest(),'catalog-72')}
+        for ledger,catalog,expected in [(baseline,'catalog-70',70),(ready,'catalog-72',72),
+                                        (ready,'catalog-70',None),(baseline,'catalog-72',None),
+                                        (ready+'\nfailed','catalog-72',None),('first|bad','catalog-70',None)]:
+            with patch.object(r,'SCHEMAS',states),patch.object(r,'output',side_effect=[ledger,catalog]):
+                if expected:
+                    self.assertEqual(r.schema_version(),expected)
+                else:
+                    with self.assertRaisesRegex(ValueError,'schema drift'):
+                        r.schema_version()
+
+    def test_server_archive_separates_signed_schema_and_refuses_drift(self):
+        path='backend/prisma/schema.prisma'
+        migration='backend/prisma/migrations/20261228120000_gift_events/migration.sql'
+        entries={path:b'schema',migration:b'sql'}
+        pins={p:hashlib.sha256(data).hexdigest() for p,data in entries.items()}
+        for contents,mode,valid in [(entries,False,False),(entries,True,True),({path:b'schema'},True,False),
+                                    ({**entries,path:b'new'},True,False),({**entries,'backend/prisma.config.ts':b'x'},True,False),
+                                    ({**entries,'backend/prisma/migrations/other/migration.sql':b'x'},True,False)]:
+            with tempfile.TemporaryDirectory() as d,patch.object(r,'UPGRADE',pins):
+                folder=Path(d)
+                with tarfile.open(folder/'input.tar','w') as archive:
+                    for name,data in contents.items():
+                        info=tarfile.TarInfo(name)
+                        info.size=len(data)
+                        archive.addfile(info,io.BytesIO(data))
+                if valid:
+                    r.unpack(folder/'input.tar',folder/'src',True,mode)
+                    self.assertEqual((folder/'src'/migration).read_bytes(),b'sql')
+                else:
+                    with self.assertRaises(ValueError):
+                        r.unpack(folder/'input.tar',folder/'src',True,mode)
+
+    def test_only_full_backend_may_upgrade_to_72(self):
+        m={**record(), 'schema':72,'migration':True,'backend':True,'split':3,'profile':'full'}
+        r.validate(m,m['issued'])
+        for changes in (dict(version=1),dict(profile='standard'),dict(schema=70),dict(schema=71),
+                        dict(migration=1),dict(backend=False,split=7)):
+            with self.assertRaises(ValueError):
+                r.validate({**m,**changes},m['issued'])
+        static={**record(),'schema':72}
+        r.validate(static,static['issued'])
+
     def test_real_entry_preserves_subprocess_limits_before_and_after_unpack(self):
         before=r.resource.getrlimit(r.resource.RLIMIT_AS)
         limit=192*1024**2
@@ -78,28 +125,44 @@ class ReceiverTests(unittest.TestCase):
                     r.unpack(f,Path(d)/'src',True)
 
     def test_only_confirmed_failed_same_input_can_retry(self):
-        m=record()
+        m={**record(),'schema':72,'migration':True,'profile':'full','backend':True,'split':3,
+           'size':6,'digest':hashlib.sha256(b'webapi').hexdigest()}
         with tempfile.TemporaryDirectory() as d:
             old=Path(d)/'build'
             new=Path(d)/'candidate'
             old.mkdir()
             new.mkdir()
             for folder in (old,new):
+                (folder/'web.tar').write_bytes(b'web')
                 (folder/'api.tar').write_bytes(b'api')
                 (folder/'manifest').write_text(json.dumps(m))
             (old/'retry-image').write_text('image')
+            (old/'schema-72').touch()
             with self.assertRaises(ValueError):
                 r.reserve(new,old,m)
             (old/'failed').touch()
             with self.assertRaises(ValueError):
                 r.reserve(new,old,{**m,'tree':'changed'})
-            r.reserve(new,old,m)
+            with self.assertRaises(ValueError):
+                r.reserve(new,old,{**m,'migration':False,'schema':72})
+            (new/'web.tar').write_bytes(b'bad')
+            with self.assertRaisesRegex(ValueError,'retry inputs changed'):
+                r.reserve(new,old,{**m,'digest':hashlib.sha256(b'badapi').hexdigest()})
+            (new/'web.tar').write_bytes(b'web')
+            with self.assertRaisesRegex(ValueError,'retry inputs changed'):
+                r.reserve(new,old,{**m,'split':2})
+            (old/'web.tar').write_bytes(b'bad')
+            with self.assertRaisesRegex(ValueError,'retry inputs changed'):
+                r.reserve(new,old,m)
+            (old/'web.tar').write_bytes(b'web')
+            r.reserve(new,old,{**m,'issued':m['issued']+1000})
             self.assertEqual((old/'retry-image').read_text(),'image')
+            self.assertTrue((old/'schema-72').is_file())
             self.assertFalse((old/'failed').exists())
 
     def test_post_switch_failure_restores_both_components(self):
         with tempfile.TemporaryDirectory() as d,patch.object(r,'RELEASES',Path(d)),patch.object(r,'preflight'),\
-             patch.object(r,'prepare_api',return_value='new'),patch.object(r,'switch_api') as switch,\
+             patch.object(r,'prepare_api',return_value='new'),patch.object(r,'backup'),patch.object(r,'switch_api') as switch,\
              patch.object(r,'output',side_effect=['old','unexpected']):
             m={**record(),'backend':True}
             folder=Path(d)
@@ -114,6 +177,72 @@ class ReceiverTests(unittest.TestCase):
             self.assertEqual(r.os.readlink(folder/'current'),'before')
             self.assertEqual(switch.call_count,2)
             switch.assert_called_with(folder/'before.yml',m['api'],'old')
+
+    def test_backup_before_sql_recovery_and_retry_without_reapplication(self):
+        for scenario in ('failed-backup','busy','partial','uncertain','lost-ack','rollback','retry'):
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as d:
+                root=Path(d)
+                folder=root/'build'
+                folder.mkdir()
+                m={**record(),'schema':72,'migration':True,'profile':'full','backend':True,'split':3}
+                (root/'current').symlink_to('before')
+                with tarfile.open(folder/'web.tar','w') as archive:
+                    for name,data in [('index.html',b'abc'),('preview-version.txt',(m['source']+'\n').encode())]:
+                        info=tarfile.TarInfo(name)
+                        info.size=len(data)
+                        archive.addfile(info,io.BytesIO(data))
+                calls=[]
+                if scenario=='retry':
+                    (folder/'schema-72').touch()
+                def command(*args,**kw):
+                    if 'stop' in args:
+                        calls.append('stop')
+                    if 'migrate' in args:
+                        self.assertEqual(calls,['stop','backup'])
+                        calls.append('SQL')
+                        if scenario in ('partial','lost-ack'):
+                            raise ValueError('CLI failed')
+                def backup(_):
+                    self.assertEqual(calls,['stop'])
+                    calls.append('backup')
+                    if scenario=='failed-backup':
+                        raise ValueError('bad backup')
+                def version():
+                    if scenario=='partial' and 'SQL' in calls:
+                        raise ValueError('schema drift')
+                    if scenario=='uncertain':
+                        return 70
+                    return 72 if 'SQL' in calls or scenario=='retry' else 70
+                def idle():
+                    if scenario=='busy' or (scenario=='uncertain' and 'SQL' in calls):
+                        raise ValueError('writer')
+                def probe(*args):
+                    if 'image' in args:
+                        return 'new' if 'memoly-test-api:'+m['source'] in args else 'old'
+                    if 'cat' in args:
+                        return 'stale' if scenario=='rollback' else m['source']
+                    return ''
+                with patch.object(r,'RELEASES',root),patch.object(r,'prepare_api',return_value='new'), \
+                     patch.object(r,'run',side_effect=command),patch.object(r,'output',side_effect=probe), \
+                     patch.object(r,'preflight'),patch.object(r,'backup',side_effect=backup), \
+                     patch.object(r,'schema_version',side_effect=version),patch.object(r,'check_services'), \
+                     patch.object(r,'quiescent',side_effect=idle), \
+                     patch.object(r,'switch_api') as switch:
+                    if scenario=='retry':
+                        r.publish(m,folder)
+                        self.assertNotIn('SQL',calls)
+                        self.assertTrue((folder/'published').is_file())
+                    else:
+                        with self.assertRaises(ValueError):
+                            r.publish(m,folder)
+                        self.assertEqual(r.os.readlink(root/'current'),'before')
+                        self.assertEqual((folder/'schema-72').is_file(),scenario in ('lost-ack','rollback'))
+                        if scenario in ('busy','failed-backup'):
+                            self.assertNotIn('SQL',calls)
+                        if scenario in ('partial','uncertain'):
+                            switch.assert_not_called()
+                        else:
+                            switch.assert_called_with(folder/'before.yml',m['api'],'old')
 
 
 if __name__ == '__main__':
