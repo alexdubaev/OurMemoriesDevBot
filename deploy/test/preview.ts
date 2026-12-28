@@ -70,7 +70,8 @@ Bun.serve({
     const allowed = req.headers.get('cookie')?.split(/;\s*/).includes(gate)
     const wish = req.headers.get('cookie')?.split(/;\s*/).includes(wishlistGate)
     if (path === '/_gate') return allowed || wish ? new Response(null,{status:204}) : Response.redirect(origin+'/api/v1/auth/preview',302)
-    const freeList = path === '/api/v1/free-wishlist/list' || path === '/api/v1/free-wishlist/metadata'
+    const freeList = path === '/api/v1/free-wishlist/list' || path === '/api/v1/free-wishlist/metadata' ||
+      path === '/api/v1/free-wishlist/events' || path === '/api/v1/free-wishlist/invitation' || path === '/api/v1/free-wishlist/metrics'
     if ((!allowed && !(wish && freeList && req.method === 'POST')) || path === '/api/v1/auth/max') return denied()
     if (req.headers.get('authorization')?.startsWith('Basic ')) req.headers.delete('authorization')
     return app.fetch(req)

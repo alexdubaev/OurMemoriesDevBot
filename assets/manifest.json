@@ -2,6 +2,24 @@
   "version": "2.2",
   "items": [
     {
+      "path": "webapp/public/assets/max-demo/reading.webp",
+      "usage": "demo-photo",
+      "width": 1100,
+      "height": 733,
+      "alpha": false,
+      "bytes": 91458,
+      "sha256": "8805d8f906e2dd9bd00684cba7fc67ea5a6dec58af80f92c0cff179ce197dd7c"
+    },
+    {
+      "path": "webapp/public/assets/max-demo/autumn.webp",
+      "usage": "demo-photo",
+      "width": 880,
+      "height": 1100,
+      "alpha": false,
+      "bytes": 138588,
+      "sha256": "93e66fde35ba866185d641dff180b0ba4f7684ed6c0c64846fbcaab690966dbf"
+    },
+    {
       "path": "assets/family-hub/welcome.webp",
       "usage": "runtime-illustration",
       "width": 768,

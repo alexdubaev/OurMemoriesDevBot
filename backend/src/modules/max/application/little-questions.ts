@@ -4,6 +4,7 @@ import type { DbClient } from '../../../db'
 import type { FamilyAccess, FamilyScope } from '../../families'
 import { createSourceMemoryPublisher, MemoryFailure } from '../../memories'
 import { legacyIds } from './question-catalog'
+import { awake, nextQuestion } from './local-time'
 import { eligible, pickPrompt, promptById, questionContext } from './question-picker'
 
 const stale = () => new MemoryFailure('conflict', 'Вопрос уже изменился. Откройте переписку заново.')
@@ -42,12 +43,12 @@ export function littleQuestions(db: DbClient, access: FamilyAccess, clock = () =
     }
     const guard = { ...key, epoch, turn: row.turn }
     if ('turn' in command && command.turn !== row.turn) throw stale()
-    const ready = row.dueAt && row.dueAt <= now
+    const ready = row.dueAt && row.dueAt <= now && (row.promptId !== null || awake(now, member.family.timezone))
     const active = promptById(row.promptId)
     const days = row.intervalDays
     const advance = {
       promptId: null, turn: randomUUID(),
-      dueAt: days ? new Date(now.getTime() + days * 86400_000) : null,
+      dueAt: days ? nextQuestion(now, member.family.timezone, days) : null,
     }
     if (command.action === 'answer') {
       if (!ready || !active) throw stale()
@@ -70,8 +71,9 @@ export function littleQuestions(db: DbClient, access: FamilyAccess, clock = () =
       if (command.action === 'skip' && (!ready || !active)) throw stale()
       const schedule = command.action === 'schedule' ? command.days : days
       const keep = ready && active && eligible(active, context) ? active : null
+      const tomorrow = command.action === 'schedule' && schedule === 1 && !keep
       const offer = command.action === 'ask' || command.action === 'skip' ||
-        (command.action === 'open' && ready && !keep) || (command.action === 'schedule' && schedule > 0 && !keep)
+        (command.action === 'open' && ready && !keep) || (command.action === 'schedule' && schedule > 0 && !keep && !tomorrow)
       // Before history was introduced, position counted answered or skipped questions in the old cycle.
       const history = [...legacyIds.slice(0, row.position), ...row.seenIds]
       const next = offer ? pickPrompt(history, context) : keep
@@ -81,7 +83,7 @@ export function littleQuestions(db: DbClient, access: FamilyAccess, clock = () =
         const write = await db.littleQuestion.updateMany({
           where: { ...guard, member: { membershipEpoch: epoch }, child: { deletedAt: null } },
           data: {
-            turn: randomUUID(), intervalDays: schedule, dueAt: paused ? null : now,
+            turn: randomUUID(), intervalDays: schedule, dueAt: paused ? null : tomorrow ? nextQuestion(now, member.family.timezone, 1) : now,
             promptId: paused ? null : next?.id ?? null,
             ...(offer && next ? { seenIds: { push: next.id } } : {}),
           },
@@ -93,7 +95,7 @@ export function littleQuestions(db: DbClient, access: FamilyAccess, clock = () =
     if (current.epoch !== epoch) throw stale()
     const prompt = promptById(current.promptId)
     const question = prompt?.text ?? null
-    const exhausted = !question && !!current.dueAt && current.dueAt <= now
+    const exhausted = !question && !!current.dueAt && current.dueAt <= now && awake(now, member.family.timezone)
     return { turn: current.turn, days: current.intervalDays, dueAt: exhausted ? null : current.dueAt?.toISOString() ?? null,
       question, ...(withHints && prompt ? { hint: prompt.hint } : {}), exhausted, needsBirthDate: context.months === null }
   }

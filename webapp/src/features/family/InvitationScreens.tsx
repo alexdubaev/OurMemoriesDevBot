@@ -121,9 +121,10 @@ function InviteLinkActions({ label, url, actions, busy, onCopy, onShare }: { lab
   </section>
 }
 
-export function IncomingInvite({ preview, style, onAccept }: { preview: InvitePreviewResponse; style: CSSProperties; onAccept: () => Promise<void> }) {
+export function IncomingInvite({ preview, style, onAccept, onDecline }: { onDecline?: () => void; preview: InvitePreviewResponse; style: CSSProperties; onAccept: () => Promise<void> }) {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [opened, setOpened] = useState(!onDecline)
   const accepting = useRef(false)
   const acceptButton = useRef<HTMLButtonElement>(null)
   return <main className="invitation-screen invitation-incoming" style={style}>
@@ -135,7 +136,8 @@ export function IncomingInvite({ preview, style, onAccept }: { preview: InvitePr
     <p className="invitation-incoming-privacy">До вступления семейные фотографии и другие закрытые материалы не показываются.</p>
     <p className="invitation-expiry">Ссылка действует до {new Date(preview.expiresAt).toLocaleString('ru-RU')}</p>
     {failed ? <p className="invitation-alert" role="alert">Не удалось присоединиться. Проверьте приглашение и повторите.</p> : null}
-    <button ref={acceptButton} className="invitation-primary" disabled={busy} onClick={() => { if (accepting.current) return; accepting.current = true; setBusy(true); setFailed(false); void onAccept().catch(() => setFailed(true)).finally(() => { accepting.current = false; setBusy(false) }) }} type="button">{busy ? 'Присоединяемся…' : 'Присоединиться'}</button>
+    {!opened ? <button className="invitation-primary" type="button" onClick={() => setOpened(true)}>Посмотреть приглашение</button> : <button ref={acceptButton} className="invitation-primary" disabled={busy} onClick={() => { if (accepting.current) return; accepting.current = true; setBusy(true); setFailed(false); void onAccept().catch(() => setFailed(true)).finally(() => { accepting.current = false; setBusy(false) }) }} type="button">{busy ? 'Присоединяемся…' : 'Присоединиться'}</button>}
+    {onDecline && <button className="invitation-secondary" type="button" disabled={busy} onClick={onDecline}>Позже</button>}
   </main>
 }
 

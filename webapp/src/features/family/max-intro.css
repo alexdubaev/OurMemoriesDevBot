@@ -1,0 +1,49 @@
+.max-dialogue {
+  --ink: var(--ui-v2-color-text, #263d32);
+  --paper: var(--ui-v2-color-surface, #fffefa);
+  --wash: var(--ui-v2-color-accent-soft, #e6eee7);
+  --green: var(--ui-v2-color-accent, #385c49);
+  --edge: var(--ui-v2-color-line, #bbc7bd);
+  --input: var(--ui-v2-color-field, #fffefa);
+  width: min(100%, 500px);
+  margin-inline: auto;
+  padding: max(12px, env(safe-area-inset-top)) 18px max(44px, env(safe-area-inset-bottom));
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  display: grid;
+  gap: 12px;
+}
+.max-dialogue[hidden] { display: none; }
+.max-dialogue * { box-sizing: border-box; min-width: 0; }
+.max-dialogue > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.max-dialogue > header button { width: auto; padding: 8px 14px; }
+.max-dialogue .max-demo-bar { position: sticky; z-index: 1; top: 0; background: var(--paper); padding: 8px 12px; border-radius: 14px; }
+.max-dialogue :where(fieldset, section:not(.pc-editor,.pc-actions), figure) { display: grid; gap: 12px; }
+.max-dialogue :where(fieldset, figure) { margin: 0; padding: 0; border: 0; }
+.max-dialogue fieldset > section:not(.pc-editor,.pc-actions) { padding-top: 20px; margin-top: 8px; border-top: 1px solid var(--edge); }
+.max-dialogue h1 { margin-block: 4px; text-wrap: balance; }
+.max-dialogue :where(button, a, select, input, textarea, .max-file) {
+  color: inherit; background: var(--input); border: 1px solid var(--edge); border-radius: 14px;
+  min-height: 46px; width: 100%; padding: 12px 14px; font: inherit; scroll-margin-block: 96px;
+}
+.max-dialogue :where(button, a, summary, select, .max-file) { cursor: pointer; }
+.max-dialogue :where(button, a, .max-file) { text-align: center; }
+.max-dialogue :where(label) { display: grid; gap: 6px; }
+.max-dialogue :where(button, a, select, textarea, input, summary):focus-visible,
+.max-dialogue .max-file:focus-within { outline: 2px solid var(--green); outline-offset: 3px; }
+.max-dialogue .primary { color: white; background: var(--green); border-color: transparent; }
+.max-dialogue :where(button, a):hover { filter: brightness(.96); }
+.max-dialogue :where(button, input):disabled { opacity: .6; cursor: default; }
+.max-dialogue .max-reminder { background: transparent; border: 0; }
+.max-dialogue .max-bubble { background: var(--wash); padding: 16px; border-radius: 18px 18px 18px 4px; white-space: pre-wrap; }
+.max-dialogue :where(audio, video, img) { width: 100%; max-height: 55dvh; object-fit: contain; border-radius: 16px; }
+.max-dialogue .max-hero { height: clamp(135px, 23dvh, 220px); object-fit: cover; object-position: center 38%; }
+.max-dialogue .max-album { aspect-ratio: 1; background: var(--wash); }
+.max-dialogue .max-file { position: relative; }
+.max-dialogue .max-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; height: 100%; }
+.max-dialogue details summary { min-height: 44px; padding-block: 12px; }
+.max-dialogue details[open] > * + * { margin-top: 10px; }
+.max-dialogue .little-chat { width: 100%; margin: 0; }
+.max-dialogue [role="alert"] { color: var(--destructive, #942929); }
+.max-dialogue > [role="status"] { position: sticky; bottom: 10px; background: var(--paper); padding: 10px; border-radius: 12px; }
+.max-dialogue :where(.pc-print) { max-width: 336px; justify-self: center; border-radius: 14px; overflow: hidden; }

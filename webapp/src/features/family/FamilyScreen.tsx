@@ -1,6 +1,7 @@
 import type { FamilyInviteDto, FamilyMemberDto, FamilyResponse } from '@web-app-demo/contracts'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
+import { Typography } from '@/components/typography'
 import { BottomNavigation } from '@/components/BottomNavigation'
 import { FamilyPresentation, type FamilyMemberActions } from '@/features/memoly-ui'
 import type { AuthenticatedTransport } from '@/platform/api'
@@ -19,6 +20,7 @@ import { canManageFamilyMaxChannel, useFamilyMaxChannelStatus } from './useFamil
 type FamilyRefreshOptions = { failureMode?: 'global' | 'throw' }
 
 export function FamilyScreen({
+  onMax,
   active = true,
   familyResponse,
   childAvatar,
@@ -52,6 +54,7 @@ export function FamilyScreen({
   members: FamilyMemberDto[]
   transport: AuthenticatedTransport
   hostBridge: Pick<HostBridge, 'onBack'>
+  onMax?: () => void
   currentUserId: string
   onAdd: () => void
   onAllFamilies?: () => void
@@ -189,6 +192,7 @@ export function FamilyScreen({
             ? <>
               <FirstYearReminders profiles={children} timezone={familyResponse.family.timezone}
                 scope={[currentUserId, familyResponse.family.id, membershipEpoch].join(':')} />
+              {onMax && <div className="little-chat"><button type="button" onClick={onMax}><Typography as="span" variant="memoryButton">Открыть пробный чат MAX</Typography></button></div>}
               <LittleQuestions key={[currentUserId, familyResponse.family.id, membershipEpoch].join(':')}
                 familyId={familyResponse.family.id} profiles={children} transport={transport} />
             </> : null}

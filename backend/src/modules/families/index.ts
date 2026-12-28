@@ -18,6 +18,7 @@ export function createFamiliesModule({
   idempotencySecret,
   familyQuotaBytes,
   multiFamilyActivation,
+  previewIntroduction = false,
   requireAuth,
 }: {
   db: DbClient
@@ -25,6 +26,7 @@ export function createFamiliesModule({
   idempotencySecret: string
   familyQuotaBytes: number
   multiFamilyActivation: 'off' | 'on'
+  previewIntroduction?: boolean
   requireAuth: MiddlewareHandler<AuthHttpEnv>
 }) {
   const access = createPrismaFamilyAccess(db)
@@ -41,6 +43,7 @@ export function createFamiliesModule({
         familyQuotaBytes,
         undefined,
         multiFamilyActivation,
+        previewIntroduction,
       ),
     }),
   }
