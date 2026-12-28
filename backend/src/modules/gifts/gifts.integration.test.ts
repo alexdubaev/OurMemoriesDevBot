@@ -261,6 +261,8 @@ describe('Gift wishlist API', () => {
     }
     const photoId = await uploadPhoto(owner, family.id, 'memory')
     const oneOff = (await call(owner, { action: 'ask', turn: reopened[0]!.body.turn })).body
+    expect(oneOff.question).not.toBe(question)
+    expect(oneOff.question).not.toBe(next.question)
     expect((await call(owner, { action: 'answer', turn: oneOff.turn, text: '', attachment: { kind: 'photo', mediaId: photoId } })).status).toBe(200)
     expect(await prisma.memoryMedia.count({ where: { familyId: family.id, mediaId: photoId } })).toBe(1)
   })

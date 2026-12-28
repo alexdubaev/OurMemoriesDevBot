@@ -26,7 +26,8 @@ export function littleQuestions(db: DbClient, access: FamilyAccess, clock = () =
     const context = questionContext(now, member.family.timezone, child.birthDate)
     const epoch = member.membershipEpoch
     const where = { familyId_userId_childId: key }
-    const initial = { position: 0, promptId: null, seenIds: [], epoch, intervalDays: 0, dueAt: null, turn: randomUUID() }
+    // Rejoining clears the pending turn and schedule, but retains delivered IDs for this adult and child.
+    const initial = { position: 0, promptId: null, epoch, intervalDays: 0, dueAt: null, turn: randomUUID() }
     let row = await db.littleQuestion.findUnique({ where })
     if (!row) {
       await db.littleQuestion.createMany({ data: [{ ...key, ...initial }], skipDuplicates: true })

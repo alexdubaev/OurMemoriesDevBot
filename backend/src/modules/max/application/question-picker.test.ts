@@ -3,6 +3,11 @@ import { prompts, type Season } from './question-catalog'
 import { eligible, pickPrompt, questionContext } from './question-picker'
 
 test('calendar uses local date, including month ends and a leap birthday', () => {
+  const december = new Date('2026-12-28T10:00:00Z')
+  expect(questionContext(december, 'Australia/Sydney', null).season).toBe('summer')
+  expect(questionContext(december, 'America/Sao_Paulo', null).season).toBe('summer')
+  expect(questionContext(december, 'Pacific/Kiritimati', null).season).toBe('winter')
+  expect(questionContext(december, 'UTC', null).season).toBe('winter')
   const birth = new Date('2024-02-29')
   const instant = new Date('2025-02-28T22:30:00Z')
   expect(questionContext(instant, 'Europe/Moscow', birth)).toEqual({ months: 12, season: 'spring' })
