@@ -86,7 +86,8 @@ export function plan({ api, web }, content = false) {
   const level = schema ? 'full' : classify(changed,restricted)
   const backend = changed.some(p => server.test(p))
   const profile = !changed.length ? 'current' : backend && level === 'fast' ? 'standard' : level
-  const review = profile === 'standard' ? reviewKey([api,web,main]) : ''
+  const review = profile === 'full' ? hash(JSON.stringify(['TEST-FULL',source,tree,api,web,main])) :
+    profile === 'standard' ? reviewKey([api,web,main]) : ''
   const special = changed.filter(path => controlled.test(path))
   return {source, tree, main, api, web, paths:changed, profile, review, special,
     backend, restricted}

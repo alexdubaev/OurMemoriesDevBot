@@ -144,7 +144,6 @@ def prepare_api(m, folder):
     unpack(folder/'api.tar',src,True)
     base = 'memoly-test-api:'+m['api']
     image = 'memoly-test-api:'+m['source']
-    require(not output('docker','image','ls','--quiet',image), 'immutable tag exists')
     (src/'Dockerfile').write_text('FROM '+base+'''
 USER root
 RUN mv /app/backend/src /tmp/previous-src && mkdir /app/backend/src && mv /tmp/previous-src/generated /app/backend/src/generated && mv /app/packages/contracts/src /tmp/previous-contracts && rm -rf /tmp/previous-src /tmp/previous-contracts
@@ -154,8 +153,14 @@ COPY --chown=bun:bun deploy/test/ /app/backend/
 USER bun
 CMD ["bun","preview.ts"]
 ''')
-    run('docker','build','--quiet','--network=none','--pull=false','-t',image,src)
-    image_id = output('docker','image','inspect',image,'-f','{{.Id}}')
+    if output('docker','image','ls','--quiet',image):
+        image_id = output('docker','image','inspect',image,'-f','{{.Id}}')
+        require((folder/'retry-image').read_text() == image_id, 'immutable image mismatch')
+    else:
+        image_id = output('docker','build','--quiet','--network=none','--pull=false',src)
+        require(re.fullmatch('sha256:[a-f0-9]{64}',image_id), 'invalid image')
+        (folder/'retry-image').write_text(image_id)
+        run('docker','image','tag',image_id,image)
     old = Path('compose.override.yml').read_text()
     require(old.count('image: '+base)==2, 'override drift')
     (folder/'before.yml').write_text(old)
@@ -229,6 +234,19 @@ def publish(m, folder):
     print('TEST '+src)
 
 
+def reserve(folder, final, m):
+    if final.exists():
+        require(final.is_dir() and not final.is_symlink() and (final/'failed').is_file()
+                and not (final/'published').exists(), 'duplicate or unfinished release')
+        old = json.loads((final/'manifest').read_text())
+        require(all(old[k] == m[k] for k in ('tree', 'source', 'instance', 'policy', 'backend'))
+                and digest(final/'api.tar') == digest(folder/'api.tar'), 'retry inputs changed')
+        if (final/'retry-image').is_file():
+            shutil.copyfile(final/'retry-image',folder/'retry-image')
+        final.rename(final.with_name(final.name+'.failed-'+str(time.time_ns())))
+    folder.rename(final)
+
+
 def main():
     os.umask(0o077)
     resource.setrlimit(resource.RLIMIT_AS,(192*1024**2,192*1024**2))
@@ -241,9 +259,13 @@ def main():
                 fcntl.flock(file,fcntl.LOCK_EX|fcntl.LOCK_NB)
             preflight(m)
             final = ROOT/'builds'/m['source']
-            require(not final.exists(), 'duplicate release')
-            folder.rename(final)
-            publish(m,final)
+            reserve(folder,final,m)
+            try:
+                publish(m,final)
+            except Exception:
+                preflight(m)
+                (final/'failed').touch()
+                raise
 
 
 if __name__ == '__main__':

@@ -54,6 +54,26 @@ class ReceiverTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     r.unpack(f,Path(d)/'src',True)
 
+    def test_only_confirmed_failed_same_input_can_retry(self):
+        m=record()
+        with tempfile.TemporaryDirectory() as d:
+            old=Path(d)/'build'
+            new=Path(d)/'candidate'
+            old.mkdir()
+            new.mkdir()
+            for folder in (old,new):
+                (folder/'api.tar').write_bytes(b'api')
+                (folder/'manifest').write_text(json.dumps(m))
+            (old/'retry-image').write_text('image')
+            with self.assertRaises(ValueError):
+                r.reserve(new,old,m)
+            (old/'failed').touch()
+            with self.assertRaises(ValueError):
+                r.reserve(new,old,{**m,'tree':'changed'})
+            r.reserve(new,old,m)
+            self.assertEqual((old/'retry-image').read_text(),'image')
+            self.assertFalse((old/'failed').exists())
+
     def test_post_switch_failure_restores_both_components(self):
         with tempfile.TemporaryDirectory() as d,patch.object(r,'RELEASES',Path(d)),patch.object(r,'preflight'),\
              patch.object(r,'prepare_api',return_value='new'),patch.object(r,'switch_api') as switch,\

@@ -23,7 +23,7 @@ const docker = (...args) => run('docker',args).toString().trim()
 const live = (bin,args) => run(bin,args,{stdio:'inherit'})
 const runner = 'memo-risk-320', pg = 'memo-risk-pg-320'
 const root = '/tmp/qa'
-const ssh = (command,input) => run('ssh',['-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=30',
+const ssh = (command,input) => run('C:/Windows/System32/OpenSSH/ssh.exe',['-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=30',
   ...(config.proxy ? ['-o','ProxyCommand='+config.proxy] : []),'root@app.memoly.ru',command],{input}).toString().trim()
 const stateCommand = 'cd /opt/memoly-test && cat releases/current/preview-version.txt && docker inspect memoly-test-api-1 memoly-test-mediaworker-1 --format "{{.Config.Image}} {{.Image}} {{.State.Running}}" && sha256sum compose.override.yml next.caddy compose.yml && docker inspect memoly-backend-1 memoly-static-1 --format "{{.Config.Image}}"'
 function state() {
@@ -44,8 +44,8 @@ function checkSource() {
 }
 // The non-exported DPAPI blob is provisioned separately on the release workstation.
 function key() {
-  return run('powershell.exe',['-NoProfile','-NonInteractive','-Command',
-    "$ErrorActionPreference='Stop'; $p=Join-Path $HOME '.memoly-test-release/key.dpapi'; $v=ConvertTo-SecureString (Get-Content -Raw -LiteralPath $p).Trim(); [Console]::Write([Net.NetworkCredential]::new('', $v).Password)"])
+  return run('C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe',['-NoProfile','-NonInteractive','-Command',
+    "$env:PSModulePath=$PSHOME+'\\Modules'; $ErrorActionPreference='Stop'; $p=Join-Path $HOME '.memoly-test-release/key.dpapi'; $v=ConvertTo-SecureString (Get-Content -Raw -LiteralPath $p).Trim(); [Console]::Write([Net.NetworkCredential]::new('', $v).Password)"])
 }
 function signature(data) {
   return sign(null,data,key())
@@ -79,7 +79,7 @@ function sync(p) {
   if(repo('status','--porcelain') || repo('rev-parse','HEAD^{tree}')!==p.tree || repo('rev-parse','origin/main')!==p.main) throw Error('Runner/source mismatch')
   return db.Config.Env.find(s=>s.startsWith('POSTGRES_PASSWORD='))?.slice('POSTGRES_PASSWORD='.length)
 }
-const runtime = ['exec','-w',root,'-e','PATH=/opt/node-v22.23.4-linux-x64/bin:/usr/local/bin:/usr/bin:/bin']
+const runtime = ['exec','-w',root,'-e','PATH=/opt/node-v22.23.4-linux-x64/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin']
 function verifySource(p,dbPassword,prod) {
   const flags=[]
   const name='preview_'+randomBytes(8).toString('hex')+'_test'
@@ -92,7 +92,13 @@ function verifySource(p,dbPassword,prod) {
   try {
     live('docker',[...runtime,...flags,runner,'node','deploy/test/check.mjs',p.api,p.web,p.source,p.main,p.profile,name,
       ...(p.paths.some(s=>s.startsWith('deploy/test/')) ? prod : [])])
-  } finally { delete process.env.DATABASE_URL;delete process.env.TEST_DATABASE_URL }
+  } finally {
+    if (flags.length) {
+      delete process.env.DATABASE_URL
+      delete process.env.TEST_DATABASE_URL
+      docker('exec',pg,'dropdb','-U','test_user',name)
+    }
+  }
 }
 function artifact(p,proof) {
   const temp = '/tmp/preview-'+randomBytes(8).toString('hex')
@@ -116,6 +122,19 @@ function artifact(p,proof) {
   const current=state()
   if(current.web!==p.source || current.api!==(p.backend?p.source:p.api)) throw Error('Published versions do not match')
 }
+function reviewer(p) {
+  if (p.profile !== 'full') return requireReview(p.review)
+  const receipt = realpathSync(process.env.MEMOLY_RELEASE_REVIEW || join(home,'full-review.txt'))
+  const root = realpathSync(process.cwd()).toLowerCase()
+  if (receipt.toLowerCase().startsWith(root+'\\')) throw Error('Review must be external')
+  const rows = readFileSync(receipt,'utf8').trimEnd().split(/\r?\n/)
+  if (rows.length!==4 || rows[0]!=='RELEASE_KEY='+p.review || !/^REVIEWER_ID=[a-zA-Z0-9._@/-]{3,120}$/.test(rows[1]) ||
+      rows[2]!=='REVIEWED_SHA='+p.source || rows[3]!=='OPEN_P0_P1_P2=0' ||
+      ['self','unknown','none','author',git('log','-1','--format=%ae').toLowerCase(),
+        git('log','-1','--format=%an').toLowerCase()].includes(rows[1].slice(12).toLowerCase()))
+    throw Error('Independent review of this exact protected source required')
+  return rows[1].slice(12)
+}
 function release() {
   const policy=checkSource()
   live('git',['fetch','origin','main'])
@@ -134,7 +153,7 @@ function release() {
       if (Date.now()-previous.verifiedAt<86400000 && matches(previous,p)) proof=previous
     }
   }
-  if (!proof && p.review) console.log('Independent review:',requireReview(p.review))
+  if (!proof && p.review) {p.reviewer=reviewer(p);console.log('Independent review:',p.reviewer)}
   const password=sync(p)
   if (!proof) {
     verifySource(p,password,base.prod)
