@@ -11,9 +11,9 @@ window.STATE =
   "memoryFile": "AGENTS.md",
   "memoryOwner": "autopilot",
   "skillDir": "C:\\Users\\Alexandr/.codex/skills/autopilot",
-  "baseCommit": null,
+  "baseCommit": "232dcfaa",
   "startedAt": "2026-12-28T19:06:22+03:00",
-  "updatedAt": "2026-12-28T19:11:56+03:00",
+  "updatedAt": "2026-12-28T19:14:34+03:00",
   "finishedAt": null,
   "stages": [
     {
@@ -42,12 +42,14 @@ window.STATE =
     },
     {
       "id": "plan",
-      "status": "active",
-      "startedAt": "2026-12-28T19:11:37+03:00"
+      "status": "done",
+      "startedAt": "2026-12-28T19:11:37+03:00",
+      "finishedAt": "2026-12-28T19:12:22+03:00"
     },
     {
       "id": "build",
-      "status": "pending"
+      "status": "active",
+      "startedAt": "2026-12-28T19:12:22+03:00"
     },
     {
       "id": "review",
@@ -133,7 +135,8 @@ window.STATE =
       ],
       "review": "да — фундамент и данные",
       "model": "сильная",
-      "status": "pending",
+      "status": "in-progress",
+      "startedAt": "2026-12-28T19:12:24+03:00",
       "retries": 0,
       "repairs": 0
     },
@@ -197,7 +200,8 @@ window.STATE =
       ],
       "review": "нет",
       "model": "сильная",
-      "status": "pending",
+      "status": "in-progress",
+      "startedAt": "2026-12-28T19:12:24+03:00",
       "retries": 0,
       "repairs": 0
     },
@@ -294,11 +298,8 @@ window.STATE =
         "R145",
         "R146"
       ],
-      "blockedBy": [
-        "01",
-        "02"
-      ],
-      "wave": 2,
+      "blockedBy": [],
+      "wave": 1,
       "zone": [
         "backend/src/modules/max, webapp/src/features/family, app, preview"
       ],
@@ -462,15 +463,26 @@ window.STATE =
     "2026-12-28T19:11:41+03:00",
     "2026-12-28T19:11:42+03:00",
     "2026-12-28T19:11:54+03:00",
-    "2026-12-28T19:11:56+03:00"
+    "2026-12-28T19:11:56+03:00",
+    "2026-12-28T19:12:20+03:00",
+    "2026-12-28T19:12:22+03:00",
+    "2026-12-28T19:12:24+03:00",
+    "2026-12-28T19:13:20+03:00",
+    "2026-12-28T19:14:29+03:00",
+    "2026-12-28T19:14:34+03:00"
   ],
-  "rev": 14,
+  "rev": 20,
   "waiting": null,
   "waits": [
     {
       "kind": "briefing",
       "from": "2026-12-28T19:07:35+03:00",
       "to": "2026-12-28T19:10:36+03:00"
+    },
+    {
+      "kind": "action",
+      "from": "2026-12-28T19:13:20+03:00",
+      "to": "2026-12-28T19:14:29+03:00"
     }
   ],
   "log": [
@@ -554,6 +566,44 @@ window.STATE =
     },
     {
       "t": "2026-12-28T19:11:56+03:00",
+      "k": "gate",
+      "g": "G3",
+      "ok": true,
+      "problems": 0
+    },
+    {
+      "t": "2026-12-28T19:12:22+03:00",
+      "k": "stage",
+      "id": "build",
+      "act": "start"
+    },
+    {
+      "t": "2026-12-28T19:12:24+03:00",
+      "k": "ticket",
+      "ids": [
+        "01",
+        "02"
+      ],
+      "act": "start"
+    },
+    {
+      "t": "2026-12-28T19:13:20+03:00",
+      "k": "ask",
+      "kind": "action",
+      "note": "Отдельная подготовка защищённого контроллера TEST к новой схеме"
+    },
+    {
+      "t": "2026-12-28T19:14:29+03:00",
+      "k": "answered",
+      "kind": "action"
+    },
+    {
+      "t": "2026-12-28T19:14:29+03:00",
+      "k": "tickets",
+      "n": 4
+    },
+    {
+      "t": "2026-12-28T19:14:34+03:00",
       "k": "gate",
       "g": "G3",
       "ok": true,
@@ -1283,7 +1333,7 @@ window.STATE =
     },
     "G3": {
       "ok": true,
-      "at": "2026-12-28T19:11:56+03:00",
+      "at": "2026-12-28T19:14:34+03:00",
       "problems": 0
     }
   },
