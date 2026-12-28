@@ -156,7 +156,7 @@ describe('Gift wishlist API', () => {
       env: { ...env, NODE_ENV: 'test', MAX_ENABLED: false, WEBAPP_ORIGIN: 'https://test.memoly.ru' } })
   }
 
-  test('free list has separate owner and guest authority, a single winner, and immediate closure', async () => {
+  test('free list protects a legacy reservation from closure until the winner cancels it', async () => {
     const preview = previewApp()
     const path = '/api/v1/free-wishlist/list'
     const post = async (cookie: string, input: unknown, origin = 'https://test.memoly.ru') => preview.request(path, {
@@ -177,11 +177,36 @@ describe('Gift wishlist API', () => {
     const race = await Promise.all(visitors.map(cookie => post(cookie, { action: 'reserve', id, link, version: 2 })))
     expect(race.map(r => r.status).sort()).toEqual([200, 409])
     const loser = visitors[race.findIndex(r => r.status === 409)]!
+    const winner = visitors[race.findIndex(r => r.status === 200)]!
     const visible = await (await post(loser, { action: 'open', link })).json()
     expect(visible).toEqual({ title: 'Праздник', version: 3, expiresAt: expect.any(String), items: [{ ...add.item, id, status: 'taken' }] })
     expect((await post(loser, { action: 'cancel', link, id, version: 3 })).status).toBe(409)
-    expect((await post(owner, { action: 'close', version: 3 })).status).toBe(200)
+    expect((await post(owner, { action: 'close', version: 3 })).status).toBe(409)
+    expect(await (await post(winner, { action: 'open', link })).json()).toMatchObject({
+      version: 3, items: [{ id, status: 'mine' }],
+    })
+    expect((await post(winner, { action: 'cancel', link, id, version: 3 })).status).toBe(200)
+    expect((await post(owner, { action: 'close', version: 4 })).status).toBe(200)
     expect((await post(loser, { action: 'open', link })).status).toBe(404)
+  })
+
+  test('free list owner can explicitly release a legacy booking when its original guest cannot return', async () => {
+    const { list } = eventApi()
+    const owner = cookieOf(await list({ action: 'open' }))
+    const guest = cookieOf(await list({ action: 'open' }))
+    const stranger = cookieOf(await list({ action: 'open' }))
+    const { link } = (await list({ action: 'create', title: 'Праздник' }, owner)).body
+    const item = { title: 'Мяч', url: 'https://shop.example/ball', price: null, photo: null }
+    const id = (await list({ action: 'add', item, version: 1 }, owner)).body.items[0].id
+    expect((await list({ action: 'reserve', id, version: 2, link }, guest)).status).toBe(200)
+    const cancel = { action: 'cancel', id, version: 3, link }
+    expect((await list(cancel, stranger)).status).toBe(409)
+    expect((await list({ ...cancel, version: 2 }, owner)).status).toBe(409)
+    const released = await list(cancel, owner)
+    expect(released.status).toBe(200)
+    expect(released.body).toMatchObject({ link, version: 4, items: [{ id, status: 'free' }] })
+    expect((await list({ action: 'close', version: 4 }, owner)).status).toBe(200)
+    expect((await list({ action: 'open', link }, guest)).status).toBe(404)
   })
 
   test('question history survives reopen, concurrent skips and exhaustion, separately per adult and child', async () => {

@@ -7,6 +7,7 @@ import { freeList } from './free-list-api'
 import { shopName } from './model'
 import { trackWishlist } from '@/features/family/max-metrics'
 import { EventBoard } from './EventBoard'
+import { manage, type GiftItem } from './event-api'
 import { Button, Priority, PriorityPicker } from './EventControls'
 import { Invitation } from './Invitation'
 import './gifts.css'
@@ -52,10 +53,36 @@ function Wishlist() {
   const [url, setUrl] = useState(requested.data ?? '')
   const [photo, setPhoto] = useState<string | null>(null)
   const [confirm, setConfirm] = useState('')
+  const [booking, setBooking] = useState<Pick<GiftItem, 'id' | 'title' | 'version'>>()
+  const [closeIssue, setCloseIssue] = useState('')
   const [name, setName] = useState('Мой вишлист')
   const link = list?.link ? location.origin + entry + '#' + list.link : ''
   const owner = !shared && Boolean(link)
   const open = () => ({ action: 'open' as const, limit: 30, ...(shared ? { link: shared } : {}) })
+
+  async function prepareClose() {
+    if (!list?.link || busy) return
+    setBusy(true)
+    setConfirm('close')
+    setCloseIssue('')
+    setBooking(undefined)
+    try {
+      let cursor: string | undefined
+      let outstanding = false
+      do {
+        const page = await manage(undefined, { action: 'open', limit: 30, cursor })
+        const legacy = page.gifts.find(gift => gift.status === 'taken' && !gift.pledges.length)
+        if (legacy) {
+          setBooking({ id: legacy.id, title: legacy.title, version: legacy.version })
+          return
+        }
+        if (page.gifts.some(gift => gift.status !== 'free')) outstanding = true
+        cursor = page.nextCursor ?? undefined
+      } while (cursor)
+      if (outstanding) setCloseIssue('В списке есть договорённости по подаркам. Проверьте их в разделе «Все желания».')
+    } catch { setCloseIssue('Не удалось проверить брони. Попробуйте ещё раз.') }
+    finally { setBusy(false) }
+  }
 
   async function send(action: FreeWishlistAction) {
     setBusy(true)
@@ -76,6 +103,8 @@ function Wishlist() {
       }
       setRevision(value => value + 1)
       setConfirm('')
+      setBooking(undefined)
+      setCloseIssue('')
       if (action.action === 'add' || action.action === 'close') {
         setDraft(false)
         setTitle('')
@@ -84,7 +113,10 @@ function Wishlist() {
         setPhoto(null)
       }
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Не удалось сохранить. Обновите список.')
+      if (owner && (action.action === 'close' || action.action === 'cancel')) {
+        setBooking(undefined)
+        setCloseIssue('Не удалось подтвердить действие. Обновите список и проверьте брони.')
+      } else setNotice(error instanceof Error ? error.message : 'Не удалось сохранить. Обновите список.')
     } finally { setBusy(false) }
   }
   useEffect(() => {
@@ -202,10 +234,17 @@ function Wishlist() {
       {owner && <>
         <a className="wish-enter" href="/api/v1/auth/preview"><Typography as="span" variant="memoryButton">Сохранить в memoLy</Typography></a>
         <Typography as="p" variant="memoryCaption">После входа откройте «Вишлист», выберите ребёнка и нажмите «Из бесплатного списка». Брони и обещанные доли останутся здесь.</Typography>
-        {confirm === 'close' ? <div className="gift-card-actions">
-          <button className="gift-button gift-button--danger" disabled={busy} onClick={() => void send({ action: 'close', version: list.version })}><Typography as="span" variant="memoryButton">Удалить список и все брони</Typography></button>
-          <button className="gift-button" onClick={() => setConfirm('')}><Typography as="span" variant="memoryButton">Оставить</Typography></button></div>
-          : <button className="gift-link-button" onClick={() => setConfirm('close')}><Typography as="span" variant="memoryButton">Закрыть список</Typography></button>}
+        {confirm === 'close' ? <div className="wish-fields">
+          <Typography as="p" variant="memoryBody" role="status">{busy ? 'Проверяем список…' : closeIssue || (booking
+            ? `Гость забронировал «${booking.title}». Договоритесь с ним об отмене. Снятие брони оставит список открытым.`
+            : 'У гостей больше не будет доступа. Удалённый список нельзя восстановить.')}</Typography>
+          <div className="gift-card-actions">
+            {!busy && !closeIssue && (booking
+              ? <Button kind="danger" onClick={() => void send({ action: 'cancel', id: booking.id, version: booking.version, link: list.link! })}>Снять бронь</Button>
+              : <Button kind="danger" onClick={() => void send({ action: 'close', version: list.version })}>Удалить список</Button>)}
+            <Button disabled={busy} onClick={() => setConfirm('')}>Оставить</Button>
+          </div>
+        </div> : <Button kind="link" disabled={busy} onClick={() => void prepareClose()}>Закрыть список</Button>}
       </>}
     </>}
     {!owner && shared && <a className="wish-enter" href={entry}><Typography as="span" variant="memoryButton">Создать свой вишлист</Typography></a>}

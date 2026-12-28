@@ -81,7 +81,9 @@ export function freeWishlistRoutes(db: DbClient, origin: string, metadata: GiftM
         if (row.version !== action.version) throw conflict()
         const where = { ownerHash: row.ownerHash, version: row.version, linkHash: row.linkHash }
         if (action.action === 'close') {
-          if (occupied.size) throw conflict()
+          if (occupied.size || items.some(item => item.holder)) {
+            throw new AppError(409, 'CONFLICT', 'Сначала завершите договорённости по подаркам.')
+          }
           if (!(await lists.deleteMany({ where })).count) throw conflict()
           return null
         }
@@ -97,10 +99,14 @@ export function freeWishlistRoutes(db: DbClient, origin: string, metadata: GiftM
             if (item.holder) throw conflict()
             await tx.giftPlan.deleteMany({ where: { giftId: item.id, ownerHash } })
             items.splice(index, 1)
-          }
-          else {
-            if (row.ownerHash === ownerHash || (action.action === 'reserve' ? item.holder !== null : item.holder !== holder)) throw conflict()
-            item.holder = action.action === 'reserve' ? holder : null
+          } else if (action.action === 'reserve') {
+            if (row.ownerHash === ownerHash || item.holder !== null) throw conflict()
+            item.holder = holder
+          } else {
+            // A guest may lose the original cookie or link. The list owner can
+            // then release this booking explicitly, never as part of closing.
+            if (!item.holder || (item.holder !== holder && row.ownerHash !== ownerHash)) throw conflict()
+            item.holder = null
           }
         }
         if (!(await lists.updateMany({ where, data: { items, version: { increment: 1 } } })).count) throw conflict()
@@ -112,7 +118,8 @@ export function freeWishlistRoutes(db: DbClient, origin: string, metadata: GiftM
       const page = paged && action.action === 'open' ? items.slice(start, start + (action.limit ?? 30)) : items
       return freeWishlistSchema.parse({
         title: row.title, expiresAt: row.expiresAt.toISOString(), version: row.version,
-        ...(link ? {} : { link: linkFor(row.legacySeed ?? row.expiresAt) }),
+        ...(!link || (action.action === 'cancel' && row.ownerHash === ownerHash)
+          ? { link: linkFor(row.legacySeed ?? row.expiresAt) } : {}),
         ...(paged ? { nextCursor: start + page.length < items.length ? page.at(-1)?.id : null } : {}),
         items: page.map(({ holder: by, priority, ...item }) => ({
           ...item, ...(paged ? { priority: priority ?? 'normal' } : {}),
