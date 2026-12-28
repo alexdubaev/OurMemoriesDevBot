@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { giftMetadataResponseSchema, giftUrlSchema, type FreeList, type GiftPriority, type FreeWishlistAction } from '@web-app-demo/contracts'
 import { Typography } from '@/components/typography'
+import { ThemeProvider } from '@/features/theme'
 import { WebpIcon } from '@/components/WebpIcon'
 import { isSafeExternalLink } from '@/platform/external-link'
 import { freeList } from './free-list-api'
 import { shopName } from './model'
-import { trackWishlist } from '@/features/family/max-metrics'
+import { trackWishlist } from '@/features/family'
 import { EventBoard } from './EventBoard'
 import { manage, type GiftItem } from './event-api'
 import { Button, Priority, PriorityPicker } from './EventControls'
@@ -37,7 +38,7 @@ export function FreeWishlist() {
     window.addEventListener('hashchange', reload)
     return () => window.removeEventListener('hashchange', reload)
   }, [])
-  return fragment.startsWith('event=') ? <Invitation token={fragment.slice(6)}/> : <Wishlist />
+  return <ThemeProvider>{fragment.startsWith('event=') ? <Invitation token={fragment.slice(6)}/> : <Wishlist />}</ThemeProvider>
 }
 
 function Wishlist() {
@@ -149,7 +150,7 @@ function Wishlist() {
 
   return <main className="gifts-page wish-standalone">
     <header className="gifts-header">
-      <Typography as="h1" variant="memoryScreen">{list?.title ?? (shared ? 'Вишлист' : 'Что подарить?')}</Typography>
+      <Typography as="h1" variant="memoryScreen" className="gifts-title">{list?.title ?? (shared ? 'Вишлист' : 'Что подарить?')}</Typography>
       <Typography as="p" variant="memoryCaption" tone="muted">{list
         ? (owner ? 'Управлять списком можно в этом браузере.' : 'Выберите подарок. Бронь сохранится в этом браузере.')
         : shared ? 'Гостевой доступ' : 'Соберите подарки из разных магазинов и отправьте близким одну ссылку.'}</Typography>
@@ -194,7 +195,7 @@ function Wishlist() {
           <button className="gift-button" type="button" disabled={busy} onClick={() => setDraft(false)}><Typography as="span" variant="memoryButton">Отмена</Typography></button>
         </div>
       </form>}
-      {owner && <EventBoard canEdit added={added} revision={revision}
+      {owner && <EventBoard creating={draft} canEdit added={added} revision={revision}
         onCreate={() => { setDraft(true); window.scrollTo(0, 0) }}
         onDenied={() => { setList(undefined); setNotice('Доступ к управлению закрыт. Повторите вход в TEST.') }}
         onVersion={version => setList(prev => prev ? { ...prev, version } : prev)}

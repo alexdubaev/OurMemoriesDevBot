@@ -1,8 +1,8 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import type { GiftInvitationAction, GiftInvitationPage } from '@web-app-demo/contracts'
 import { Typography as Text } from '@/components/typography'
-import { trackWishlist } from '@/features/family/max-metrics'
-import { Postcard, postcardText } from '@/features/postcards'
+import { trackWishlist } from '@/features/family'
+import { Postcard } from '@/features/postcards'
 import {
   appendPage, conflict, failure, idempotentRequest, invitationEntry, money, parseRubles, postcard,
   rubles, statusOf, unavailable, visit, type GuestItem,
@@ -31,7 +31,7 @@ export function Invitation({ token }: { token: string }) {
   const pending = useRef<AbortController | null>(null)
   const background = useRef<AbortController | null>(null)
   const list = useRef<HTMLElement>(null)
-  const card = useMemo(() => page && postcard(page.card), [page])
+  const card = useMemo(() => page && postcard(page.card, token), [page, token])
   const active = page?.gifts.find(gift => gift.id === draft?.giftId)
 
   async function load(action?: Booking | 'more', quiet = false) {
@@ -199,25 +199,23 @@ export function Invitation({ token }: { token: string }) {
   if (revoked) return <main className="gifts-page wish-standalone"><Text role="alert" variant="memoryBody">{unavailable}</Text></main>
   return <main className="gifts-page wish-standalone wish-invitation">
     {card && <>
+      <header className="gifts-header">
+        <Text as="h1" variant="memoryScreen" className="gifts-title">{card.title}</Text>
+        <Text variant="memoryCaption" tone="muted">{[card.occasion, card.date && new Date(card.date).toLocaleDateString('ru-RU', {
+          timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric',
+        })].filter(Boolean).join(' · ')}</Text>
+      </header>
       <Postcard data={card}/>
-      <Text as="h1" variant="memoryScreen" className="sr-only">{postcardText(card)}</Text>
       <Button kind="primary" onClick={() => list.current?.scrollIntoView()}>Посмотреть желания</Button>
     </>}
     <section ref={list} className="wish-fields">
-      <div className="gift-card-actions">
+      <div className="gift-card-actions wish-section">
         <Text as="h2" variant="memoryEmptyTitle">Желания</Text>
         <Button kind="link" disabled={busy} onClick={() => void load()}>Обновить</Button>
       </div>
       {busy && !page && <Text variant="memoryBody">Открываем приглашение…</Text>}
       {issue && !active && <Text variant="memoryBody" role="alert">{issue}</Text>}
       {success && <Text className="gifts-notice" variant="memoryBody" role="status">{success}</Text>}
-      {suggest && <div className="wish-fields">
-        <Text variant="memoryBody">А у вас скоро праздник? Создайте свой вишлист бесплатно и без регистрации</Text>
-        <div className="gift-card-actions">
-          <a className="wish-enter" href={invitationEntry} target="_blank" rel="noopener noreferrer"><Text variant="memoryButton">Создать свой вишлист</Text></a>
-          <Button kind="link" onClick={() => { setSuggest(false); trackWishlist('decline') }}>Закрыть</Button>
-        </div>
-      </div>}
       {page?.gifts.length === 0 && <Text variant="memoryBody">Пока нет желаний.</Text>}
       <ul className="gifts-list">{page?.gifts.map(gift => <li className="gift-card" key={gift.id}>
         <Product gift={gift}/>
@@ -225,15 +223,22 @@ export function Invitation({ token }: { token: string }) {
         {gift.mine?.amount && <Text variant="memoryBodyMedium">Ваша доля {money(gift.mine.amount)}</Text>}
         <div className="wish-fields">{draft?.giftId === gift.id ? renderEditor(gift, draft) : gift.status !== 'purchased' && <div className="gift-card-actions">
           {gift.mine ? <>
-            {gift.mine.amount && <Button disabled={busy} onClick={() => begin(gift, 'pledge')}>Изменить долю</Button>}
-            <Button disabled={busy} onClick={() => begin(gift, 'cancel')}>{gift.mine.amount ? 'Отменить долю' : 'Снять бронь'}</Button>
+            {gift.mine.amount && <Button kind="primary" disabled={busy} onClick={() => begin(gift, 'pledge')}>Изменить долю</Button>}
+            <Button kind="link" disabled={busy} onClick={() => begin(gift, 'cancel')}>{gift.mine.amount ? 'Отменить долю' : 'Снять бронь'}</Button>
           </> : <>
             {gift.status === 'free' && <Button kind="primary" disabled={busy} onClick={() => begin(gift, 'reserve')}>Подарю сам</Button>}
-            {gift.plan && gift.status !== 'taken' && gift.plan.remaining > 0 && <Button disabled={busy} onClick={() => begin(gift, 'pledge')}>Участвовать</Button>}
+            {gift.plan && gift.status !== 'taken' && gift.plan.remaining > 0 && <Button kind={gift.status === 'free' ? 'link' : 'primary'} disabled={busy} onClick={() => begin(gift, 'pledge')}>Участвовать</Button>}
           </>}
         </div>}</div>
       </li>)}</ul>
       {page?.nextCursor && <Button disabled={busy} onClick={() => void load('more')}>Показать ещё</Button>}
+      {suggest && <div className="wish-fields">
+        <Text variant="memoryBody">А у вас скоро праздник? Создайте свой вишлист бесплатно и без регистрации</Text>
+        <div className="gift-card-actions">
+          <a className="wish-enter" href={invitationEntry} target="_blank" rel="noopener noreferrer"><Text variant="memoryButton">Создать свой вишлист</Text></a>
+          <Button kind="link" onClick={() => { setSuggest(false); trackWishlist('decline') }}>Закрыть</Button>
+        </div>
+      </div>}
     </section>
   </main>
 }

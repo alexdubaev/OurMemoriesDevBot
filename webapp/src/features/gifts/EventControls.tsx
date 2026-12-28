@@ -1,6 +1,8 @@
 import type { GiftPriority } from '@web-app-demo/contracts'
 import type { ComponentProps } from 'react'
 import { Typography as Text } from '@/components/typography'
+import { astryxGiftCover } from '@/components/astryx-icon-manifest'
+import { WebpIcon } from '@/components/WebpIcon'
 import { isSafeExternalLink } from '@/platform/external-link'
 import { money, type GuestItem } from './event-api'
 import { shopName } from './model'
@@ -10,9 +12,7 @@ const priorities = { high: 'Очень хочется', normal: 'Будем ра
 
 export function Priority({ value }: { value: GiftPriority }) {
   return <Text as="span" variant="memoryCaption" className="wish-priority" data-priority={value}>
-    {value === 'high' && <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true">
-      <path d="M12 21C9 18 2 14 2 8a5.6 5.6 0 0 1 10-3.5A5.6 5.6 0 0 1 22 8c0 6-7 10-10 13Z"/>
-    </svg>}{priorities[value]}
+    {value === 'high' && <WebpIcon name="heart-filled" decorative size={17}/>}{priorities[value]}
   </Text>
 }
 
@@ -43,13 +43,13 @@ export function Field({ children, ...props }: ComponentProps<'input'>) {
 
 export function Product({ gift, photo }: { gift: GuestItem; photo?: string | null }) {
   return <a className="wish-product" href={isSafeExternalLink(gift.url) ? gift.url : undefined} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
-    {photo && <span className="gift-card-photo"><img alt="" src={'data:image/webp;base64,' + photo} /></span>}
+    <span className="gift-card-photo"><img alt="" src={photo ? 'data:image/webp;base64,' + photo : astryxGiftCover.url} /></span>
     <span className="gift-card-body">
+      <Text as="span" className="gift-card-title" variant="memoryBodyMedium">{gift.title}</Text>
+      <Text as="span" className="gift-card-meta" variant="memoryCaption">{[gift.price, shopName(gift.url)].filter(Boolean).join(' · ')}</Text>
       <Priority value={gift.priority}/>
-      <Text as="span" variant="memoryBodyMedium">{gift.title}</Text>
-      <Text as="span" variant="memoryCaption">{[gift.price, shopName(gift.url)].filter(Boolean).join(' · ')}</Text>
-      <Text as="span" variant="memoryButton" className="wish-shop">В магазин</Text>
     </span>
+    <WebpIcon name="chevron" size={16} label="В магазин"/>
   </a>
 }
 

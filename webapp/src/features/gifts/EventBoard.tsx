@@ -1,7 +1,7 @@
 import type { GiftEventAction, GiftEventPage } from '@web-app-demo/contracts'
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Typography as Text } from '@/components/typography'
-import { trackWishlist } from '@/features/family/max-metrics'
+import { trackWishlist } from '@/features/family'
 import { Postcard, PostcardActions } from '@/features/postcards'
 import { EventEditor } from './EventEditor'
 import { Button, Product } from './EventControls'
@@ -12,7 +12,7 @@ import {
 
 type Props = {
   source?: FamilySource; childName?: string; birthday?: Birthday; birthdayStart?: Birthday; onBirthdayHandled?: () => void
-  active?: boolean; canEdit: boolean; revision: number; added?: string; onCreate: () => void
+  creating?: boolean; active?: boolean; canEdit: boolean; revision: number; added?: string; onCreate: () => void
   onDenied: () => void; onVersion?: (version: number) => void; children?: ReactNode; renderRemove?: (gift: GiftItem) => ReactNode
   renderFamily?: (gift: GiftItem, details: ReactNode, busy: boolean) => ReactNode
 }
@@ -59,7 +59,7 @@ function Sharing({ event, busy, perform, edit }: {
   </section>
 }
 
-export function EventBoard({ source, childName, birthday, birthdayStart, onBirthdayHandled, active = true, canEdit,
+export function EventBoard({ source, childName, birthday, birthdayStart, onBirthdayHandled, creating, active = true, canEdit,
   revision, added, onCreate, onDenied, onVersion, children, renderFamily, renderRemove }: Props) {
   const [page, setPage] = useState<GiftEventPage>()
   const [editing, setEditing] = useState<{ initial: SelectedEvent | null; suggestion?: Birthday }>()
@@ -161,7 +161,7 @@ export function EventBoard({ source, childName, birthday, birthdayStart, onBirth
   const archived = page?.events.filter(item => item.state === 'archived' || item.state === 'closed') ?? []
   const current = page?.events.filter(item => item.state !== 'archived' && item.state !== 'closed') ?? []
   return <section className="wish-fields" ref={section}>
-    {page && editing && canEdit ? <EventEditor initial={editing.initial} birthday={editing.suggestion ?? birthday}
+    {page && editing && canEdit ? <EventEditor suspended={!active || !!creating} initial={editing.initial} birthday={editing.suggestion ?? birthday}
       childName={childName} source={source} gifts={list} added={added} onCreate={onCreate}
       more={!!page.nextCursor} onMore={more} busy={busy} issue={issue} save={input => void send(input)} onCancel={() => open(editing.initial?.id)}/>
       : <>

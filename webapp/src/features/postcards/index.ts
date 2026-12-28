@@ -1,5 +1,6 @@
 export { Postcard } from './Postcard'
-export { PostcardEditor, type PostcardEditorProps } from './PostcardEditor'
+export { PostcardScreen } from './PostcardScreen'
+export { PostcardEditor, PostcardFields, type PostcardEditorProps, type PhotoLibraryProps } from './PostcardEditor'
 export { PostcardActions } from './PostcardActions'
 export { templates, getTemplate, seriesNames, type PostcardData, type Template } from './catalog'
 export { postcardText } from './caption'

@@ -31,23 +31,27 @@ export function PostcardActions({ data }: { data: PostcardData }) {
   }, [data, format])
 
   const file = result && result.source === data && result.format === format ? result.file : undefined
-  const text = file ? postcardText(data) : ''
+  let text = ''
+  try {
+    text = postcardText(data)
+  } catch {
+    // Invalid invitation URLs must never reach the clipboard, system share or a QR code.
+    text = ''
+  }
   const copy = async (value: string) => {
     try {
       await navigator.clipboard.writeText(value)
-      setNotice(value === data.url ? 'Ссылка скопирована.' : 'Текст скопирован. Открытку можно сохранить отдельно.')
+      setNotice(value === data.url ? 'Ссылка скопирована.' : 'Текст скопирован.')
     } catch {
       setNotice('Выделите текст выше и скопируйте вручную.')
     }
   }
   const share = async () => {
-    if (!file) return
+    if (!text) return
     if (!navigator.share) return copy(text)
     try {
-      const files = [file]
-      if (navigator.canShare?.({ files, text })) await navigator.share({ files, text })
-      else if (data.url) await navigator.share({ text })
-      else return copy(text)
+      if (file && navigator.canShare?.({ files: [file], text })) await navigator.share({ files: [file], text })
+      else await navigator.share({ text })
       setNotice('')
     } catch (error) {
       if (!(error instanceof DOMException && error.name === 'AbortError')) await copy(text)
@@ -66,14 +70,14 @@ export function PostcardActions({ data }: { data: PostcardData }) {
       </select>
     </label>
     <Postcard data={data} format={format} />
-    {file && <>
-      <Text variant="bodySmMedium">{data.photo ? 'В открытке будут фотография и этот текст' : 'Получатели увидят этот текст'}</Text>
+    {text && <>
+      <Text variant="bodySmMedium">{file && data.photo ? 'В открытке будут фотография и этот текст' : 'Текст для отправки'}</Text>
       <Text variant="bodySm" className="pc-copy">{text}</Text>
       {data.url && <Text variant="bodySm">Общую ссылку можно переслать. Уже сохранённые картинки останутся у получателей.</Text>}
       <div className="pc-row">
-        <button type="button" className="pc-primary" onClick={share}><Text variant="label">Поделиться</Text></button>
+        <button type="button" className="pc-primary" onClick={share}><Text variant="label">{file ? 'Поделиться' : 'Поделиться текстом'}</Text></button>
         {data.url && <button type="button" onClick={() => copy(data.url!)}><Text variant="label">Скопировать ссылку</Text></button>}
-        <button type="button" onClick={() => save(file, file.name)}><Text variant="label">Сохранить открытку</Text></button>
+        {file && <button type="button" onClick={() => save(file, file.name)}><Text variant="label">Сохранить открытку</Text></button>}
         {data.url && (['png', 'svg'] as const).map((kind) =>
           <button type="button" key={kind} onClick={async () => {
             try { save(await exportQr(data.url!, kind), 'memoLy-qr.' + kind) }

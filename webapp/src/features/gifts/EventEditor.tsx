@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GiftEventAction, GiftEventCard, GiftPriority } from '@web-app-demo/contracts'
 import { Typography as Text } from '@/components/typography'
-import { PostcardEditor, type PostcardData } from '@/features/postcards'
+import { Postcard, PostcardEditor, PostcardFields, PostcardScreen, type PostcardData } from '@/features/postcards'
 import { Button, Check, Field, PriorityPicker } from './EventControls'
 import { FamilyPhotoPicker } from './FamilyPhotoPicker'
 import { occasions, postcard, type Birthday, type FamilySource, type GiftItem, type SelectedEvent } from './event-api'
@@ -9,21 +9,21 @@ import { occasions, postcard, type Birthday, type FamilySource, type GiftItem, t
 const series = { birthday: 'birthday', newYear: 'winter', birth: 'birth', christening: 'christening', other: 'custom' }
 export type SaveEvent = Omit<Extract<GiftEventAction, { action: 'save' }>, 'requestId'>
 
-export function EventEditor({ initial, birthday, childName, source, gifts, more, onMore, onCreate, added, busy, onCancel, save, issue }: {
-  initial: SelectedEvent | null; birthday?: Birthday; childName?: string; source?: FamilySource
+export function EventEditor({ suspended, initial, birthday, childName, source, gifts, more, onMore, onCreate, added, busy, onCancel, save, issue }: {
+  suspended: boolean; initial: SelectedEvent | null; birthday?: Birthday; childName?: string; source?: FamilySource
   gifts: GiftItem[]; more: boolean; onMore: () => void; onCreate: () => void; added?: string
   busy: boolean; onCancel: () => void; save: (input: SaveEvent) => void; issue: string
 }) {
   const [occasion, setOccasion] = useState<GiftEventCard['occasion']>(initial?.card.occasion ?? 'birthday')
-  const [data, setData] = useState<PostcardData>(() => initial ? postcard(initial.card) : {
+  const [data, setData] = useState<PostcardData>(() => initial ? postcard(initial.card, initial.active && initial.state === 'published' ? initial.token : null) : {
     templateId: 'birthday-1', title: childName || 'Приглашаем на праздник', occasion: occasions.birthday, message: '',
   })
   const [timezone, setTimezone] = useState(initial?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
   const [confirmed, setConfirmed] = useState(false)
   const [consent, setConsent] = useState(initial?.photoConsent ?? false)
   const [selected, setSelected] = useState(() => new Map(initial?.items.map(item => [item.giftId, item.priority])))
-  const [picking, setPicking] = useState(false)
-  const resolve = useRef<((value: Blob | null) => void) | null>(null)
+  const [details, setDetails] = useState<{ data: PostcardData; occasion: GiftEventCard['occasion']; timezone: string; confirmed: boolean }>()
+  const [choices, setChoices] = useState<typeof selected>()
   const alreadyAdded = useRef(added)
   useEffect(() => {
     if (added && added !== alreadyAdded.current) {
@@ -31,18 +31,18 @@ export function EventEditor({ initial, birthday, childName, source, gifts, more,
       setSelected(prev => new Map(prev).set(added, null))
     }
   }, [added])
-  useEffect(() => () => { resolve.current?.(null) }, [])
   function select(id: string, value: GiftPriority | null | undefined) {
-    const next = new Map(selected)
+    const next = new Map(choices)
     if (value === undefined) next.delete(id)
     else next.set(id, value)
-    setSelected(next)
+    setChoices(next)
   }
   let error = ''
   if (!data.title.trim() || !data.date || !data.occasion?.trim()) error = 'Укажите повод, заголовок и дату.'
   else if (data.age && (!/^\d{1,3}$/.test(data.age) || Number(data.age) > 150)) error = 'Укажите возраст от 0 до 150 лет или оставьте поле пустым.'
   else if (!source && !initial && !confirmed) error = 'Подтвердите часовой пояс.'
-  if (!source && timezone) {
+  if (!source) {
+    if (!timezone.trim()) error = 'Укажите часовой пояс.'
     try { new Intl.DateTimeFormat('ru', { timeZone: timezone }) } catch { error = 'Проверьте часовой пояс, например Europe/Moscow.' }
   }
   function submit(publish: boolean) {
@@ -56,59 +56,78 @@ export function EventEditor({ initial, birthday, childName, source, gifts, more,
       items: [...selected].map(([giftId, priority]) => ({ giftId, priority })),
     })
   }
-  return <section className="wish-fields">
-    <div className="gift-card-actions">
-      <Text as="h2" variant="memoryEmptyTitle">{initial ? 'Изменить событие' : 'Новое событие'}</Text>
-      <Button kind="link" disabled={busy} onClick={onCancel}>Отмена</Button>
-    </div>
-    <label className="gift-field"><Text variant="memoryMeta">Вид события</Text>
-      <select value={occasion} disabled={busy} onChange={event => {
-        const value = event.target.value as GiftEventCard['occasion']
-        setOccasion(value)
-        setData({ ...data, templateId: series[value] + '-1', occasion: value === 'other' ? '' : occasions[value] })
-      }}>
-        {Object.entries(occasions).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-      </select>
-    </label>
-    {occasion === 'birthday' && birthday && <>
-      <Text variant="memoryBody">Ближайший день рождения — {new Date(birthday.date).toLocaleDateString('ru-RU', { timeZone: 'UTC' })}. Возраст — {birthday.age}.</Text>
-      <div className="gift-card-actions">
-        <Button onClick={() => setData({ ...data, date: birthday.date })}>Выбрать дату</Button>
-        <Button onClick={() => setData({ ...data, age: String(birthday.age) })}>Добавить возраст</Button>
+  return <PostcardScreen title={initial ? 'Изменить событие' : 'Новое событие'} className="wish-compose"
+    suspended={suspended} back={() => { if (!busy) onCancel() }} actions={<>
+      {(error || issue) && <Text role={issue ? 'alert' : 'status'} variant="memoryCaption">{issue || error}</Text>}
+      <div className="wish-save">
+        {initial?.state !== 'published' && <Button disabled={!!error || busy} onClick={() => submit(false)}>Сохранить черновик</Button>}
+        <Button kind="primary" disabled={!!error || !selected.size || busy} onClick={() => submit(true)}>
+          {initial?.state === 'published' ? 'Сохранить изменения' : 'Опубликовать'}
+        </Button>
       </div>
-    </>}
-    <PostcardEditor data={data} series={[series[occasion]]}
-      onChange={next => { if (next.photo !== data.photo) setConsent(false); setData(next) }}
-      onPickFamilyPhoto={source ? () => new Promise(done => { resolve.current = done; setPicking(true) }) : undefined}/>
-    {source && picking && <FamilyPhotoPicker source={source} finish={value => {
-      resolve.current?.(value); resolve.current = null; setPicking(false)
-    }}/>}
+    </>}>
+    <PostcardEditor data={data} series={[series[occasion]]} onChange={setData}
+      onPhotoChange={photo => { setConsent(false); setData({ ...data, photo }) }}
+      onDetails={() => setDetails({ data, occasion, confirmed, timezone })}
+      library={source ? props => <FamilyPhotoPicker source={source} {...props}/> : undefined}/>
     {data.photo && <Check checked={consent} onChange={event => setConsent(event.target.checked)}>
-      Разрешаю показать копию фото всем, у кого есть приглашение. Сохранённые снимки останутся у гостей.
+      Разрешаю показать копию фото всем, у кого есть приглашение
     </Check>}
     {data.photo && !consent && <Text variant="memoryCaption">Гости получат открытку без фотографии.</Text>}
-    {!source && !initial && <>
-      <Field value={timezone} maxLength={80} onChange={event => { setTimezone(event.target.value); setConfirmed(false) }}>Часовой пояс</Field>
-      <Check checked={confirmed} disabled={!timezone} onChange={event => setConfirmed(event.target.checked)}>Подтверждаю часовой пояс</Check>
-    </>}
-    <Text as="h3" variant="memoryEmptyTitle">Выбрано желаний — {selected.size}</Text>
-    <Text variant="memoryCaption">Приоритет можно изменить только для этого события. Снятые желания останутся в общем списке.</Text>
-    <Button onClick={onCreate} disabled={busy}>Добавить новое желание</Button>
-    {gifts.map(item => <div key={item.id} className="wish-choice">
-      <Check disabled={busy || (item.status === 'gifted' && !selected.has(item.id))} checked={selected.has(item.id)}
-        onChange={event => select(item.id, event.target.checked ? null : undefined)}>{item.title}</Check>
-      <Text variant="memoryCaption">{[item.price, item.status === 'gifted' ? 'Подарено' : new URL(item.url).hostname].filter(Boolean).join(' · ')}</Text>
-      {selected.has(item.id) && <PriorityPicker value={selected.get(item.id) ?? null} disabled={busy}
-        onChange={value => select(item.id, value)} inherit={() => select(item.id, null)}/>}
-    </div>)}
-    {more && <Button disabled={busy} onClick={onMore}>Показать ещё</Button>}
-    {!selected.size && <Text variant="memoryCaption">Для публикации выберите хотя бы одно желание. Черновик можно сохранить пустым.</Text>}
-    <Text variant="memoryCaption">Гости увидят заголовок, дату, личные слова, выбранные желания и указанный возраст. Общую ссылку можно переслать.</Text>
-    {(error || issue) && <Text role={issue ? 'alert' : 'status'} variant="memoryBody">{issue || error}</Text>}
-    <Button kind="primary" disabled={!!error || !selected.size || busy} onClick={() => submit(true)}>
-      {initial?.state === 'published' ? 'Сохранить изменения' : 'Опубликовать'}
+    <Button disabled={busy} onClick={() => setChoices(new Map(selected))}>
+      {selected.size ? 'Желания · ' + selected.size : 'Выбрать желания'}
     </Button>
-    {initial?.state !== 'published' && <Button disabled={!!error || busy} onClick={() => submit(false)}>Сохранить черновик</Button>}
-    <Button kind="link" disabled={busy} onClick={onCancel}>Отмена</Button>
-  </section>
+    <Text variant="memoryCaption">Гости увидят открытку и выбранные желания. Ссылку можно переслать{data.photo && consent ? ', а фото сохранить' : ''}.</Text>
+    {details && <PostcardScreen title="Текст и дата" className="wish-details" back={() => setDetails(undefined)}
+      actions={<Button kind="primary" onClick={() => {
+        setData(details.data)
+        setOccasion(details.occasion)
+        setTimezone(details.timezone)
+        setConfirmed(details.confirmed)
+        setDetails(undefined)
+      }}>Готово</Button>}>
+      <Postcard data={details.data}/>
+      <div className="wish-fields">
+        <label className="gift-field"><Text variant="memoryMeta">Вид события</Text>
+          <select value={details.occasion} disabled={busy} onChange={event => {
+            const value = event.target.value as GiftEventCard['occasion']
+            setDetails({ ...details, occasion: value, data: { ...details.data,
+              templateId: value === occasion ? data.templateId : series[value] + '-1', occasion: value === 'other' ? '' : occasions[value] } })
+          }}>
+            {Object.entries(occasions).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>
+        {details.occasion === 'birthday' && birthday && <>
+          <div className="gift-card-actions">
+            <Button onClick={() => setDetails({ ...details, data: { ...details.data, date: birthday.date } })}>Дата · {new Date(birthday.date).toLocaleDateString('ru-RU', { timeZone: 'UTC' })}</Button>
+            <Button onClick={() => setDetails({ ...details, data: { ...details.data, age: String(birthday.age) } })}>Возраст · {birthday.age}</Button>
+          </div>
+        </>}
+        <PostcardFields data={details.data} onChange={next => setDetails({ ...details, data: next })}/>
+        {!source && !initial && <>
+          <Field value={details.timezone} maxLength={80}
+            onChange={event => setDetails({ ...details, timezone: event.target.value, confirmed: false })}>Часовой пояс</Field>
+          <Check checked={details.confirmed} disabled={!details.timezone}
+            onChange={event => setDetails({ ...details, confirmed: event.target.checked })}>Подтверждаю часовой пояс</Check>
+        </>}
+      </div>
+    </PostcardScreen>}
+    {choices && <PostcardScreen title={'Желания · ' + choices.size} back={() => setChoices(undefined)} actions={
+      <Button kind="primary" disabled={busy} onClick={() => { setSelected(choices); setChoices(undefined) }}>Готово</Button>
+    }>
+      <div className="wish-fields">
+        <Button onClick={() => { setSelected(choices); setChoices(undefined); onCreate() }} disabled={busy}>Добавить новое желание</Button>
+        <Text variant="memoryCaption">Приоритет меняется только для этого события. Снятые желания останутся в общем списке.</Text>
+        {gifts.map(item => <div key={item.id} className="wish-choice">
+          <Check disabled={busy || (item.status === 'gifted' && !choices.has(item.id))} checked={choices.has(item.id)}
+            onChange={event => select(item.id, event.target.checked ? null : undefined)}>{item.title}</Check>
+          <Text variant="memoryCaption">{[item.price, item.status === 'gifted' ? 'Подарено' : new URL(item.url).hostname].filter(Boolean).join(' · ')}</Text>
+          {choices.has(item.id) && <PriorityPicker value={choices.get(item.id) ?? null} disabled={busy}
+            onChange={value => select(item.id, value)} inherit={() => select(item.id, null)}/>}
+        </div>)}
+        {more && <Button disabled={busy} onClick={onMore}>Показать ещё</Button>}
+        {issue && <Text role="alert" variant="memoryBody">{issue}</Text>}
+      </div>
+    </PostcardScreen>}
+  </PostcardScreen>
 }

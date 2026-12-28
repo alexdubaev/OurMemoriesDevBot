@@ -63,7 +63,7 @@ export function ImportWishlist({ source, name, refresh }: {
         abort.signal.throwIfAborted()
         setNotice('Переносим ' + (index + 1) + ' из ' + preview.missing.length)
         const image = item.freePhoto ? new File([Uint8Array.from(atob(item.freePhoto), c => c.charCodeAt(0))], 'gift.webp', { type: 'image/webp' })
-          : await fetchGiftFallbackIcon(abort.signal, 'v2')
+          : await fetchGiftFallbackIcon(abort.signal)
         const identity = item.id + ':' + current.version
         const attempt = attempts.current.get(identity) ?? { key: crypto.randomUUID() }
         attempts.current.set(identity, attempt)

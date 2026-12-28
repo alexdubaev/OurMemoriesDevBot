@@ -12,7 +12,7 @@ import { isActivePrivateCacheIdentity, privateCacheIdentityGeneration, privateFa
 
 import { cancelGiftReservation, deleteGift, markGiftBought, reserveGift, unmarkGiftBought } from './api'
 import { GiftCard, type GiftActionKind } from './GiftCard'
-import { maxPreview, trackWishlist } from '@/features/family/max-metrics'
+import { maxPreview, trackWishlist } from '@/features/family'
 import { EventBoard } from './EventBoard'
 import { nextBirthday, type Birthday, type GiftItem } from './event-api'
 import { ImportWishlist } from './ImportWishlist'
@@ -266,7 +266,7 @@ export function GiftsPage({
       ) : null}
       {notice ? <Typography aria-live="polite" as="p" className="gifts-notice" role="status" variant="memoryCaption">{notice}</Typography> : null}
 
-      {maxPreview ? <EventBoard key={scopeKey + child.id + currentUserId + role} active={active} canEdit={role === 'full'}
+      {maxPreview ? <EventBoard creating={!!form} key={scopeKey + child.id + currentUserId + role} active={active} canEdit={role === 'full'}
         revision={revision} added={added} onCreate={create} onDenied={onAccessLost}
         childName={child.name} birthday={nextBirthday(child.birthDate, timeZone)}
         birthdayStart={birthdayHint?.childId === child.id ? birthdayHint : undefined} onBirthdayHandled={onBirthdayHandled}
@@ -326,7 +326,7 @@ export function GiftsPage({
           <button aria-controls="gifts-bought-list" aria-expanded={boughtOpen} className="gifts-bought-toggle" onClick={() => setBoughtOpen((value) => !value)} type="button">
             <Typography as="span" variant="memoryBodyMedium">Подарено ({bought.length})</Typography>
             <span aria-hidden="true" className="gifts-bought-chevron" data-open={boughtOpen}>
-              <WebpIcon decorative monochrome name="chevron" size={18} />
+              <WebpIcon decorative name="chevron" size={18} />
             </span>
           </button>
           {boughtOpen ? <ul className="gifts-list" id="gifts-bought-list">{bought.map((gift) => <li key={gift.id}>{renderCard(gift, 'bought')}</li>)}</ul> : null}

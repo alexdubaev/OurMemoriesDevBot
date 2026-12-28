@@ -1,4 +1,4 @@
-import { useContext, useEffect, useId, useRef, useState, type ChangeEvent, type ClipboardEvent, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type ChangeEvent, type ClipboardEvent, type FormEvent } from 'react'
 import { giftUrlSchema, type CreateGiftRequest, type GiftDto, type GiftPriority, type GiftMetadataResponse, type UpdateGiftRequest } from '@web-app-demo/contracts'
 
 import { MemolyBottomSheet } from '@/components/MemolyBottomSheet'
@@ -8,7 +8,6 @@ import { fetchGiftFallbackIcon } from './fallback-photo'
 import { DrawerDescription, DrawerTitle } from '@/components/ui/drawer'
 import { createIdempotencyKey, validateSize, verifyComposerFile } from '@/features/composer'
 import { uploadFamilyPhoto } from '@/features/family'
-import { UiVersionContext } from '@/features/ui-version'
 import { ApiRequestError, type AuthenticatedTransport } from '@/platform/api'
 import { usePrivateImageUrl } from '@/platform/media/use-private-image-url'
 
@@ -55,7 +54,6 @@ export function GiftFormSheet({ open, onClose, target, ...props }: GiftFormSheet
 }
 
 function GiftFormBody({ accountId, childId, familyId, onBusyChange, onClose, onSaved, onStale, scopeKey, target, transport }: Omit<GiftFormSheetProps, 'open' | 'target'> & { target: GiftFormTarget; onBusyChange: (busy: boolean) => void }) {
-  const uiVersion = useContext(UiVersionContext)
   const editing = target.mode === 'edit' ? target.gift : null
   const ids = { url: useId(), title: useId(), price: useId(), photo: useId() }
   const [url, setUrl] = useState(target.mode === 'edit' ? target.gift.url : target.url ?? '')
@@ -285,7 +283,7 @@ function GiftFormBody({ accountId, childId, familyId, onBusyChange, onClose, onS
         automatic.current.photo = true
       }
       if (!editing && !photoToSave) {
-        const iconFile = await fetchGiftFallbackIcon(abort.signal, uiVersion)
+        const iconFile = await fetchGiftFallbackIcon(abort.signal)
         const media = await verifyComposerFile(iconFile)
         if (!media || media.kind !== 'photo') throw new Error('Не удалось подготовить значок подарка')
         const previewUrl = URL.createObjectURL(iconFile)
@@ -438,7 +436,7 @@ function GiftFormBody({ accountId, childId, familyId, onBusyChange, onClose, onS
         <Typography as="span" className="gift-field-label" variant="memoryMeta">Фото, по желанию</Typography>
         <div className="gift-photo-picker">
           <span aria-hidden="true" className="gift-photo-preview">
-            {previewUrl ? <img alt="" draggable={false} src={previewUrl} /> : <WebpIcon decorative monochrome name="gift" size={36} />}
+            {previewUrl ? <img alt="" draggable={false} src={previewUrl} /> : <WebpIcon decorative name="gift" size={36} />}
           </span>
           <label className="gift-button" htmlFor={ids.photo}>
             <Typography as="span" variant="memoryButton">{photo || editing ? 'Заменить фото' : 'Выбрать фото'}</Typography>

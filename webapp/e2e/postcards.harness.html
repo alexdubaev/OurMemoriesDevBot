@@ -4,8 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Открытки memoLy</title>
+  <link rel="stylesheet" href="../src/styles/tokens.css">
   <style>
-    body { margin: 0; background: #f7f4ed; color: #233e36; font-family: system-ui, sans-serif; }
+    body { margin: 0; background: var(--astryx-canvas); color: var(--astryx-text); font-family: var(--memoly-font-family); }
     main { padding: 18px; max-width: 1100px; margin:auto }
     main>nav { display:flex; flex-wrap:wrap; gap:16px; margin-bottom:18px }
     h1 { margin: 0 0 18px; font-size: 24px }
@@ -15,7 +16,7 @@
     .sheet small {opacity:.85}
     main:has(.pc-editor) {max-width:760px}
     @media(prefers-color-scheme:dark) {
-      body {background:#202b28;color:#fff4db;--ui-v2-color-surface:#2e3b38;--ui-v2-color-field:#303e3a;--ui-v2-color-accent:#a3dcc0;--ui-v2-color-accent-soft:#28332f;--ui-v2-color-text:#fff4db;--ui-v2-color-line:#708075;--ui-v2-color-danger:#ffb5a8;color-scheme:dark}
+      :root { --astryx-canvas:#181818; --astryx-surface:#242424; --astryx-accent:#f5f5f5; --astryx-on-accent:#171717; --astryx-text:#f8f8f8; --astryx-line:#515151; --astryx-muted:#c6c6c6; --astryx-danger:#ffb5a8; color-scheme:dark; }
     }
   </style>
 </head>

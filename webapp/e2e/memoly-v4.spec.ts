@@ -1091,7 +1091,11 @@ test('postcards • editor keeps the story, exports and validates the exact even
   const title = page.getByLabel('Заголовок', { exact: true })
   await title.fill('Пётр-Илья — наше «солнышко»')
   await page.getByLabel('Возраст, по желанию').fill('11')
+  const design = page.getByRole('button', { name: 'Дизайн', exact: true })
+  const apply = page.getByRole('button', { name: 'Применить дизайн' })
+  await design.click()
   await page.getByRole('button', { name: 'Медвежонок с тортом' }).click()
+  await apply.click()
   const preview = page.locator('.pc-stage canvas')
   await expect(preview).toHaveAccessibleName(/Пётр-Илья.*18 января 2027 · 11 лет/s)
   const src = await page.evaluate(() => {
@@ -1105,6 +1109,7 @@ test('postcards • editor keeps the story, exports and validates the exact even
     ctx.fillRect(240, 0, 240, 240)
     return canvas.toDataURL('image/png').split(',')[1]
   })
+  await page.getByRole('button', { name: 'Фото', exact: true }).click()
   await page.getByLabel('Файл фотографии').setInputFiles({
     name: 'sample.png', mimeType: 'image/png', buffer: Buffer.from(src, 'base64'),
   })
@@ -1116,7 +1121,9 @@ test('postcards • editor keeps the story, exports and validates the exact even
   await page.getByRole('button', { name: 'Вернуть исходный кадр' }).click()
   await expect.poll(() => crop.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(480)
   await page.getByRole('button', { name: 'Добавить в открытку' }).click()
+  await design.click()
   await page.getByRole('button', { name: 'Бумажный театр' }).click()
+  await apply.click()
   await expect(preview).toHaveAccessibleName(/с фотографией.*Пётр-Илья/s)
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({ width, height: 790 })
@@ -1133,6 +1140,9 @@ test('postcards • editor keeps the story, exports and validates the exact even
   await title.fill('Ж'.repeat(100))
   await expect(page.locator('.pc-stage [role="alert"]')).toContainText('Заголовок')
   await expect(save).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Скопировать ссылку' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Скачать QR-код · SVG' })).toBeVisible()
+  await expect(page.locator('.pc-copy')).toContainText('#event=' + 'z'.repeat(43))
 })
 
 test('postcards • actual rendered files decode after resampling and JPEG compression', async ({ page }) => {
