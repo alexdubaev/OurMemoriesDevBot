@@ -15,12 +15,16 @@ export function EventEditor({ suspended, initial, birthday, childName, source, g
   busy: boolean; onCancel: () => void; save: (input: SaveEvent) => void; issue: string
 }) {
   const [occasion, setOccasion] = useState<GiftEventCard['occasion']>(initial?.card.occasion ?? 'birthday')
-  const [data, setData] = useState<PostcardData>(() => initial ? postcard(initial.card, initial.active && initial.state === 'published' ? initial.token : null) : {
+  const [data, setData] = useState<PostcardData>(() => initial ? postcard(
+    { ...initial.card, photo: initial.photoConsent ? initial.card.photo : null },
+    initial.active && initial.state === 'published' ? initial.token : null,
+  ) : {
     templateId: 'birthday-1', title: childName || 'Приглашаем на праздник', occasion: occasions.birthday, message: '',
   })
   const [timezone, setTimezone] = useState(initial?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
   const [confirmed, setConfirmed] = useState(false)
-  const [consent, setConsent] = useState(initial?.photoConsent ?? false)
+  // Older drafts may contain an owner-only copy. Preserve it without exposing it on unrelated edits.
+  const [privatePhoto, setPrivatePhoto] = useState(initial && !initial.photoConsent ? initial.card.photo : null)
   const [selected, setSelected] = useState(() => new Map(initial?.items.map(item => [item.giftId, item.priority])))
   const [details, setDetails] = useState<{ data: PostcardData; occasion: GiftEventCard['occasion']; timezone: string; confirmed: boolean }>()
   const [choices, setChoices] = useState<typeof selected>()
@@ -49,10 +53,10 @@ export function EventEditor({ suspended, initial, birthday, childName, source, g
     if (error || busy || (publish && !selected.size)) return
     save({
       action: 'save', publish, eventId: initial?.id, expectedVersion: initial?.version,
-      timezone: source ? undefined : timezone, photoConsent: !!data.photo && consent,
+      timezone: source ? undefined : timezone, photoConsent: !!data.photo,
       card: { title: data.title.trim(), occasion, occasionLabel: data.occasion?.trim(), date: data.date!,
         message: data.message?.trim() ?? '', age: data.age ? Number(data.age) : null,
-        templateId: data.templateId, photo: data.photo ?? null },
+        templateId: data.templateId, photo: data.photo ?? privatePhoto },
       items: [...selected].map(([giftId, priority]) => ({ giftId, priority })),
     })
   }
@@ -67,17 +71,13 @@ export function EventEditor({ suspended, initial, birthday, childName, source, g
       </div>
     </>}>
     <PostcardEditor data={data} series={[series[occasion]]} onChange={setData}
-      onPhotoChange={photo => { setConsent(false); setData({ ...data, photo }) }}
+      onPhotoChange={photo => { setPrivatePhoto(null); setData({ ...data, photo }) }}
       onDetails={() => setDetails({ data, occasion, confirmed, timezone })}
       library={source ? props => <FamilyPhotoPicker source={source} {...props}/> : undefined}/>
-    {data.photo && <Check checked={consent} onChange={event => setConsent(event.target.checked)}>
-      Разрешаю показать копию фото всем, у кого есть приглашение
-    </Check>}
-    {data.photo && !consent && <Text variant="memoryCaption">Гости получат открытку без фотографии.</Text>}
     <Button disabled={busy} onClick={() => setChoices(new Map(selected))}>
       {selected.size ? 'Желания · ' + selected.size : 'Выбрать желания'}
     </Button>
-    <Text variant="memoryCaption">Гости увидят открытку и выбранные желания. Ссылку можно переслать{data.photo && consent ? ', а фото сохранить' : ''}.</Text>
+    <Text variant="memoryCaption">Гости увидят открытку и выбранные желания. Ссылку можно переслать{data.photo ? ', а фото сохранить' : ''}.</Text>
     {details && <PostcardScreen title="Текст и дата" className="wish-details" back={() => setDetails(undefined)}
       actions={<Button kind="primary" onClick={() => {
         setData(details.data)

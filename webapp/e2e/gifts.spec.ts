@@ -249,7 +249,7 @@ test('event guests keep their input on a competing pledge and lose access on rev
   await expect(page.locator('canvas')).toHaveCount(0)
 })
 
-test('free organizer chooses gifts across pages and shares only the published invitation', async ({ page }) => {
+for (const withPhoto of [false, true]) test(`free organizer publishes an invitation ${withPhoto ? 'with a chosen photo' : 'without a removed photo'}`, async ({ page }) => {
   const token = 'B'.repeat(43)
   const giftId = '77777777-7777-4777-8777-777777777777'
   const otherId = '88888888-8888-4888-8888-888888888888'
@@ -271,13 +271,15 @@ test('free organizer chooses gifts across pages and shares only the published in
     if (body.action === 'save') {
       expect(body.items).toEqual([{ giftId: otherId, priority: 'high' }])
       expect(body.card.occasionLabel).toBe('Наш праздник')
-      expect(body.photoConsent).toBe(false)
+      expect(body.photoConsent).toBe(withPhoto)
+      if (withPhoto) expect(body.card.photo).toMatch(/^data:image\/jpeg;base64,/)
+      else expect(body.card.photo).toBeNull()
       expect(body.timezone).toBeTruthy()
       published = body.publish
       invitation = { card: body.card, gifts: [], nextCursor: null }
       const summary = { id: giftId, title: body.card.title, date: body.card.date, version: 1, state: 'published', active: true, count: 1 }
       return route.fulfill({ json: {
-        events: [summary], event: { ...summary, card: body.card, items: body.items, token, photoConsent: false, timezone: body.timezone },
+        events: [summary], event: { ...summary, card: body.card, items: body.items, token, photoConsent: body.photoConsent, timezone: body.timezone },
         gifts: [{ ...other, priority: 'high' }], nextCursor: null,
       } })
     }
@@ -298,6 +300,21 @@ test('free organizer chooses gifts across pages and shares only the published in
   await page.getByLabel('Конструктор', { exact: true }).check()
   await page.getByLabel('Приоритет на праздник').selectOption('high')
   await button('Готово').click()
+  const preview = page.locator('.pc-stage canvas')
+  await button('Фото').click()
+  await page.getByLabel('Файл фотографии').setInputFiles('public/assets/max-demo/autumn.webp')
+  await button('Отмена').click()
+  await expect(preview).not.toHaveAccessibleName(/с фотографией/)
+  await button('Фото').click()
+  await page.getByLabel('Файл фотографии').setInputFiles('public/assets/max-demo/autumn.webp')
+  await button('Добавить в открытку').click()
+  await expect(preview).toHaveAccessibleName(/с фотографией/)
+  await expect(page.getByRole('checkbox')).toHaveCount(0)
+  if (!withPhoto) {
+    await button('Фото').click()
+    await button('Убрать фото').click()
+    await expect(preview).not.toHaveAccessibleName(/с фотографией/)
+  }
   await button('Опубликовать').click()
   await expect(button('Скачать QR-код · PNG')).toBeVisible()
   expect(published).toBe(true)
@@ -311,6 +328,8 @@ test('free organizer chooses gifts across pages and shares only the published in
   expect(await pixels('.pc-stage canvas') === exported).toBe(true)
   await page.goto('/e2e/gift-free.harness.html?guest#event=' + token)
   await expect(page.locator('.wish-invitation canvas')).toHaveAccessibleName(/QR-код/)
+  if (withPhoto) await expect(page.locator('.wish-invitation canvas')).toHaveAccessibleName(/с фотографией/)
+  else await expect(page.locator('.wish-invitation canvas')).not.toHaveAccessibleName(/с фотографией/)
   expect(await pixels('.wish-invitation canvas') === exported).toBe(true)
 })
 
@@ -335,7 +354,11 @@ async function openTestFamily(page: import('@playwright/test').Page, baseURL: st
       }] } })
     }
     if (url.pathname.startsWith('/api/')) return route.fulfill({ json: {} })
-    const response = await route.fetch({ url: new URL(url.pathname + url.search, target).href, maxRedirects: 0 })
+    // Vite may close an idle keep-alive connection. Retry only a reset on a local asset GET.
+    const response = await route.fetch({
+      url: new URL(url.pathname + url.search, target).href, maxRedirects: 0,
+      maxRetries: route.request().method() === 'GET' ? 1 : 0,
+    })
     return route.fulfill({ response })
   })
   await page.routeWebSocket('**/*', socket => socket.close())
@@ -356,7 +379,7 @@ for (const width of [320, 390, 430]) for (const scheme of ['light', 'dark'] as c
         await expect(dialog.getByRole('button', { name: 'Назад' })).toBeInViewport({ ratio: 1 })
         expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
       }
-      if (width <= 390) await page.screenshot({ path: info.outputPath(`${scheme}-${width === 320 ? '320-' : ''}${name}.png`) })
+      await page.screenshot({ path: info.outputPath(`${scheme}-${width === 390 ? '' : width + '-'}${name}.png`) })
     }
     await page.getByRole('group', { name: 'Чей вишлист' }).getByRole('button', { name: 'Миша' }).click()
     await button('＋ Событие').click({ timeout: 5000 })
@@ -397,9 +420,8 @@ for (const width of [320, 390, 430]) for (const scheme of ['light', 'dark'] as c
     await expect(button('Добавить в открытку')).toBeInViewport({ ratio: 1 })
     await snapshot('04-photo')
     await button('Добавить в открытку').click()
-    const consent = page.getByLabel(/Разрешаю показать копию фото/)
-    await expect(consent).not.toBeChecked()
-    await consent.check()
+    await expect(page.getByRole('checkbox')).toHaveCount(0)
+    await expect(preview).toHaveAccessibleName(/с фотографией/)
     await button('Дизайн').click()
     await button('Медвежонок с тортом').click()
     await expect(button('Применить дизайн')).toBeInViewport({ ratio: 1 })
@@ -407,7 +429,8 @@ for (const width of [320, 390, 430]) for (const scheme of ['light', 'dark'] as c
     await expect(page.locator('.pc-proof canvas')).toHaveAccessibleName(/с фотографией/)
     await snapshot('05-design')
     await button('Применить дизайн').click()
-    await expect(consent).toBeChecked()
+    await expect(preview).toHaveAccessibleName(/с фотографией/)
+    const chosen = await preview.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
     await button('Дизайн').click()
     await expect(button('Медвежонок с тортом')).toHaveAttribute('aria-pressed', 'true')
     await button('Медвежонок с тортом').press('ArrowRight')
@@ -422,15 +445,19 @@ for (const width of [320, 390, 430]) for (const scheme of ['light', 'dark'] as c
     await button('Снимок 1').click()
     await expect(button('Добавить в открытку')).toBeEnabled()
     await button('Отмена').click()
-    await expect(consent).toBeChecked()
+    expect(await preview.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL()) === chosen).toBe(true)
     await expect(preview).toHaveAccessibleName(/с фотографией.*Миша.*19 января 2027.*Отпразднуем вместе!/s)
     await expect(button('Желания · 1')).toBeVisible()
     await expect(button('Опубликовать')).toBeInViewport({ ratio: 1 })
     await snapshot('06-result')
     await button('Фото').click()
-    await page.getByLabel('Файл фотографии').setInputFiles('public/assets/max-demo/autumn.webp')
+    await page.getByLabel('Файл фотографии').setInputFiles('public/assets/max-demo/reading.webp')
     await button('Добавить в открытку').click()
-    await expect(consent).not.toBeChecked()
+    await expect(preview).toHaveAccessibleName(/с фотографией/)
+    expect(await preview.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL()) === chosen).toBe(false)
+    await expect(page.getByRole('checkbox')).toHaveCount(0)
+    await button('Опубликовать').click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
     const evidence = await page.evaluate(() => (window as typeof window & {
       __albumsEvidence: { log: { path: string }[]; rawPaths: string[] }
     }).__albumsEvidence)

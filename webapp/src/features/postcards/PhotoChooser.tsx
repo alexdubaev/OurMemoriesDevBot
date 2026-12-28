@@ -117,7 +117,9 @@ export function PhotoChooser({ data, library, onChange, onPhotoChange, onPickFam
         <button type="button" onClick={() => void show(file, crop ? undefined : defaultCrop)}>
           <Text variant="memoryButton">{crop ? 'Вернуть исходный кадр' : 'Кадрировать'}</Text>
         </button>
-        <Text variant="memoryCaption">На открытке будет отдельная копия. Сохранённые гостями снимки останутся у них после отзыва доступа.</Text>
+        <Text variant="memoryCaption">{onPhotoChange
+          ? 'Гости увидят копию фото. Если они её сохранят, она останется у них после отзыва приглашения.'
+          : 'На открытке будет отдельная копия фото.'}</Text>
       </div>}
     </PostcardScreen>}
   </>
