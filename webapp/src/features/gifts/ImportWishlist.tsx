@@ -22,7 +22,7 @@ export function ImportWishlist({ familyId, child, existing, transport, refresh }
     void freeList({ action: 'open' }).then(data => { if (live) setList(data) }).catch(() => undefined)
     return () => { live = false; controller.current?.abort() }
   }, [])
-  if (!list?.items.length) return <a className="wish-enter" href="/api/v1/auth/preview?wishlist"><Typography as="span" variant="memoryButton">Вишлист без регистрации</Typography></a>
+  if (!list?.items.length) return <a className="wish-enter" href="/api/v1/auth/preview?wishlist"><Typography as="span" variant="memoryButton">Создать вишлист без регистрации</Typography></a>
   const missing = list.items.filter(item => !existing.includes(item.url))
   async function copy() {
     const abort = new AbortController()
