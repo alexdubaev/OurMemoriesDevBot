@@ -301,6 +301,41 @@ describe('Gift wishlist API', () => {
     expect(await prisma.memoryMedia.count({ where: { familyId: family.id, mediaId: photoId } })).toBe(1)
   })
 
+  test('repeat and concurrent sharing reuse one permanent link per child without reviving prior links', async () => {
+    const { owner, family } = await familyWithMembers()
+    const sibling = await prisma.child.create({ data: { familyId: family.id, displayName: 'Коля' } })
+    const enabled = previewApp()
+    const path = gifts(family.id) + '/shares'
+    const issue = async (childId = family.childId) => {
+      const result = await api(owner, 'POST', path, { childId, group: true }, undefined, {}, enabled)
+      expect(result.status).toBe(201)
+      expect(result.headers.get('cache-control')).toBe('private, no-store')
+      return result.body.token as string
+    }
+    const [first, repeated] = await Promise.all([issue(), issue()])
+    expect(first).toBe(repeated)
+    const circle = await prisma.giftCircle.findFirstOrThrow({ where: { familyId: family.id, childId: family.childId } })
+    expect(circle.tokenHash).not.toBe(first)
+    expect(circle.expiresAt.toISOString()).toBe('9999-12-31T00:00:00.000Z')
+    const other = await issue(sibling.id)
+    expect(other).not.toBe(first)
+    expect(await issue()).toBe(first)
+    expect(await prisma.giftCircle.count({ where: { familyId: family.id } })).toBe(2)
+
+    const guest = await maxGuest('Анна')
+    const newcomer = await maxGuest('Борис')
+    const open = async (who: User, token: string) =>
+      (await api(who, 'POST', '/api/v1/gift-guest/open', { token }, undefined, {}, enabled)).status
+    expect(await open(guest, first)).toBe(200)
+    await prisma.giftCircle.update({ where: { id: circle.id }, data: { expiresAt: new Date(Date.now() - 60_000) } })
+    const fresh = await issue()
+    expect(fresh).not.toBe(first)
+    expect(await open(guest, first)).toBe(200)
+    expect(await open(newcomer, first)).toBe(404)
+    expect(await open(newcomer, fresh)).toBe(200)
+    expect(await issue(sibling.id)).toBe(other)
+  })
+
   test('one circle, two identities, protected previews and atomic revocation', async () => {
     const { owner, family } = await familyWithMembers()
     const item = await createGift(owner, family.id, 'Книга')
@@ -335,6 +370,10 @@ describe('Gift wishlist API', () => {
     expect((await api(owner, 'DELETE', path + '/' + shares[0].id, undefined, undefined, {}, enabled)).status).toBe(204)
     expect((await preview(a)).status).toBe(404)
     expect((await request(b, 'open')).status).toBe(404)
+    const reissued = await api(owner, 'POST', path, { group: true }, undefined, {}, enabled)
+    expect(reissued.status).toBe(201)
+    expect(reissued.body.token).not.toBe(token)
+    expect((await request(a, 'open')).status).toBe(404)
     expect((await prisma.guestReservation.count({ where: { giftId: item.id } }))).toBe(0)
     expect((await prisma.gift.findUniqueOrThrow({ where: { id: item.id } })).version).toBe(3)
   })

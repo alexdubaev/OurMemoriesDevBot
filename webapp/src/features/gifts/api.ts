@@ -87,8 +87,8 @@ export function loadGiftShares(transport: AuthenticatedTransport, familyId: stri
   return transport.request(`${giftsPath(familyId)}/shares${childId ? `?childId=${encodeURIComponent(childId)}` : ''}`, giftSharesResponseSchema, { signal, timeoutMs: 15_000 })
 }
 
-export function createGiftShare(transport: AuthenticatedTransport, familyId: string, childId?: string, group = false) {
-  return transport.request(`${giftsPath(familyId)}/shares`, giftShareCreatedSchema, { method: 'POST', body: { ...(childId ? { childId } : {}), ...(group ? { group } : {}) }, timeoutMs: 15_000 })
+export function createGiftShare(transport: AuthenticatedTransport, familyId: string, childId: string) {
+  return transport.request(`${giftsPath(familyId)}/shares`, giftShareCreatedSchema, { method: 'POST', body: { childId, group: true }, timeoutMs: 15_000 })
 }
 
 export async function revokeGiftShare(transport: AuthenticatedTransport, familyId: string, shareId: string) {

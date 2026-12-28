@@ -45,7 +45,7 @@ export function createGiftsModule({
   now?: () => Date
 }) {
   const service = new GiftService(familyAccess, new PrismaGiftRepository(db, idempotencyExecutor), metadataProvider, now)
-  const routes = createGiftRoutes({ wishlistEventsEnabled, requireAuth, service, sharing: new PrismaGiftSharing(db, familyAccess, storage, wishlistEventsEnabled, now) })
+  const routes = createGiftRoutes({ wishlistEventsEnabled, requireAuth, service, sharing: new PrismaGiftSharing(db, familyAccess, storage, wishlistEventsEnabled, idempotencySecret, now) })
   if (wishlistEventsEnabled && idempotencySecret) routes.route('/', familyEventRoutes(new PrismaGiftEvents(db), familyAccess, requireAuth, idempotencySecret))
   return { routes }
 }

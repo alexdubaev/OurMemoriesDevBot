@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto'
 import type { DbClient } from '../../../db'
 import type { PrismaTransactionClient } from '../../../idempotency'
 import type { FamilyAccess, FamilyScope } from '../../families'
@@ -10,12 +10,19 @@ const missing = () => new GiftFailure('not_found', 'Вишлист недост�
 const conflict = () => new GiftFailure('conflict', 'Статус подарка изменился. Обновите список.')
 const hash = (token: string) => createHash('sha256').update(token).digest('hex')
 
+// Same distant marker as the permanent free wishlist in the existing NOT NULL column.
+// Only new circles carry this marker. Never reissue or extend a legacy invitation.
+const permanent = new Date('9999-12-31T00:00:00Z')
+const circleToken = (secret: string, id: string) => createHmac('sha256', secret)
+  .update('gift-circle:v1:' + id).digest('base64url')
+
 export class PrismaGiftSharing implements GiftSharing {
   constructor(
     private readonly db: DbClient,
     private readonly access: FamilyAccess,
     private readonly storage: import('../../../storage').PrivateStorage,
     private readonly wishlistEventsEnabled: boolean,
+    private readonly invitationSecret: string | undefined,
     private readonly now: () => Date = () => new Date(),
   ) {}
 
@@ -34,17 +41,32 @@ export class PrismaGiftSharing implements GiftSharing {
         where: { familyId, deletedAt: null, ...(childId ? { id: childId } : {}) }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true },
       })
       if (!child) throw missing()
-      const token = randomBytes(32).toString('base64url')
       const createdAt = this.now()
       await tx.giftShare.deleteMany({ where: { familyId, identityId: null, expiresAt: { lte: createdAt } } })
       if (group) {
-        if (!this.wishlistEventsEnabled) throw missing()
+        if (!this.wishlistEventsEnabled || !this.invitationSecret) throw missing()
+        // Serialize opening the share sheet on two devices even when no circle exists yet.
+        const active = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM children WHERE id=${child.id}::uuid AND family_id=${familyId}::uuid
+            AND deleted_at IS NULL FOR NO KEY UPDATE`
+        if (!active.length) throw missing()
+        const previous = await tx.giftCircle.findFirst({
+          where: { familyId, childId: child.id, expiresAt: permanent },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          select: { id: true, tokenHash: true },
+        })
+        if (previous) {
+          const token = circleToken(this.invitationSecret, previous.id)
+          if (hash(token) === previous.tokenHash) return { token }
+        }
+        const id = randomUUID()
+        const token = circleToken(this.invitationSecret, id)
         await tx.giftCircle.create({ data: {
-          familyId, childId: child.id, tokenHash: hash(token), createdAt,
-          expiresAt: new Date(createdAt.getTime() + 7 * 86400_000),
+          id, familyId, childId: child.id, tokenHash: hash(token), createdAt, expiresAt: permanent,
         } })
         return { token }
       }
+      const token = randomBytes(32).toString('base64url')
       await tx.giftShare.create({ data: {
         familyId, childId: child.id, tokenHash: hash(token), createdAt,
         expiresAt: new Date(createdAt.getTime() + 7 * 86400_000),
