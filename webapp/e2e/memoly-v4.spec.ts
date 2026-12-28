@@ -1091,7 +1091,7 @@ test('postcards • editor keeps the story, exports and validates the exact even
   const title = page.getByLabel('Заголовок', { exact: true })
   await title.fill('Пётр-Илья — наше «солнышко»')
   await page.getByLabel('Возраст, по желанию').fill('11')
-  await page.getByRole('button', { name: 'Акварельный сад' }).click()
+  await page.getByRole('button', { name: 'Медвежонок с тортом' }).click()
   const preview = page.locator('.pc-stage canvas')
   await expect(preview).toHaveAccessibleName(/Пётр-Илья.*18 января 2027 · 11 лет/s)
   const src = await page.evaluate(() => {
@@ -1138,6 +1138,12 @@ test('postcards • editor keeps the story, exports and validates the exact even
 test('postcards • actual rendered files decode after resampling and JPEG compression', async ({ page }) => {
   test.setTimeout(150_000)
   await page.goto('/e2e/postcards.harness.html')
+  const cards = page.locator('.sheet a')
+  await expect(cards).toHaveCount(36)
+  for (const card of await cards.all()) {
+    await card.scrollIntoViewIfNeeded()
+    await expect(card.locator('canvas')).toBeVisible()
+  }
   await expect(page.locator('.sheet canvas')).toHaveCount(36)
   const url = 'https://test.memoly.ru/api/v1/auth/preview?wishlist#event=' + 'z'.repeat(43)
   for (const kind of ['svg', 'png'] as const) {
@@ -1160,6 +1166,16 @@ test('postcards • actual rendered files decode after resampling and JPEG compr
     expect(result).toHaveLength(format === 'chat' ? 36 : 22)
     result.forEach(({ id, ...output }, n) => expect(output, id).toEqual({ width, height, decoded: n < 22 ? url : null }))
   }
+  // A patterned token produces a denser alignment region on the textured linen card.
+  const alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-'
+  const token = Array.from({ length: 43 }, (_, n) => alphabet[(n * 27 + 41 * 13 + 11) % alphabet.length]).join('')
+  const target = 'https://test.memoly.ru/api/v1/auth/preview?wishlist#event=' + token
+  const print = await page.evaluate(async (url) => {
+    const { render, samples } = window.postcardProof
+    const item = samples.find((sample) => sample.templateId === 'birth-2')!
+    return render({ ...item, url }, 'a5')
+  }, target)
+  expect(print.decoded).toBe(target)
 })
 
 test('postcards • all prompts and first-year milestones fit the printed layouts', async ({ page }) => {
@@ -1167,7 +1183,7 @@ test('postcards • all prompts and first-year milestones fit the printed layout
   const questions = Object.values(copy).map((item) => item.question)
   expect(questions.length).toBeGreaterThanOrEqual(30)
   await page.goto('/e2e/postcards.harness.html')
-  await expect(page.locator('.sheet canvas')).toHaveCount(36)
+  await expect(page.locator('.sheet canvas').first()).toBeVisible()
   const count = await page.evaluate(async (prompts) => {
     const { exportPostcard } = window.postcardProof
     let total = 0

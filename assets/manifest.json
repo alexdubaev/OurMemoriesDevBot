@@ -2,6 +2,654 @@
   "version": "2.2",
   "items": [
     {
+      "path": "assets/postcards/birth-1-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 10736,
+      "sha256": "df7fc0597b1eb562e3d932acd7f412feb10f97c9ea7a8530b62899570e4b6f5f"
+    },
+    {
+      "path": "assets/postcards/birth-1.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 202932,
+      "sha256": "5fae69bdbe5d21327d7a6d5ae459b12a9fb95f5830c52249fb856a0eab07bab7"
+    },
+    {
+      "path": "assets/postcards/birth-2-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 20480,
+      "sha256": "70d2b2375d93bd6ec45ecf6fa9d556aae0e931e033f3485596c1da2a9297f3ad"
+    },
+    {
+      "path": "assets/postcards/birth-2.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 237200,
+      "sha256": "fb27e4417bf29e41a90faacf314924869cfce3851eaaabfe8a75ce728dc123bb"
+    },
+    {
+      "path": "assets/postcards/birth-3-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 11876,
+      "sha256": "813815682b770dad0e3a0a9629f8c314a758c48fff59d26c3edb8d37b42fe0ef"
+    },
+    {
+      "path": "assets/postcards/birth-3.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 158874,
+      "sha256": "45cc0f4fdac25078c3909fe82f5097f416c17f7ea89355c262cdfa578b9de6a3"
+    },
+    {
+      "path": "assets/postcards/birth-4-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 7730,
+      "sha256": "2649050069a2d6afed1fc71c6108470a34d083f24a4a66fa9568ab95d109a8e9"
+    },
+    {
+      "path": "assets/postcards/birth-4.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 182756,
+      "sha256": "2769f23e1d6890b51dac1c3672284af4dfa49dd70291caad54926caa65a16cd3"
+    },
+    {
+      "path": "assets/postcards/birthday-1-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 19836,
+      "sha256": "99d835c744fe52ab688fa0dc7ab9fda50f0dd2de4a88a270549312655731aa3d"
+    },
+    {
+      "path": "assets/postcards/birthday-1.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 220236,
+      "sha256": "e2a1a16a9a8a30a69e7e8ea3b5f8ffd11f9d401fa17bae7c4bbb778e028b61bf"
+    },
+    {
+      "path": "assets/postcards/birthday-2-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 12874,
+      "sha256": "20b014457ef5c751fa29d85881ffde48001d5c4fa1c68de031361856051092fe"
+    },
+    {
+      "path": "assets/postcards/birthday-2.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 172294,
+      "sha256": "5680cb207f8364bc3e5e2dd56f6ac21fea2744149062a407f4e59543bd0e1a67"
+    },
+    {
+      "path": "assets/postcards/birthday-3-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 17060,
+      "sha256": "3a68c38daf587cf198edcc1d50f24b6a2155e8ce91624e43f832f8e27ada5f48"
+    },
+    {
+      "path": "assets/postcards/birthday-3.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 196924,
+      "sha256": "be76d2947bfab02b75a583aad41fd86687590dada5377301f5cdcb103273ab1a"
+    },
+    {
+      "path": "assets/postcards/birthday-4-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 25114,
+      "sha256": "ae4aff0512f653f20a2cbf8fccc06067eade048d38419fc589a3f504dd506a95"
+    },
+    {
+      "path": "assets/postcards/birthday-4.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 225416,
+      "sha256": "166344ffa986658afe1c109c2dfb6f26515af15c73ac84c260e67b954679b3b0"
+    },
+    {
+      "path": "assets/postcards/birthday-5-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 14026,
+      "sha256": "6ec2074163b61e548235523fa8781994edfaab6317ffa1a008fcb1dc146b2832"
+    },
+    {
+      "path": "assets/postcards/birthday-5.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 228792,
+      "sha256": "08553e063d89cfcbc0b4009b433af11290884483245dca4b98b6331271382ee4"
+    },
+    {
+      "path": "assets/postcards/birthday-6-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 16826,
+      "sha256": "4956a5422ecbf468cd2c4144ce4043b8c405a07329109d47428b7c77e7fc67c3"
+    },
+    {
+      "path": "assets/postcards/birthday-6.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 232454,
+      "sha256": "6406cec1822c872dffd0e047b2e74ad385c68ed7c3a89c736bebe1b9bce15505"
+    },
+    {
+      "path": "assets/postcards/birthday-7-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 18922,
+      "sha256": "4b0925bbd740185344519a1a2eccefd2d7e329a878bfc2addc6a57d30bfddb12"
+    },
+    {
+      "path": "assets/postcards/birthday-7.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 224504,
+      "sha256": "df8c5679535136fd97d916fec3351bcaa45121edf95b66981f20af21780d0682"
+    },
+    {
+      "path": "assets/postcards/birthday-8-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 21680,
+      "sha256": "0ac91c7d0f0a81e2341cf4333656c8a60f744fa6450c29021d39e31874eebc1f"
+    },
+    {
+      "path": "assets/postcards/birthday-8.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 212300,
+      "sha256": "6413df7096bdd7438439e94c68fce02d77e13d0f2621150b499a4d51bbc46dde"
+    },
+    {
+      "path": "assets/postcards/christening-1-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 13214,
+      "sha256": "c925acfd063eeeee3f19caeff5627ed15e99e7fcf2c2d526b7388a71b8559ee5"
+    },
+    {
+      "path": "assets/postcards/christening-1.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 204882,
+      "sha256": "ea551b919a87da10979a345e4cee307492c3bd3040f733ed790f76e6787edb94"
+    },
+    {
+      "path": "assets/postcards/christening-2-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 21858,
+      "sha256": "b9698ec2fb021a3592b1b59f10a4188010490d25eac8157d1677a34dc2c32bb2"
+    },
+    {
+      "path": "assets/postcards/christening-2.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 214538,
+      "sha256": "8f01aa524399af3a5001ed27796a8974ee50af7811dc8a5c7801df48f165c2fc"
+    },
+    {
+      "path": "assets/postcards/custom-1-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 11192,
+      "sha256": "0b5b60cfe4bb99234538f2f4baf3f8dfaa5bc9d2331c061efe6e81507b3c8885"
+    },
+    {
+      "path": "assets/postcards/custom-1.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 152936,
+      "sha256": "58a94c77b259d96d2b9c480ca3ede77afd26885910adf76603f8b3dbcf7aa9a1"
+    },
+    {
+      "path": "assets/postcards/custom-2-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 13322,
+      "sha256": "071899ccfd3ec8ecadddc9e6082abf60d9f69b2f143769bde1b6c5589a39f975"
+    },
+    {
+      "path": "assets/postcards/custom-2.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 209738,
+      "sha256": "c9a58e191b4ba43f57a68a4400310620b4b9baad861b19a36cace3947de5cb3b"
+    },
+    {
+      "path": "assets/postcards/custom-3-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 18770,
+      "sha256": "4421d0169ac0bddd8a2527bd3f3a660d5737a9382f5fc9857a56252ecb2d2f1b"
+    },
+    {
+      "path": "assets/postcards/custom-3.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 200534,
+      "sha256": "83b9f31a7f8b0669102d161086106c6a41c1c52055378ec0dd57df6a515242f4"
+    },
+    {
+      "path": "assets/postcards/custom-4-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 23320,
+      "sha256": "069cd54d4641491a39d1207ff5e384652d695bcede6f1e57f7de9e9277bce3e3"
+    },
+    {
+      "path": "assets/postcards/custom-4.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 209592,
+      "sha256": "40ea65ec8ad228301e1f221ca7c91bc233b0576d1f26ce584efae5804298b3b6"
+    },
+    {
+      "path": "assets/postcards/family-1-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 15154,
+      "sha256": "cd45957cc0e9eba4f65dd92e1b63399f9384bef6bf928e77120dc32ff0111e6a"
+    },
+    {
+      "path": "assets/postcards/family-1.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 234430,
+      "sha256": "e0ce09deb9f656e5f9875da0b5deb36187ac6539a456cd9d6563874afc5e9705"
+    },
+    {
+      "path": "assets/postcards/family-2-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 15814,
+      "sha256": "94704b6a5547f9b21c9299b06f9cb9186cde77070261bb4577fa85bd4aa6a7f9"
+    },
+    {
+      "path": "assets/postcards/family-2.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 201676,
+      "sha256": "288839fc376aaf0bf150e78fb069302edbd304d2db1cfe178aea76acf69f3140"
+    },
+    {
+      "path": "assets/postcards/family-3-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 23624,
+      "sha256": "76e0cf368fe04006230eee3fe3822250abdcb8670cd33604ba381fe6301caa8b"
+    },
+    {
+      "path": "assets/postcards/family-3.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 220260,
+      "sha256": "3ef38e83a92bc66099fb6181a8458ed2adc541448a0542fe3b1e2d677cc60a3e"
+    },
+    {
+      "path": "assets/postcards/memory-1-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 17156,
+      "sha256": "7666e2ff38452c1f5efe75d274fb50f85065f0ef5831f5621a610eb1c4540804"
+    },
+    {
+      "path": "assets/postcards/memory-1.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 215876,
+      "sha256": "09a176327bc1e9ca29e00012330f175270c79dad1428132dc6775467cebf46aa"
+    },
+    {
+      "path": "assets/postcards/memory-2-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 17498,
+      "sha256": "ed55c37ceb2b756f6d61a34aed2fff6fdcb4493c0e360a85404f4496ea02774c"
+    },
+    {
+      "path": "assets/postcards/memory-2.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 239748,
+      "sha256": "c7ff10748e83c64ad52b4abbbb73a81cfb473946377565c5d786e8edc4d4f9da"
+    },
+    {
+      "path": "assets/postcards/memory-3-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 13252,
+      "sha256": "a4a35e609c9588bfb510dc605e25a16d4ca759e05d03021005fe450052e3abd0"
+    },
+    {
+      "path": "assets/postcards/memory-3.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 191066,
+      "sha256": "90cc529a5016721622cb803bc6e4810f8366cdd514d8130be133db607171741c"
+    },
+    {
+      "path": "assets/postcards/question-1-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 14064,
+      "sha256": "ab632f17963259cd6b5f0298e8a8bef86e4abc0ff83ffa42c2809ee08a936a55"
+    },
+    {
+      "path": "assets/postcards/question-1.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 219962,
+      "sha256": "ef8a873a832679ba18425e7623c00c7437ae58293fe66ca6bce4120c24a2b057"
+    },
+    {
+      "path": "assets/postcards/question-2-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 15434,
+      "sha256": "bd19cf82971102199b8875bb239187a68096d3239ed46692b2e924bdb02b65fb"
+    },
+    {
+      "path": "assets/postcards/question-2.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 188088,
+      "sha256": "fbec03af75b63b9dd7d19c349fdc9d8ca8f8428e8d79f713cb0b35c667fcb164"
+    },
+    {
+      "path": "assets/postcards/welcome-1-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 23076,
+      "sha256": "c408e8d866abdbb052a5a6105f80ac5e6ea1526463df6e4833f123b7dc895c3e"
+    },
+    {
+      "path": "assets/postcards/welcome-1.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 204438,
+      "sha256": "1362b1c8ec832c957edef64d4e8004f92dafa79836836e423399d0c65f8ff80e"
+    },
+    {
+      "path": "assets/postcards/welcome-2-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 13786,
+      "sha256": "cd5e69119a41a760d334bf96c6c1bcdde35c1f70d0c0857b03a67a436a224a80"
+    },
+    {
+      "path": "assets/postcards/welcome-2.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 237026,
+      "sha256": "67b4f869656400b3c04d223a7557de7967c52d82a892f402625c0a2c5d0774ed"
+    },
+    {
+      "path": "assets/postcards/winter-1-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 24018,
+      "sha256": "12ff8d2f29beece322117fcfb2ed68eb039fb65b4670a7d5d83a2d962598545b"
+    },
+    {
+      "path": "assets/postcards/winter-1.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 206604,
+      "sha256": "7a2307776f363429f5962a20128912bd20d554ab835ec1b56fd0dd393a478d82"
+    },
+    {
+      "path": "assets/postcards/winter-2-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 17752,
+      "sha256": "8c39c50a71086e7865ee76c5ad1dbd36fa1613b34a84f5fdbd37ab7975d2b5ed"
+    },
+    {
+      "path": "assets/postcards/winter-2.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 208534,
+      "sha256": "14c3327c5a0a0b26c52a5c33df0f2b19abfb0b8b6456ec2d0679d1ac363c23d1"
+    },
+    {
+      "path": "assets/postcards/winter-3-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 20320,
+      "sha256": "f1e5f78161bd5cb8bd92a119d9b914f1893db78a189f6c28268ea540d649457e"
+    },
+    {
+      "path": "assets/postcards/winter-3.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 211244,
+      "sha256": "179ee9d4517b2b3123fdceffbb9cc45610a8e77ee7a4daf16c6d4ec20e87bd65"
+    },
+    {
+      "path": "assets/postcards/winter-4-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 18138,
+      "sha256": "9c0fd9ba507faa92396c68ee0048de048c64d9e99b8a3da46a9bb69bf6964bb0"
+    },
+    {
+      "path": "assets/postcards/winter-4.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 236392,
+      "sha256": "05b71f2dc6d7d60b8174396384ab7298663d9753d785e41c3fc5d0f76c205181"
+    },
+    {
+      "path": "assets/postcards/year-1-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 16320,
+      "sha256": "3ee3709d98436ce2284972938517edb9cbb9848f18793cbd1751c26788bd3f58"
+    },
+    {
+      "path": "assets/postcards/year-1.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 206100,
+      "sha256": "8ab6336bfcbb6fa7af56db68d1ec930a1d14b30638ddfc42355778be96a740b7"
+    },
+    {
+      "path": "assets/postcards/year-2-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 14286,
+      "sha256": "70ebc002c7ccdecd44c4eee6519c52086cef9ea52756922cb481bb7018195a03"
+    },
+    {
+      "path": "assets/postcards/year-2.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 176640,
+      "sha256": "ce8589089e2485a201dc2e22ad2ad643133020c6b07aa9f8b41c2ea1cbe585e3"
+    },
+    {
+      "path": "assets/postcards/year-3-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 16004,
+      "sha256": "87d85c31738a7e939e2a1e361129c92027882973c6a62deb57d3478cb950393b"
+    },
+    {
+      "path": "assets/postcards/year-3.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 235938,
+      "sha256": "c0ac8632218b94dbe57fc5de561fd64c0a41c493cd14e83c73c11e996c86a440"
+    },
+    {
+      "path": "assets/postcards/year-4-small.webp",
+      "usage": "runtime-postcard-thumbnail",
+      "width": 304,
+      "height": 380,
+      "alpha": false,
+      "bytes": 13494,
+      "sha256": "eb6008ed92eaab1a55338b59f5c2dd3d726fab4ef896b5ed0d46e206c8449f87"
+    },
+    {
+      "path": "assets/postcards/year-4.webp",
+      "usage": "runtime-postcard",
+      "width": 1100,
+      "height": 1375,
+      "alpha": false,
+      "bytes": 192804,
+      "sha256": "f83bd85316248e05fc6ab6dc3dc1b6de63f40c51ce6ceb36c9d7e42b03479e7e"
+    },
+    {
       "path": "webapp/public/assets/max-demo/reading.webp",
       "usage": "demo-photo",
       "width": 1100,

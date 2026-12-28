@@ -20,13 +20,30 @@ function matrix(url: string) {
 }
 
 export function paintQr(ctx: CanvasRenderingContext2D, url: string, x: number, y: number, width: number) {
+  if (ctx.getTransform().a < 1) {
+    // Scale the complete symbol for thumbnails, including the original quiet zone.
+    const tile = document.createElement('canvas')
+    tile.width = tile.height = width
+    paintQr(tile.getContext('2d')!, url, 0, 0, width)
+    ctx.drawImage(tile, x, y)
+    return
+  }
   const { dots, size } = matrix(url)
-  const pitch = Math.floor(width / size)
-  const inset = Math.round((width - pitch * size) / 2)
+  // Snap modules to output pixels, including the fractional scale of an A5 sheet.
+  // QR is always placed directly on the unrotated page, outside the art transforms.
+  const scale = ctx.getTransform().a
+  const side = Math.round(width * scale)
+  const pitch = Math.floor(side / size)
+  const inset = Math.round((side - pitch * size) / 2)
+  const left = Math.round(x * scale)
+  const top = Math.round(y * scale)
+  ctx.save()
+  ctx.resetTransform()
   ctx.fillStyle = '#fff'
-  ctx.fillRect(x, y, width, width)
+  ctx.fillRect(left, top, side, side)
   ctx.fillStyle = '#000'
-  for (const [col, row] of dots) ctx.fillRect(x + inset + pitch * col, y + inset + pitch * row, pitch, pitch)
+  for (const [col, row] of dots) ctx.fillRect(left + inset + pitch * col, top + inset + pitch * row, pitch, pitch)
+  ctx.restore()
 }
 
 export function png(canvas: HTMLCanvasElement): Promise<Blob> {

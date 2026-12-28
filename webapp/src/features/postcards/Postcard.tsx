@@ -15,7 +15,8 @@ export function Postcard({ data, format = 'chat', thumbnail = false }: {
   useEffect(() => {
     const node = view.current!
     let stale = false
-    const handle = requestAnimationFrame(() => {
+    let handle = 0
+    const draw = () => {
       setProblem('')
       renderPostcard(data, format, thumbnail).then((canvas) => {
         if (stale) return
@@ -26,9 +27,19 @@ export function Postcard({ data, format = 'chat', thumbnail = false }: {
         if (!stale) setProblem(error instanceof Error && !(error instanceof DOMException)
           ? error.message : 'Не удалось прочитать изображение. Выберите другой снимок.')
       })
-    })
+    }
+    const observer = thumbnail && typeof IntersectionObserver !== 'undefined'
+      ? new IntersectionObserver((entries) => {
+        if (!stale && entries.some((entry) => entry.isIntersecting)) {
+          observer?.disconnect()
+          handle = requestAnimationFrame(draw)
+        }
+      }, { rootMargin: '220px' }) : undefined
+    if (observer && !node.hidden) observer.observe(node)
+    else handle = requestAnimationFrame(draw)
     return () => {
       stale = true
+      observer?.disconnect()
       cancelAnimationFrame(handle)
       node.replaceChildren()
     }

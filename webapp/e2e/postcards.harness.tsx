@@ -5,7 +5,7 @@ import { inspectExport } from './helpers/postcards'
 import { Postcard, PostcardActions, PostcardEditor, exportPostcard, exportQr, preparePhoto, type Format } from '../src/features/postcards'
 
 const captions: Record<string, string> = {
-  birthday: 'Мише исполняется три!', winter: 'Под нашей ёлкой', birth: 'Здравствуй, Лёва!',
+  birthday: 'Алиса', winter: 'Под нашей ёлкой', birth: 'Здравствуй, Лёва!',
   christening: 'Мария', custom: 'Наш праздник', family: 'Бабушка, давай вместе!',
   memory: 'Как мы строили дом', year: 'Алиса', welcome: 'Ваша семейная история',
   question: 'Что сегодня получилось впервые?',
@@ -16,12 +16,12 @@ function sample(t: typeof templates[number]): PostcardData {
   const invitation = ['birthday', 'winter', 'birth', 'christening', 'custom'].includes(t.series)
   return {
     templateId: t.id,
-    title: t.id === 'birthday-2' ? 'Миша' : captions[t.series],
-    message: t.series === 'year' ? 'Первые смешинки за завтраком.' : t.series === 'family' ? 'Давай запишем, как мы пекли пироги с яблоками, а потом до самой ночи читали сказки под старым пледом. Мне хочется, чтобы эти истории однажды услышали наши дети.' :
+    title: captions[t.series],
+    message: t.series === 'birthday' ? 'Приходите праздновать\nвместе с нами!' : t.series === 'year' ? 'Первые смешинки за завтраком.' : t.series === 'family' ? 'Давай запишем, как мы пекли пироги с яблоками, а потом до самой ночи читали сказки под старым пледом. Мне хочется, чтобы эти истории однажды услышали наши дети.' :
       t.series === 'question' ? '' : t.series === 'welcome' ? 'Сохраните первый момент в memoLy.' :
       t.series === 'memory' ? 'Из одеяла, четырёх стульев и папиной рубашки. Внутри поместились все, даже кот.' : 'Будем рады провести этот день вместе с вами.',
     date: invitation ? '2027-01-18' : undefined,
-    age: t.id === 'birthday-2' ? '3' : undefined,
+    age: t.series === 'birthday' ? '4' : undefined,
     month: t.series === 'year' ? 5 : undefined,
     duration: t.id === 'memory-2' ? '0:38' : undefined,
     url: invitation ? url : undefined,
