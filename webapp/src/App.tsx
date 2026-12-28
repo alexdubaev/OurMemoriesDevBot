@@ -15,7 +15,7 @@ import { AuthContext, shouldKeepHostAuthPreloader, useHostAuthHandoff, type Host
 import { BootPreloader } from '@/features/app'
 import {
   acceptInvite,
-  introRequest, loadIntroduction, maxPreview, recordIntro, type IntroDestination,
+  introRequest, loadIntroduction, recordIntro, type IntroDestination,
   createFamilyBootstrap,
   canStartMaxVideoUpload,
   createFamilyErrorMessage,
@@ -43,6 +43,7 @@ import { readMaxGiftLaunch, createMaxBrowserLink, maxBrowserLinkChallengeId } fr
 import { ThemeProvider } from '@/features/theme'
 import { claimWelcome, WelcomeSplash } from '@/features/welcome'
 import { memberAvatarUpdatedEvent, MemberAvatarDirectoryProvider } from '@/features/avatar'
+import { isMemoLyApp, isTestApp } from '@/platform/app-routes'
 import { readPwaInstallIntent, setPwaInstallDismissed } from '@/platform/pwa-install'
 import { allowPrivateFamilyCache, persistentUiQueryKey, privateFamilyAccessRevokedEvent, removePrivateFamilyCache, type PersistentFamilyPresentation } from '@/platform/persistence/private-cache'
 import { invalidatePrivateChildAvatar } from '@/platform/media/use-private-image-url'
@@ -72,9 +73,12 @@ function AppContent({ hostBridge }: AppProps) {
     })()
     : null
   const explicitInviteIntent = maxInviteLaunch !== null && maxInviteLaunch.kind !== 'none'
-  const [testInvite] = useState(() => maxPreview ? /^#family=([a-zA-Z0-9_-]{32,128})$/.exec(location.hash)?.[1] : undefined)
-  const inviteToken = testInvite ?? (maxInviteLaunch?.kind === 'valid' ? maxInviteLaunch.token : hostBridge.kind === 'max' ? null : hostBridge.inviteToken())
-  const invalidInviteIntent = maxInviteLaunch?.kind === 'invalid'
+  const [familyLink] = useState(() => isMemoLyApp && location.hash.startsWith('#family=') ? location.hash : '')
+  // A signed host launch and the existing browser invitation take priority over a pasted fragment.
+  const hostInvite = maxInviteLaunch?.kind === 'valid' ? maxInviteLaunch.token : hostBridge.kind === 'max' ? null : hostBridge.inviteToken()
+  const fromFamilyLink = !!familyLink && !explicitInviteIntent && !hostInvite
+  const inviteToken = fromFamilyLink ? /^#family=([a-zA-Z0-9_-]{32,128})$/.exec(familyLink)?.[1] ?? null : hostInvite
+  const invalidInviteIntent = maxInviteLaunch?.kind === 'invalid' || (fromFamilyLink && !inviteToken)
   const maxBrowserChallengeId = hostBridge.kind === 'max'
     ? maxBrowserLinkChallengeId(typeof window === 'undefined' ? undefined : window)
     : null
@@ -186,7 +190,7 @@ function AppContent({ hostBridge }: AppProps) {
       </main>
     )
   }
-  const previewGift = typeof window !== 'undefined' && window.location.hostname === 'test.memoly.ru'
+  const previewGift = isTestApp
     ? /^#gift=([A-Za-z0-9_-]{43})$/.exec(window.location.hash)?.[1] : undefined
   if (previewGift && auth.externalIdentityProvider === 'max') return <GuestGiftsPage
     key={auth.user.id + ':' + previewGift} token={previewGift} hostBridge={hostBridge} transport={auth.transport} style={style}
@@ -211,7 +215,8 @@ function AppContent({ hostBridge }: AppProps) {
   const maxVideoUploadAcceptance = hostBridge.kind === 'max'
     && isMaxVideoUploadAcceptanceLaunch(typeof window === 'undefined' ? undefined : window)
   const inviteEntryKey = inviteToken ? `invite:${inviteToken}` : invalidInviteIntent ? 'invite:invalid' : ''
-  return <FamilyController key={`${auth.user.id}:${inviteEntryKey}`} currentUserId={auth.user.id} hostBridge={hostBridge} insets={insets} insetsStyle={style} inviteIntentInvalid={invalidInviteIntent} inviteToken={inviteToken} maxVideoUploadAcceptance={maxVideoUploadAcceptance} transport={auth.transport} />
+  const maxIntro = isTestApp || (isMemoLyApp && auth.externalIdentityProvider === 'max' && hostBridge.kind !== 'telegram')
+  return <FamilyController maxIntro={maxIntro} confirmInvite={isTestApp || fromFamilyLink} key={`${auth.user.id}:${inviteEntryKey}`} currentUserId={auth.user.id} hostBridge={hostBridge} insets={insets} insetsStyle={style} inviteIntentInvalid={invalidInviteIntent} inviteToken={inviteToken} maxVideoUploadAcceptance={maxVideoUploadAcceptance} transport={auth.transport} />
 }
 
 function hasTelegramLinkIntent(initData: string | null) {
@@ -258,7 +263,7 @@ function yesNo(value: boolean) {
   return value ? 'yes' : 'no'
 }
 
-function FamilyController({ currentUserId, hostBridge, insets, insetsStyle, inviteIntentInvalid, inviteToken, maxVideoUploadAcceptance, transport }: { currentUserId: string; hostBridge: HostBridge; insets: TelegramInsets; insetsStyle: CSSProperties; inviteIntentInvalid: boolean | undefined; inviteToken: string | null; maxVideoUploadAcceptance: boolean; transport: AuthenticatedTransport }) {
+function FamilyController({ confirmInvite, maxIntro, currentUserId, hostBridge, insets, insetsStyle, inviteIntentInvalid, inviteToken, maxVideoUploadAcceptance, transport }: { confirmInvite: boolean; maxIntro: boolean; currentUserId: string; hostBridge: HostBridge; insets: TelegramInsets; insetsStyle: CSSProperties; inviteIntentInvalid: boolean | undefined; inviteToken: string | null; maxVideoUploadAcceptance: boolean; transport: AuthenticatedTransport }) {
   const queryClient = useQueryClient()
   const explicitInviteIntent = Boolean(inviteToken || inviteIntentInvalid)
   const [dialogue, setDialogue] = useState<Awaited<ReturnType<typeof introRequest>> | null>(null)
@@ -703,7 +708,7 @@ function FamilyController({ currentUserId, hostBridge, insets, insetsStyle, invi
       }
       if (cancelled) return
       setWelcomeClaimError(false)
-      if (showWelcome && !welcomeSeen.current && !maxPreview) {
+      if (showWelcome && !welcomeSeen.current && !maxIntro) {
         await new Promise<void>((resolve) => {
           welcomeResolve.current = resolve
           setWelcomeVisible(true)
@@ -735,7 +740,7 @@ function FamilyController({ currentUserId, hostBridge, insets, insetsStyle, invi
             else if (!cancelled) setInviteIssue('UNKNOWN')
             return
           }
-          if (hostBridge.kind === 'browser' && !maxPreview) {
+          if (hostBridge.kind === 'browser' && !confirmInvite) {
             autoAcceptingInvite.current ??= acceptInvite(transport, inviteToken)
             try { await autoAcceptingInvite.current }
             catch (reason) { autoAcceptingInvite.current = null; throw reason }
@@ -757,10 +762,11 @@ function FamilyController({ currentUserId, hostBridge, insets, insetsStyle, invi
       }
       const result = await refreshHome(true)
       if (cancelled) return
-      if (maxPreview && !installIntent && !maxVideoUploadAcceptance && result && !explicitInviteIntent) {
+      if (maxIntro && !installIntent && !maxVideoUploadAcceptance && result && !explicitInviteIntent) {
         const requested = new URLSearchParams(location.search).get('max') === '1'
         const state = await introRequest(transport, { action: 'open' }).catch(() => null)
         if (cancelled) return
+        if (!state && requested) setNotice('Не удалось открыть чат MAX. Попробуйте ещё раз.')
         if (state && (requested || state.reminderDue || (!state.deferred && state.phase !== 'card' && state.phase !== 'regular' &&
           (state.phase !== 'welcome' || !result.items.length)))) {
           setDialogue(state)
@@ -797,7 +803,7 @@ function FamilyController({ currentUserId, hostBridge, insets, insetsStyle, invi
       welcomeResolve.current = null
       resolve?.()
     }
-  }, [currentUserId, explicitInviteIntent, dismissedInvalidInvite, dismissedInviteToken, hostBridge.kind, installIntent, inviteIntentInvalid, inviteToken, maxVideoUploadAcceptance, refreshHome, selectFamily, transport, welcomeClaimRetry])
+  }, [confirmInvite, maxIntro, currentUserId, explicitInviteIntent, dismissedInvalidInvite, dismissedInviteToken, hostBridge.kind, installIntent, inviteIntentInvalid, inviteToken, maxVideoUploadAcceptance, refreshHome, selectFamily, transport, welcomeClaimRetry])
 
   const loadMore = async () => {
     if (!home?.nextCursor || loadingMore) return
@@ -874,8 +880,8 @@ function FamilyController({ currentUserId, hostBridge, insets, insetsStyle, invi
     catch (reason) { setInviteIssue(inviteIssueCode(reason)) }
     finally { setInvitePending(false) }
   }} style={insetsStyle} />
-  if (invitePreview && inviteToken) return <IncomingInvite onDecline={maxPreview ? () => {
-    recordIntro(transport, { action: 'decline' })
+  if (invitePreview && inviteToken) return <IncomingInvite onDecline={confirmInvite ? () => {
+    if (maxIntro) recordIntro(transport, { action: 'decline' })
     history.replaceState(null, '', '/')
     setInviteHandled(true)
     setDismissedInviteToken(inviteToken)
@@ -885,8 +891,8 @@ function FamilyController({ currentUserId, hostBridge, insets, insetsStyle, invi
     try {
       await acceptInvite(transport, inviteToken)
       const familyId = invitePreview.family.id
-      if (maxPreview) {
-        recordIntro(transport, { action: 'accepted', familyId })
+      if (confirmInvite) {
+        if (maxIntro) recordIntro(transport, { action: 'accepted', familyId })
         history.replaceState(null, '', '/')
       }
       setInvitePreview(null)
@@ -900,8 +906,8 @@ function FamilyController({ currentUserId, hostBridge, insets, insetsStyle, invi
       setInvitePending(false)
     }
   }} />
-  const openMax = maxPreview ? () => {
-    void introRequest(transport, { action: 'open' }).then(setDialogue).catch(() => setNotice('Не удалось открыть пробный чат. Попробуйте ещё раз.'))
+  const openMax = maxIntro ? () => {
+    void introRequest(transport, { action: 'open' }).then(setDialogue).catch(() => setNotice('Не удалось открыть чат MAX. Попробуйте ещё раз.'))
   } : undefined
   if (dialogue) return <Suspense fallback={<BootPreloader style={insetsStyle} />}>
     <MaxIntroduction initial={dialogue} transport={transport} onExit={async destination => {
@@ -944,7 +950,7 @@ function FamilyController({ currentUserId, hostBridge, insets, insetsStyle, invi
   const albumsMounted = visitedSurfaces.has('albums') || albumsActive
   return <MemberAvatarDirectoryProvider accountId={currentUserId} familyId={familyResponse.family.id} key={`${currentUserId}:${familyResponse.family.id}:${selectedMembershipEpoch ?? 0}`} membershipEpoch={selectedMembershipEpoch ?? 0} seedMembers={members} transport={transport} enabled={avatarScopeConfirmed}>
   <>
-    {familyResponse.child && feedMounted ? <div aria-hidden={!feedActive || globalEditorOpen} data-navigation-surface="feed" hidden={!feedActive || globalEditorOpen} style={insetsStyle}><FeedPage active={feedActive} key={familyResponse.family.id} accountId={currentUserId} childAvatarCrop={familyResponse.child.avatarCrop} childAvatarMediaId={familyResponse.child.avatarMediaId} childAvatarUrl={childAvatar.url} childAvatarStatus={childAvatar.status} childId={familyResponse.child.id} childName={familyResponse.child.name} childSubtitle={feedChildSubtitle(familyResponse.child.birthDate, familyResponse.family.timezone)} familyId={familyResponse.family.id} familyName={familyResponse.family.name} familyTimezone={familyResponse.family.timezone} filter={filter} hostBridge={hostBridge} insets={insets} isAppBootstrapped maxVideoUploadAcceptance={maxVideoPending} membershipEpoch={selectedMembershipEpoch} onAddRequestHandled={() => setOpenAddFromFamily(false)} onMaxVideoLaunchHandled={() => { maxVideoPendingRef.current = false; setMaxVideoPending(false) }} onOwnCardSeen={maxPreview && !globalEditorOpen ? memoryId => recordIntro(transport, { action: 'cardSeen', familyId: familyResponse.family.id, memoryId }) : undefined} onSeenCandidate={(memoryId) => { if (maxPreview && feedActive && viewedFamily.current !== familyResponse.family.id) {
+    {familyResponse.child && feedMounted ? <div aria-hidden={!feedActive || globalEditorOpen} data-navigation-surface="feed" hidden={!feedActive || globalEditorOpen} style={insetsStyle}><FeedPage active={feedActive} key={familyResponse.family.id} accountId={currentUserId} childAvatarCrop={familyResponse.child.avatarCrop} childAvatarMediaId={familyResponse.child.avatarMediaId} childAvatarUrl={childAvatar.url} childAvatarStatus={childAvatar.status} childId={familyResponse.child.id} childName={familyResponse.child.name} childSubtitle={feedChildSubtitle(familyResponse.child.birthDate, familyResponse.family.timezone)} familyId={familyResponse.family.id} familyName={familyResponse.family.name} familyTimezone={familyResponse.family.timezone} filter={filter} hostBridge={hostBridge} insets={insets} isAppBootstrapped maxVideoUploadAcceptance={maxVideoPending} membershipEpoch={selectedMembershipEpoch} onAddRequestHandled={() => setOpenAddFromFamily(false)} onMaxVideoLaunchHandled={() => { maxVideoPendingRef.current = false; setMaxVideoPending(false) }} onOwnCardSeen={maxIntro && !globalEditorOpen ? memoryId => recordIntro(transport, { action: 'cardSeen', familyId: familyResponse.family.id, memoryId }) : undefined} onSeenCandidate={(memoryId) => { if (maxIntro && feedActive && viewedFamily.current !== familyResponse.family.id) {
       viewedFamily.current = familyResponse.family.id
       recordIntro(transport, { action: 'feed', familyId: familyResponse.family.id })
     }

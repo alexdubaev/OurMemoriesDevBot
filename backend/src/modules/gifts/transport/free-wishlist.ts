@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { freeWishlistActionSchema, freeWishlistSchema, giftMetadataRequestSchema } from '@web-app-demo/contracts'
 import type { DbClient } from '../../../db'
@@ -16,7 +16,7 @@ const conflict = () => new AppError(409, 'CONFLICT', 'Список измени�
 
 /** Separate lists. No member, family, media key or MAX identity is accepted here. */
 export function freeWishlistRoutes(db: DbClient, origin: string, metadata: GiftMetadataProvider,
-  thumbnail: (data: string) => Promise<string>, events: GiftEvents,
+  clientKey: (c: Context) => string, thumbnail: (data: string) => Promise<string>, events: GiftEvents,
   lockFreeList: (tx: PrismaTransactionClient, ownerHash: string) => Promise<{
     ownerHash: string; linkHash: string; title: string; version: number; items: unknown; legacySeed: Date | null; expiresAt: Date
   } | null>) {
@@ -25,18 +25,23 @@ export function freeWishlistRoutes(db: DbClient, origin: string, metadata: GiftM
     c.header('Cache-Control', 'private, no-store')
     c.header('X-Robots-Tag', 'noindex, nofollow')
     c.header('Referrer-Policy', 'no-referrer')
-    if (c.req.header('Origin') !== origin || !c.req.header('Content-Type')?.startsWith('application/json')) return c.body(null, 403)
+    if (c.req.header('Origin') !== origin || c.req.header('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase() !== 'application/json') return c.body(null, 403)
     await next()
   })
-  routes.use('*', createFixedWindowRateLimit({ key: () => 'preview', max: 180, windowSeconds: 60, errorMessage: 'Попробуйте позже' }))
+  routes.use('*', createFixedWindowRateLimit({ key: clientKey, max: 180, windowSeconds: 60, errorMessage: 'Попробуйте позже' }))
   routes.route('/', publicEventRoutes(events))
   routes.use('*', bodyLimit({ maxSize: 190_000 }))
-  routes.post('/metadata', createFixedWindowRateLimit({ key: () => 'shops', max: 12, windowSeconds: 60, errorMessage: 'Попробуйте позже' }), async c => {
+  let activeMetadataRequests = 0
+  routes.post('/metadata', createFixedWindowRateLimit({ key: clientKey, max: 12, windowSeconds: 60, errorMessage: 'Попробуйте позже' }), async c => {
     const input = giftMetadataRequestSchema.safeParse(await c.req.json().catch(() => null))
     if (!input.success) return c.body(null, 422)
-    const result = await metadata.resolve(input.data.url)
-    if (result.photo) result.photo.dataBase64 = await thumbnail(result.photo.dataBase64)
-    return c.json(result)
+    if (activeMetadataRequests >= 2) return c.body(null, 429)
+    activeMetadataRequests++
+    try {
+      const result = await metadata.resolve(input.data.url)
+      if (result.photo) result.photo.dataBase64 = await thumbnail(result.photo.dataBase64)
+      return c.json(result)
+    } finally { activeMetadataRequests-- }
   })
   routes.post('/list', async c => {
     const input = freeWishlistActionSchema.safeParse(await c.req.json().catch(() => null))

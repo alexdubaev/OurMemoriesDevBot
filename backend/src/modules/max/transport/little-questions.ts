@@ -7,7 +7,7 @@ import type { FamilyAccess } from '../../families'
 import { executeMemory } from '../../memories'
 import { littleQuestions } from '../application/little-questions'
 
-export function previewQuestionRoutes(db: DbClient, access: FamilyAccess, auth: MiddlewareHandler<AuthHttpEnv>) {
+export function questionRoutes(db: DbClient, access: FamilyAccess, auth: MiddlewareHandler<AuthHttpEnv>) {
   const routes = new Hono<AuthHttpEnv>()
   const respond = littleQuestions(db, access)
   routes.post('/families/:familyId/questions/:childId', auth, async c => {

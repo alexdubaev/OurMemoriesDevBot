@@ -800,6 +800,45 @@ The accepted PR #280 bridge supplies bounded nonyear
 viewing without an intermediate production deploy. Existing backup, access,
 storage and host safeguards remain mandatory.
 
+#### Wishlist events and MAX introduction, schema 68 to 72
+
+This transition requires the exact reviewed executable tree, independent review,
+FULL, a matching TEST rollout, and a successful schema-72 compatibility probe of
+the pinned `95496ef2` recovery images. Keep the existing installer, lock, storage,
+auth, host, image and rollback checks. Use only the normal `ci-release.sh`
+`DEPLOY true` entry above for the pending four migrations.
+
+1. Confirm PostgreSQL 18.6, the completed 68-row prefix through
+   `20261212120000_gift_shares` and the matching public catalog. Each checksum
+   must match the reviewed LF or CRLF file, with one applied step, a finish time
+   and no rollback. The controller checks columns and type modifiers, enum order,
+   defaults, constraints, enforcement, indexes, triggers and function definitions
+   in one read-only snapshot. An extra object or a partial migration stops release.
+2. Leave exactly one backend, worker and scheduler running from
+   `853204333bbdb0ef2f6728ca4d1f8ccb55b43207`, with the pinned image ID and OCI
+   revision. The old gift/share writes tolerate the added columns and defaults.
+   DDL can wait on active transactions. Check long-running transactions and
+   available disk and memory before starting. Never stop or replace a writer to
+   bypass a mismatch. The controller rechecks writers under the release lock.
+3. Before Prisma runs, require the private custom dump under
+   `/opt/memoly/backups` (directory 0700, file 0600), successful TOC validation,
+   full decompression to `/dev/null` and backup evidence. Retain the pre-SQL
+   archive. Rehearse any restore separately in isolation.
+4. Require the exact 72-row history ending in `20261228180000_max_introduction`,
+   matching schema, runtime grants and migration status before promotion. Check
+   the public application, service health and release IDs without accounts or
+   messages. A later code-only release uses `DEPLOY false` after completion.
+
+If SQL or grants fail, leave application promotion stopped. Inspect the private
+job log, ledger, schema and grants first. Re-enter the reviewed migration path
+only with the same measured writers and an exact 68 or complete 72 state.
+Rows 69–71, unfinished migrations and schema drift require a separately reviewed
+repair. Never edit the ledger by hand or replay SQL blindly. After promotion
+starts, use only the guarded application rollback to the pinned `95496ef2` pair.
+It preserves schema 72 and data, including writes made after the backup, while
+new features are unavailable. A database restore requires a separate authorized
+recovery plan accounting for those writes.
+
 The guarded rollback supports these exact measured backend + webapp target pairs and source profiles:
 
 - `e383d79269a3595f4c6cabedf167335aea042cf3`, with its exact production image

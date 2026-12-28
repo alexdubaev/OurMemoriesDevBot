@@ -9,14 +9,14 @@ import { requireIntegrationDatabaseUrl } from '../../test-support/integration-da
 const root = resolve(import.meta.dir, '../../../..')
 const baseline = 'a18469ab8a54464d491659d849fcf286973fa9e4'
 const approved = '29a4b9bc2e0ba3ab8365e51f14f09706d6537407'
-// These two TEST-only migrations must not extend the production allowlist.
-const testMigrations = [
+// The two reviewed additions form one release. A 71-file candidate is never deployable.
+const eventMigrations = [
   '20261228120000_gift_events:c11e0bffb13e3b2b842589e8673a7f3bef31ed1a9cdc45e867d59902b6dc0d75:4cb54e86ffb91b1cd61ab3e2608e7a7ddc38d18ae74cef121071cd5f068bcc00',
   '20261228180000_max_introduction:ecb39139e0629a4d72f2b6c9dbada31b9cbcfb18810636206c3f7e927b2fe9d1:a4fcfd71b5bbb88e95e97f6d69edcb8534731f8274245f9b0297c654156b5c10',
 ]
 const migrationName = '20261105110000_album_month_photos'
 
-test('S3 photo guard accepts only the exact 65/66/67/68/69/70 ledger and matching schema', async () => {
+test('S3 photo guard keeps legacy catalogs and limits the 72-file release to 68 before SQL or completed 72', async () => {
   const base = new URL(requireIntegrationDatabaseUrl()!)
   if (base.hostname !== '127.0.0.1' || !base.pathname.endsWith('_test')) throw Error('Isolated loopback test database required')
   const name = `s3_month_guard_${randomUUID().replaceAll('-', '')}_test`, url = new URL(base); url.pathname = `/${name}`
@@ -48,13 +48,15 @@ test('S3 photo guard accepts only the exact 65/66/67/68/69/70 ledger and matchin
     const candidate = catalog(current).split('\n')
     expect(paths(current)).toEqual([
       ...paths(approved),
-      ...testMigrations.map(line => `backend/prisma/migrations/${line.split(':')[0]}/migration.sql`),
+      ...eventMigrations.map(line => `backend/prisma/migrations/${line.split(':')[0]}/migration.sql`),
     ])
     expect(candidate).toHaveLength(72)
-    expect(candidate).toEqual([...newCatalog.split('\n'), ...testMigrations])
+    expect(candidate).toEqual([...newCatalog.split('\n'), ...eventMigrations])
+    const release = candidate.join('\n')
     expect(paths(current)[65]!.split('/').at(-2)).toBe(migrationName)
     await db.query('CREATE TABLE _prisma_migrations (id varchar(36) PRIMARY KEY, checksum varchar(64) NOT NULL, finished_at timestamptz, migration_name varchar(255) NOT NULL, logs text, rolled_back_at timestamptz, started_at timestamptz NOT NULL DEFAULT now(), applied_steps_count integer NOT NULL DEFAULT 0)')
     for (let i = 0; i < 65; i++) await apply(baseline, i)
+    check('pre-sql', release, false)
     check('pre-sql', newCatalog, true); check('complete', newCatalog, false)
     await db.query('ALTER TABLE album_entries ADD COLUMN month_cover_source_id text')
     check('pre-sql', newCatalog, false)
@@ -65,12 +67,19 @@ test('S3 photo guard accepts only the exact 65/66/67/68/69/70 ledger and matchin
     check('pre-sql', newCatalog, true); check('complete', newCatalog, false)
     check('complete', catalog('bfe8c30a31c61234b5b8a672c58b286bec650fe8'), true)
     await apply(current, 66)
+    check('pre-sql', release, false)
     check('complete', catalog('d1cd8148073884a2fcadd7be778d6b6db84f05c7'), true)
     check('pre-sql', newCatalog, true); check('complete', newCatalog, false)
     await apply(current, 67)
     check('complete', catalog('d1cd8148073884a2fcadd7be778d6b6db84f05c7'), false)
     const sharesCatalog = catalog('853204333bbdb0ef2f6728ca4d1f8ccb55b43207')
     check('complete', sharesCatalog, true)
+    check('pre-sql', release, true)
+    check('complete', release, false)
+    await db.query('ALTER TABLE gifts ADD COLUMN priority text')
+    check('pre-sql', release, false)
+    await db.query('ALTER TABLE gifts DROP COLUMN priority')
+    check('pre-sql', release, true)
     await db.query('ALTER TABLE gifts DISABLE TRIGGER gifts_guest_reservation_fence')
     check('complete', sharesCatalog, false)
     await db.query('ALTER TABLE gifts ENABLE TRIGGER gifts_guest_reservation_fence')
@@ -78,7 +87,49 @@ test('S3 photo guard accepts only the exact 65/66/67/68/69/70 ledger and matchin
     await db.query('ALTER TABLE gift_shares ADD COLUMN circle_id uuid')
     check('pre-sql', newCatalog, false)
     await db.query('ALTER TABLE gift_shares DROP COLUMN circle_id')
-    await apply(current, 68)
+    // Schema-68 writers use only these columns. Hold a real insert open while
+    // each ALTER queues, then commit it and check what the new runtime sees.
+    const { rows: [owner] } = await db.query(`WITH u AS (INSERT INTO users(updated_at) VALUES (now()) RETURNING id),
+      f AS (INSERT INTO families(owner_user_id,name,timezone,updated_at) SELECT id,'Test','UTC',now() FROM u RETURNING id,owner_user_id),
+      m AS (INSERT INTO family_members(family_id,user_id,role) SELECT id,owner_user_id,'full' FROM f RETURNING user_id),
+      c AS (INSERT INTO children(family_id,display_name,updated_at) SELECT id,'Test',now() FROM f RETURNING id),
+      a AS (INSERT INTO media_assets(family_id,uploader_id,purpose,media_kind,source_kind,original_key,declared_mime,byte_size,updated_at)
+            SELECT id,owner_user_id,'gift','photo','upload','fixture/photo','image/jpeg',1,now() FROM f RETURNING id)
+      SELECT f.id AS family,c.id AS child,m.user_id AS owner,a.id AS photo FROM f,c,m,a`)
+    const shareId = randomUUID(), giftId = randomUUID()
+    const writerDuring = async (index: 68 | 70) => {
+      const writer = new Client({ connectionString: url.toString() })
+      await writer.connect()
+      try {
+        await writer.query('BEGIN')
+        if (index === 68) {
+          await writer.query(`INSERT INTO gift_shares(id,token_hash,family_id,child_id,expires_at)
+            VALUES ($1,'reviewed',$2,$3,now()+interval '1 day')`, [shareId, owner.family, owner.child])
+        } else {
+          await writer.query(`INSERT INTO gifts(id,family_id,child_id,title,url,photo_media_id,created_by_user_id,updated_at)
+            VALUES ($1,$2,$3,'old writer','https://example.invalid',$4,$5,now())`,
+            [giftId, owner.family, owner.child, owner.photo, owner.owner])
+        }
+        const { rows: [migration] } = await db.query('SELECT pg_backend_pid() AS pid')
+        const pending = apply(current, index)
+        const until = Date.now() + 5000
+        let waiting = false
+        try {
+          while (Date.now() < until) {
+            const result = await writer.query('SELECT pg_backend_pid() = ANY(pg_blocking_pids($1)) AS waiting', [migration.pid])
+            if (result.rows[0].waiting) { waiting = true; break }
+            await Bun.sleep(10)
+          }
+        } finally {
+          await writer.query('COMMIT')
+          await pending
+        }
+        expect(waiting).toBe(true)
+      } finally { await writer.end() }
+    }
+    await writerDuring(68)
+    expect((await db.query('SELECT circle_id FROM gift_shares WHERE id=$1', [shareId])).rows).toEqual([{ circle_id: null }])
+    check('pre-sql', release, false)
     check('complete', sharesCatalog, false)
     const wishlistCatalog = catalog('550922f04210c95ed415e986cb172eee123d8735')
     check('complete', wishlistCatalog, true)
@@ -87,6 +138,7 @@ test('S3 photo guard accepts only the exact 65/66/67/68/69/70 ledger and matchin
     check('pre-sql', newCatalog, false)
     await db.query('ALTER TABLE little_questions DROP COLUMN prompt_id')
     await apply(current, 69)
+    check('pre-sql', release, false)
     check('complete', wishlistCatalog, false)
     check('complete', newCatalog, true)
     await db.query('ALTER TABLE little_questions ALTER COLUMN seen_ids DROP DEFAULT')
@@ -135,12 +187,14 @@ test('S3 photo guard accepts only the exact 65/66/67/68/69/70 ledger and matchin
     check('complete', newCatalog, false)
     await db.query('CREATE INDEX album_entry_sources_month_page_idx ON album_entry_sources(entry_id, kind, position, id)')
     check('complete', oldCatalog, false)
-    // Both phases must accept the restored schema before exercising TEST-only SQL.
+    // Both legacy phases must still accept a restored schema 70.
     check('pre-sql', newCatalog, true); check('complete', newCatalog, true)
     for (const index of [70, 71]) {
-      const unsupported = candidate.slice(0, index + 1).join('\n')
-      check('pre-sql', unsupported, false)
-      await apply(current, index)
+      const partial = candidate.slice(0, 71).join('\n')
+      check('pre-sql', partial, false)
+      check('pre-sql', release, false)
+      if (index === 70) await writerDuring(index)
+      else await apply(current, index)
       const { rows } = await db.query('SELECT migration_name, checksum FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name')
       expect(rows).toHaveLength(index + 1)
       for (const [i, row] of rows.entries()) {
@@ -153,10 +207,50 @@ test('S3 photo guard accepts only the exact 65/66/67/68/69/70 ledger and matchin
         to_regclass('public.max_metrics') IS NOT NULL AS metrics`)
       expect(schema.rows[0]).toEqual({ gifts: true, introductions: index === 71, metrics: index === 71 })
       for (const phase of ['pre-sql', 'complete']) {
-        check(phase, unsupported, false)
+        check(phase, partial, false)
+        check(phase, release, index === 71)
         check(phase, newCatalog, false)
       }
     }
-    console.log(`S3 photo release guard: ${cases} real PostgreSQL assertions across exact 65/66/67/68/69/70 states and rejected 71/72`)
+    expect((await db.query('SELECT title,priority FROM gifts WHERE id=$1', [giftId])).rows)
+      .toEqual([{ title: 'old writer', priority: 'normal' }])
+    await db.query('INSERT INTO guest_reservations(gift_id,share_id,reserved_at) VALUES ($1,$2,now())', [giftId, shareId])
+    await db.query('DELETE FROM guest_reservations WHERE gift_id=$1', [giftId])
+    await db.query('INSERT INTO gift_plans(gift_id,family_gift_id) VALUES ($1,$1)', [giftId])
+    await db.query("INSERT INTO gift_pledges(gift_id,guest_hash,name) VALUES ($1,'guest','synthetic')", [giftId])
+    await expect(db.query('UPDATE gifts SET reserved_by_user_id=$2,reserved_at=now() WHERE id=$1', [giftId, owner.owner]))
+      .rejects.toMatchObject({ code: '23514' })
+    await expect(db.query('INSERT INTO guest_reservations(gift_id,share_id,reserved_at) VALUES ($1,$2,now())', [giftId, shareId]))
+      .rejects.toMatchObject({ code: '23514' })
+    await expect(db.query('DELETE FROM gifts WHERE id=$1', [giftId])).rejects.toMatchObject({ code: '23514' })
+    expect((await db.query('SELECT gift_id FROM gift_pledges WHERE gift_id=$1', [giftId])).rowCount).toBe(1)
+    for (const [change, restore] of [
+      ['ALTER TABLE gifts DISABLE TRIGGER gift_commitment_guard', 'ALTER TABLE gifts ENABLE TRIGGER gift_commitment_guard'],
+      ['ALTER TABLE guest_reservations DISABLE TRIGGER guest_commitment_guard', 'ALTER TABLE guest_reservations ENABLE TRIGGER guest_commitment_guard'],
+      ['ALTER TABLE free_wishlists DISABLE TRIGGER free_commitment_guard', 'ALTER TABLE free_wishlists ENABLE TRIGGER free_commitment_guard'],
+      ['ALTER TABLE max_metrics ALTER COLUMN actor TYPE varchar(50)', 'ALTER TABLE max_metrics ALTER COLUMN actor TYPE text'],
+      ["ALTER TYPE user_role RENAME VALUE 'admin' TO 'changed'", "ALTER TYPE user_role RENAME VALUE 'changed' TO 'admin'"],
+      ['DROP INDEX gift_pledges_whole_idx', 'CREATE UNIQUE INDEX gift_pledges_whole_idx ON gift_pledges(gift_id) WHERE amount IS NULL'],
+      ['ALTER TABLE gift_plans DROP CONSTRAINT gift_plans_target_check', 'ALTER TABLE gift_plans ADD CONSTRAINT gift_plans_target_check CHECK (target BETWEEN 1 AND 999999999999)'],
+      ["UPDATE _prisma_migrations SET applied_steps_count=0 WHERE migration_name='20261228180000_max_introduction'", 'UPDATE _prisma_migrations SET applied_steps_count=1'],
+      ["UPDATE _prisma_migrations SET finished_at=null WHERE migration_name='20261228180000_max_introduction'", 'UPDATE _prisma_migrations SET finished_at=now() WHERE finished_at IS NULL'],
+      ["UPDATE _prisma_migrations SET rolled_back_at=now() WHERE migration_name='20261228120000_gift_events'", 'UPDATE _prisma_migrations SET rolled_back_at=null'],
+    ] as const) {
+      await db.query(change)
+      check('pre-sql', release, false)
+      check('complete', release, false)
+      await db.query(restore)
+      check('complete', release, true)
+    }
+    const pledgeFence = await db.query("SELECT pg_get_functiondef('protect_gift_pledges()'::regprocedure) AS body")
+    await db.query('CREATE OR REPLACE FUNCTION protect_gift_pledges() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END; $$')
+    check('complete', release, false)
+    await db.query(pledgeFence.rows[0].body)
+    for (const line of eventMigrations) {
+      for (const digest of line.split(':').slice(1)) check('complete', release.replace(digest, '0'.repeat(64)), false)
+    }
+    check('complete', release + '\n20990101000000_other:' + '0'.repeat(64) + ':' + '1'.repeat(64), false)
+    check('complete', release, true)
+    console.log(`S3 photo release guard: ${cases} real PostgreSQL assertions across legacy and 68-to-72 states`)
   } finally { await db.end(); await admin.query(`DROP DATABASE "${name}" WITH (FORCE)`); await admin.end() }
 }, 300_000)

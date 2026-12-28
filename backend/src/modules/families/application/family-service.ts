@@ -51,7 +51,7 @@ export class FamilyService {
     private readonly familyQuotaBytes: number,
     private readonly now: () => Date = () => new Date(),
     private readonly multiFamilyActivation: 'off' | 'on' = 'off',
-    private readonly previewIntroduction = false,
+    private readonly introductionEnabled = false,
   ) {}
 
   async getMe(user: {
@@ -754,9 +754,9 @@ export class FamilyService {
         })
         if (!family) throw new FamilyFailure('not_found', 'Семья не найдена')
         if (!family.children[0] || !isCompletedChild(family.children[0])) {
-          // The TEST dialogue allows a named profile without a portrait, sex or birthday.
+          // The MAX introduction allows a named profile without a portrait, sex or birthday.
           // Require its author's actual first publication in this family under the same membership.
-          const intro = this.previewIntroduction && await tx.maxIntroduction.findUnique({
+          const intro = this.introductionEnabled && await tx.maxIntroduction.findUnique({
             where: { userId: scope.principal.userId, finished: true }, select: { draft: true },
           })
           const draft = intro && intro.draft as { firstMemoryId?: string; epoch?: number; familyId?: string }

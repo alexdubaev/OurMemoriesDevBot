@@ -1,4 +1,4 @@
-import type { MiddlewareHandler } from 'hono'
+import type { Context, MiddlewareHandler } from 'hono'
 
 import type { DbClient } from '../../db'
 import type { IdempotencyExecutor, PrismaTransactionClient } from '../../idempotency'
@@ -23,7 +23,7 @@ export { GiftFailure } from './domain/errors'
 export type { GiftMetadataProvider } from './application/ports'
 
 export function createGiftsModule({
-  previewTools = false,
+  wishlistEventsEnabled = false,
   db,
   familyAccess,
   storage,
@@ -33,7 +33,7 @@ export function createGiftsModule({
   metadataProvider = createGiftMetadataProvider(),
   now,
 }: {
-  previewTools?: boolean
+  wishlistEventsEnabled?: boolean
   db: DbClient
   storage: import('../../storage').PrivateStorage
   familyAccess: FamilyAccess
@@ -45,11 +45,11 @@ export function createGiftsModule({
   now?: () => Date
 }) {
   const service = new GiftService(familyAccess, new PrismaGiftRepository(db, idempotencyExecutor), metadataProvider, now)
-  const routes = createGiftRoutes({ previewTools, requireAuth, service, sharing: new PrismaGiftSharing(db, familyAccess, storage, previewTools, now) })
-  if (previewTools && idempotencySecret) routes.route('/', familyEventRoutes(new PrismaGiftEvents(db), familyAccess, requireAuth, idempotencySecret))
+  const routes = createGiftRoutes({ wishlistEventsEnabled, requireAuth, service, sharing: new PrismaGiftSharing(db, familyAccess, storage, wishlistEventsEnabled, now) })
+  if (wishlistEventsEnabled && idempotencySecret) routes.route('/', familyEventRoutes(new PrismaGiftEvents(db), familyAccess, requireAuth, idempotencySecret))
   return { routes }
 }
 
-export function freeWishlistRoutes(db: DbClient, origin: string, metadata: GiftMetadataProvider) {
-  return createFreeRoutes(db, origin, metadata, thumbnail, new PrismaGiftEvents(db), lockFreeList)
+export function freeWishlistRoutes(db: DbClient, origin: string, metadata: GiftMetadataProvider, clientKey: (c: Context) => string) {
+  return createFreeRoutes(db, origin, metadata, clientKey, thumbnail, new PrismaGiftEvents(db), lockFreeList)
 }

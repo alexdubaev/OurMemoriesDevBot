@@ -8,6 +8,6 @@ export async function freeList(action: FreeWishlistAction) {
   if (!response.ok) throw new Error(response.status === 409
     ? 'Список изменился или такой подарок уже есть. Обновите список.'
     : response.status === 404 ? 'Список закрыт или ссылка устарела.'
-      : response.status === 422 ? 'Проверьте ссылку и фотографию.' : 'Не удалось открыть список. Повторите вход в TEST.')
+      : response.status === 422 ? 'Проверьте ссылку и фотографию.' : 'Не удалось открыть список. Обновите страницу и попробуйте снова.')
   return freeWishlistSchema.parse(await response.json())
 }

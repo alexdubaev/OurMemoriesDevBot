@@ -1,10 +1,11 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import type { GiftInvitationAction, GiftInvitationPage } from '@web-app-demo/contracts'
 import { Typography as Text } from '@/components/typography'
+import { wishlistPath } from '@/platform/app-routes'
 import { trackWishlist } from '@/features/family'
 import { Postcard } from '@/features/postcards'
 import {
-  appendPage, conflict, failure, idempotentRequest, invitationEntry, money, parseRubles, postcard,
+  appendPage, conflict, failure, idempotentRequest, money, parseRubles, postcard,
   rubles, statusOf, unavailable, visit, type GuestItem,
 } from './event-api'
 import { Button, Field, Product, PurchaseSummary } from './EventControls'
@@ -235,7 +236,7 @@ export function Invitation({ token }: { token: string }) {
       {suggest && <div className="wish-fields">
         <Text variant="memoryBody">А у вас скоро праздник? Создайте свой вишлист бесплатно и без регистрации</Text>
         <div className="gift-card-actions">
-          <a className="wish-enter" href={invitationEntry} target="_blank" rel="noopener noreferrer"><Text variant="memoryButton">Создать свой вишлист</Text></a>
+          <a className="wish-enter" href={wishlistPath} target="_blank" rel="noopener noreferrer"><Text variant="memoryButton">Создать свой вишлист</Text></a>
           <Button kind="link" onClick={() => { setSuggest(false); trackWishlist('decline') }}>Закрыть</Button>
         </div>
       </div>}

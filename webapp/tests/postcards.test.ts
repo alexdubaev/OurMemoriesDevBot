@@ -15,8 +15,12 @@ test('36 selectable designs have persistent IDs across the ten families', () => 
 test('only an HTTPS event capability can leave the editor as a QR or message link', () => {
   const base = 'https://test.memoly.ru/api/v1/auth/preview?wishlist'
   const fragment = '#event=' + 'a'.repeat(43)
+  const prod = 'https://app.memoly.ru/wishlist'
   expect(groupUrl(base + fragment)).toBe(base + fragment)
+  expect(groupUrl(prod + fragment)).toBe(prod + fragment)
   for (const candidate of [
+    'http://app.memoly.ru/wishlist' + fragment, 'https://app.memoly.ru/api/v1/auth/preview?wishlist' + fragment,
+    prod + '?owner=1' + fragment, prod + '#family=' + 'a'.repeat(43), prod + fragment + '&name=Лёша',
     'http://test.memoly.ru/' + fragment, 'https://example.org/' + fragment, base + '#owner=123',
     base + '#event=', base + fragment + '&name=Лёша', base + '&phone=123' + fragment,
     base + '#invite=' + 'a'.repeat(43), base + '#event=123',

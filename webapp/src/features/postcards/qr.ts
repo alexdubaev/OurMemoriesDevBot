@@ -1,7 +1,8 @@
 import { QRCodeMinimal } from '@liquid-js/qrcode-generator/lib/qrcode/QRCodeMinimal.js'
+import { isEventUrl } from '../../platform/app-routes'
 
 export function groupUrl(url: string) {
-  if (!/^https:\/\/test\.memoly\.ru\/api\/v1\/auth\/preview\?wishlist#event=[A-Za-z0-9_-]{43}$/.test(url)) {
+  if (!isEventUrl(url)) {
     throw new Error('Для QR нужна действующая групповая ссылка на событие.')
   }
   return url

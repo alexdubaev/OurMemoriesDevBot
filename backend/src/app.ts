@@ -3,6 +3,7 @@
 import 'zod/compile'
 
 import { OpenAPIHono } from '@hono/zod-openapi'
+import type { Context } from 'hono'
 import { cors } from 'hono/cors'
 import { secureHeaders } from 'hono/secure-headers'
 
@@ -19,10 +20,10 @@ import {
   validationErrorHook,
 } from './http/errors'
 import { createReadinessProbe } from './http/readiness'
-import { createAuthSecurity, createFixedWindowRateLimit } from './http/security'
+import { clientAddress, createAuthSecurity, createFixedWindowRateLimit } from './http/security'
 import { createAuthModule, type AuthHttpEnv } from './modules/auth'
 import { createFamiliesModule } from './modules/families'
-import { previewIntroductionRoutes, previewQuestionRoutes } from './modules/max'
+import { introductionRoutes, questionRoutes } from './modules/max'
 import { freeWishlistRoutes, createGiftMetadataProvider, createGiftsModule, giftPrivacyMiddleware, type GiftMetadataProvider } from './modules/gifts'
 import { createAlbumsModule } from './modules/albums'
 import { commentPrivacyMiddleware, createMediaMemoryCatalog, createMemoriesModule } from './modules/memories'
@@ -72,11 +73,21 @@ export function createApp({
   if (legacyPasswordAuthForTests && env.NODE_ENV === 'production') {
     throw new Error('Legacy password auth test routes cannot be mounted in production')
   }
+  // Product endpoints use the configured deployment identity, never request headers
+  // or an auth shortcut. The TEST harness remains opt-in and refuses a live runtime.
+  if (previewTools && (env.NODE_ENV !== 'test' || env.MAX_ENABLED || env.WEBAPP_ORIGIN !== 'https://test.memoly.ru')) {
+    throw Error('Expected isolated TEST')
+  }
+  const liveApp = (env.NODE_ENV === 'production' || env.NODE_ENV === 'staging') &&
+    env.COOKIE_SECURE && env.MAX_ENABLED && env.WEBAPP_ORIGIN === 'https://app.memoly.ru' &&
+    env.CORS_ORIGINS.includes(env.WEBAPP_ORIGIN)
+  if (liveApp && legacyPasswordAuthForTests) throw Error('Test login is unavailable on the live app')
+  const productOrigin = liveApp || previewTools ? env.WEBAPP_ORIGIN : undefined
   const storage = privateStorage ?? createPrivateStorage(env)
   const idempotencyExecutor = createPrismaIdempotencyExecutor(prisma)
   const auth = createAuthModule({ db: prisma, emailDelivery, env, legacyPasswordAuthForTests })
   const families = createFamiliesModule({
-    previewIntroduction: previewTools && env.NODE_ENV === 'test' && !env.MAX_ENABLED,
+    introductionEnabled: Boolean(productOrigin),
     db: prisma,
     idempotencyExecutor,
     idempotencySecret: env.JWT_SECRET,
@@ -97,7 +108,7 @@ export function createApp({
     notificationPilot: env,
   })
   const gifts = createGiftsModule({
-    previewTools,
+    wishlistEventsEnabled: Boolean(productOrigin),
     storage: storage.storage,
     db: prisma,
     familyAccess: families.access,
@@ -193,7 +204,7 @@ export function createApp({
     app.use('/api/v1/families/*', middleware)
     app.use('/api/v1/invites/*', middleware)
     app.use('/api/v1/gift-guest/*', middleware)
-    if (previewTools) app.use('/api/v1/max/intro', middleware)
+    if (productOrigin) app.use('/api/v1/max/intro', middleware)
   }
   app.get('/', (c) => {
     return c.json({
@@ -234,11 +245,15 @@ export function createApp({
   app.route('/api/v1', media.routes)
   app.route('/api/v1', memories.routes)
   app.route('/api/v1', gifts.routes)
-  if (previewTools) {
-    if (env.NODE_ENV !== 'test' || env.MAX_ENABLED || !env.WEBAPP_ORIGIN) throw Error('Expected isolated TEST')
-    app.route('/api/v1/free-wishlist', freeWishlistRoutes(prisma, env.WEBAPP_ORIGIN, giftMetadataProvider ?? createGiftMetadataProvider()))
-    app.route('/api/v1', previewQuestionRoutes(prisma, families.access, auth.requireAuth))
-    app.route('/api/v1', previewIntroductionRoutes(prisma, families.access, auth.requireAuth, auth.requireAdmin, env.WEBAPP_ORIGIN, storage.storage))
+  if (productOrigin) {
+    const clientKey = (c: Context) => clientAddress(c, {
+      trustProxy: env.TRUST_PROXY,
+      trustedProxyClientIpHeader: env.TRUSTED_PROXY_CLIENT_IP_HEADER,
+      trustedProxyClientIpPosition: env.TRUSTED_PROXY_CLIENT_IP_POSITION,
+    })
+    app.route('/api/v1/free-wishlist', freeWishlistRoutes(prisma, productOrigin, giftMetadataProvider ?? createGiftMetadataProvider(), clientKey))
+    app.route('/api/v1', questionRoutes(prisma, families.access, auth.requireAuth))
+    app.route('/api/v1', introductionRoutes(prisma, families.access, auth.requireAuth, auth.requireAdmin, productOrigin, storage.storage, clientKey))
   }
   app.route('/api/v1', albums.routes)
   app.route('/api/users', users.userRoutes)

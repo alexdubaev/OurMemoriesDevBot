@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { IntroAction, IntroView } from '@web-app-demo/contracts'
 import { Typography } from '@/components/typography'
+import { isEventUrl, wishlistPath } from '@/platform/app-routes'
 import { familyCalendarDate } from './model'
 import { dateLabel, type IntroDestination } from './max-metrics'
 
@@ -79,19 +80,19 @@ export function EntryLink({ send }: { send: EntryProps['send'] }) {
         location.reload()
         return
       }
-      if (url.origin === location.origin && /^#event=[A-Za-z0-9_-]+$/.test(url.hash)) {
-        location.assign('/api/v1/auth/preview?wishlist' + url.hash)
+      if (url.origin === location.origin && isEventUrl(url.href)) {
+        location.assign(wishlistPath + url.hash)
         return
       }
     } catch { /* A product share may also contain its title. */ }
-    if (!value.includes('https://')) { setError(true); return }
+    if (!value.includes('https://') || /#(?:family|event|gift)=/i.test(value)) { setError(true); return }
     send({ action: 'product', message: value })
   }
   return <details>
     <summary><Typography as="span" variant="memoryButton">Открыть приглашение или прислать товар</Typography></summary>
     <Typography as="p" variant="memoryCaption">Откройте ссылку от близких или вставьте её здесь. Для подарка подойдёт ссылка на один товар из Ozon, Wildberries или Яндекс Маркета.</Typography>
     <textarea rows={2} maxLength={2550} aria-label="Ссылка или сообщение с товаром" value={value} onChange={e => { setValue(e.target.value); setError(false) }} />
-    {error && <Typography as="p" role="alert" variant="memoryCaption">Укажите ссылку целиком.</Typography>}
+    {error && <Typography as="p" role="alert" variant="memoryCaption">Проверьте ссылку и вставьте её целиком.</Typography>}
     <button disabled={!value.trim()} onClick={open}><Typography as="span" variant="memoryButton">Открыть</Typography></button>
   </details>
 }

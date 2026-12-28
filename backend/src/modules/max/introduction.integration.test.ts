@@ -20,6 +20,71 @@ const app = createApp({ env, prisma, previewTools: true })
 const ordinary = createApp({ env, prisma })
 afterAll(async () => { await prisma.$disconnect() })
 
+test('secure product origin uses MAX session and family permissions, without preview tools or outgoing messages', async () => {
+  const site = 'https://app.memoly.ru'
+  const settings = { ...env, NODE_ENV: 'production', COOKIE_SECURE: true, MAX_ENABLED: true,
+    CORS_ORIGINS: [site], WEBAPP_ORIGIN: site }
+  const product = createApp({ env: settings, prisma })
+  const { token } = await parent()
+  const request = (input: object, path = '/api/v1/max/intro', key: string = randomUUID(), from = site) =>
+    product.request(path, { method: 'POST', headers: { Origin: from, Authorization: 'Bearer ' + token,
+      'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(input) })
+  const intro = async (input: object) => {
+    const response = await request(input)
+    expect(response.status).toBe(200)
+    return response.json()
+  }
+  const pending = await prisma.maxOutgoingResponse.count()
+  const queued = await prisma.taskOutbox.count({ where: { type: 'max:notify-pilot' } })
+  const welcome = await intro({ action: 'open' })
+  expect(welcome.phase).toBe('welcome')
+  expect((await request({ action: 'open' }, '/api/v1/max/intro', randomUUID(), origin)).status).toBe(403)
+  expect((await product.request('/api/v1/max/intro', { method: 'POST' })).status).toBe(401)
+  expect((await product.request('/api/v1/max/intro/report', { headers: { Authorization: 'Bearer ' + token } })).status).toBe(403)
+  expect((await product.request('/api/v1/max/intro/attachment')).status).toBe(401)
+  const otherProvider = await parent('telegram')
+  expect((await product.request('/api/v1/max/intro', { method: 'POST', headers: {
+    Origin: site, Authorization: 'Bearer ' + otherProvider.token, 'Content-Type': 'application/json',
+  }, body: JSON.stringify({ action: 'open' }) })).status).toBe(403)
+  const name = await intro({ action: 'begin', turn: welcome.turn })
+  const birth = await intro({ action: 'name', turn: name.turn, name: 'Миша' })
+  const profile = await intro({ action: 'birth', turn: birth.turn, birth: null })
+  const family = await request({ name: 'Семья', timezone: 'Europe/Moscow' }, '/api/v1/families', profile.turn)
+  const familyId = (await family.json()).family.id
+  const path = '/api/v1/families/' + familyId
+  const memory = await intro({ action: 'confirm', turn: profile.turn, familyId })
+  expect((await request({ role: 'viewer' }, path + '/invites')).status).toBe(409)
+  const draft = await intro({ action: 'draft', turn: memory.turn, date: '2025-03-01', text: 'Тест' })
+  expect((await intro({ action: 'save', turn: draft.turn })).phase).toBe('card')
+  expect((await request({ role: 'viewer' }, path + '/invites')).status).toBe(201)
+  const questions = path + '/questions/' + memory.childId
+  const open = await (await request({ action: 'open' }, questions)).json()
+  const ask = await (await request({ action: 'ask', turn: open.turn }, questions)).json()
+  expect(ask.question).toBeTruthy()
+  expect((await request({ action: 'answer', turn: ask.turn, text: 'Ответ' }, questions)).status).toBe(200)
+  expect(await prisma.memory.count({ where: { familyId } })).toBe(2)
+  expect(await prisma.maxOutgoingResponse.count()).toBe(pending)
+  expect(await prisma.taskOutbox.count({ where: { type: 'max:notify-pilot' } })).toBe(queued)
+  expect((await request({ event: 'view', source: 'guest' }, '/api/v1/free-wishlist/metrics')).status).toBe(204)
+  expect(() => createApp({ env: settings, prisma, previewTools: true })).toThrow('Expected isolated TEST')
+})
+
+test('the deployed staging runtime opens product routes only for the exact secure MAX app configuration', async () => {
+  const site = 'https://app.memoly.ru'
+  const live = { ...env, NODE_ENV: 'staging', MAX_ENABLED: true, COOKIE_SECURE: true,
+    CORS_ORIGINS: [site], WEBAPP_ORIGIN: site }
+  const list = (settings: typeof env) => createApp({ prisma, env: settings }).request('/api/v1/free-wishlist/list', {
+    method: 'POST', headers: { Origin: site, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'open' }),
+  })
+  expect((await list(live)).status).toBe(200)
+  for (const change of [{ NODE_ENV: undefined }, { NODE_ENV: 'test' }, { COOKIE_SECURE: false },
+    { WEBAPP_ORIGIN: undefined }, { WEBAPP_ORIGIN: origin }, { MAX_ENABLED: false }, { CORS_ORIGINS: [origin] }]) {
+    expect((await list({ ...live, ...change })).status).toBe(404)
+  }
+  expect(() => createApp({ env: live, prisma, legacyPasswordAuthForTests: true })).toThrow()
+  expect(() => createApp({ env: { ...live, NODE_ENV: 'test', MAX_ENABLED: false }, prisma, previewTools: true })).toThrow()
+})
+
 test('anonymous metrics enforce origin and allow no visitor content or family access', async () => {
   const post = (body: object, at = origin) => app.request('/api/v1/free-wishlist/metrics', {
     method: 'POST', headers: { Origin: at, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -86,11 +151,11 @@ test('quiet hours delay automatic questions but never hide manual exhaustion or 
   expect((await open(morning.id)).question).toBeTruthy()
 })
 
-async function parent() {
+async function parent(provider: 'max' | 'telegram' = 'max') {
   const subject = String(Math.floor(Math.random() * 1e12))
   const { id } = await prisma.user.create({ data: { displayName: 'Тест' } })
-  const identity = await prisma.externalIdentity.create({ data: { provider: 'max', subject, userId: id } })
-  await prisma.pilotAdmission.create({ data: { provider: 'max', subject } })
+  const identity = await prisma.externalIdentity.create({ data: { provider, subject, userId: id } })
+  await prisma.pilotAdmission.create({ data: { provider, subject } })
   const session = await prisma.authSession.create({ data: { userId: id, externalIdentityId: identity.id,
     refreshTokenHash: randomUUID(), refreshTokenFamilyHash: randomUUID(), expiresAt: new Date(Date.now() + 600000) } })
   const token = await signAccessToken({ sub: id, sessionId: session.id }, env)

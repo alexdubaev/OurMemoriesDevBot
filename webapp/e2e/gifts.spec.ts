@@ -1,4 +1,35 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+
+const appOrigin = 'https://app.memoly.ru'
+const testOrigin = 'https://test.memoly.ru'
+
+// FULL runs the authenticated transport on a separate local API port. The public
+// wishlist must always use the page origin, even in this configuration.
+const authenticatedApi = (path: string) => (url: URL) =>
+  (url.origin === appOrigin || url.hostname === '127.0.0.1') && url.pathname === '/api/v1/' + path
+
+// Put the real app entry on its deployment origin but only fetch GET assets from local Vite.
+// Endpoint fixtures registered after this one take precedence. No real account or host is used.
+async function localOrigin(page: Page, baseURL: string, origin: string) {
+  const local = new URL(baseURL)
+  if (!['127.0.0.1', 'localhost', '[::1]'].includes(local.hostname)) throw new Error('Expected local Vite')
+  const unexpected: string[] = []
+  await page.routeWebSocket('**/*', socket => socket.close())
+  await page.route('**/*', async route => {
+    const url = new URL(route.request().url())
+    if (url.origin !== origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/storage/') || route.request().method() !== 'GET') {
+      unexpected.push(url.origin + url.pathname)
+      return route.abort()
+    }
+    const asset = new URL(local)
+    asset.pathname = url.pathname
+    asset.search = url.search
+    const response = await route.fetch({ url: asset.href, maxRedirects: 0, maxRetries: 1 })
+    return route.fulfill({ response })
+  })
+  await page.route(origin + '/api/v1/free-wishlist/metrics', route => route.fulfill({ status: 204 }))
+  return unexpected
+}
 
 type GiftEvidence = {
   metadataRequests: Array<{ familyId: string; url: string }>
@@ -249,7 +280,10 @@ test('event guests keep their input on a competing pledge and lose access on rev
   await expect(page.locator('canvas')).toHaveCount(0)
 })
 
-for (const withPhoto of [false, true]) test(`free organizer publishes an invitation ${withPhoto ? 'with a chosen photo' : 'without a removed photo'}`, async ({ page }) => {
+for (const withPhoto of [false, true]) test(`free organizer publishes an invitation ${withPhoto ? 'with a chosen photo' : 'without a removed photo'}`, async ({ page, baseURL }) => {
+  const origin = withPhoto ? appOrigin : testOrigin
+  const path = withPhoto ? '/wishlist' : '/api/v1/auth/preview?wishlist'
+  const unexpected = await localOrigin(page, baseURL!, origin)
   const token = 'B'.repeat(43)
   const giftId = '77777777-7777-4777-8777-777777777777'
   const otherId = '88888888-8888-4888-8888-888888888888'
@@ -285,7 +319,10 @@ for (const withPhoto of [false, true]) test(`free organizer publishes an invitat
     }
     return route.fulfill({ json: { events: [], event: null, gifts: [body.cursor ? other : eventGift], nextCursor: body.cursor ? null : giftId } })
   })
-  await page.goto('/e2e/gift-free.harness.html')
+  await page.goto(origin + '/wishlist')
+  await expect(page.getByRole('link', { name: 'Сохранить в memoLy' })).toHaveAttribute('href', withPhoto ? '/' : '/api/v1/auth/preview')
+  await page.getByText('Ссылка на весь список').click()
+  await expect(page.getByLabel('Общая ссылка для близких')).toHaveValue(origin + path + '#' + 'C'.repeat(43))
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   await button('＋ Событие').click({ timeout: 5000 })
   await button('Текст и дата').click()
@@ -318,28 +355,33 @@ for (const withPhoto of [false, true]) test(`free organizer publishes an invitat
   await button('Опубликовать').click()
   await expect(button('Скачать QR-код · PNG')).toBeVisible()
   expect(published).toBe(true)
-  await expect(page.locator('.pc-copy')).toContainText('#event=' + token)
+  await expect(page.locator('.pc-copy')).toContainText(origin + path + '#event=' + token)
   await expect(page.locator('.pc-copy')).not.toContainText('C'.repeat(43))
   await expect(page.getByText('Паровоз', { exact: true })).toHaveCount(0)
   const pixels = (selector: string) => page.locator(selector).evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
   const exported = await pixels('.pc-actions canvas')
+  const decoded = await page.locator('.pc-actions canvas').evaluate(async (canvas: HTMLCanvasElement) => {
+    const helper = '/e2e/helpers/postcards.ts'
+    const { inspectExport } = await import(helper) as typeof import('./helpers/postcards')
+    const blob = await new Promise<Blob>(resolve => canvas.toBlob(file => resolve(file!)))
+    return (await inspectExport(blob)).decoded
+  })
+  expect(decoded).toBe(origin + path + '#event=' + token)
   await button('Изменить событие').click()
   await expect(page.locator('.pc-stage canvas')).toHaveAccessibleName(/QR-код/)
   expect(await pixels('.pc-stage canvas') === exported).toBe(true)
-  await page.goto('/e2e/gift-free.harness.html?guest#event=' + token)
+  await page.goto(origin + '/wishlist#event=' + token)
   await expect(page.locator('.wish-invitation canvas')).toHaveAccessibleName(/QR-код/)
   if (withPhoto) await expect(page.locator('.wish-invitation canvas')).toHaveAccessibleName(/с фотографией/)
   else await expect(page.locator('.wish-invitation canvas')).not.toHaveAccessibleName(/с фотографией/)
   expect(await pixels('.wish-invitation canvas') === exported).toBe(true)
+  expect(unexpected).toEqual([])
 })
 
-async function openTestFamily(page: import('@playwright/test').Page, baseURL: string, free = false) {
-  // Serve the selected-family harness from local Vite with the real TEST hostname gate.
-  // Never connect this synthetic browser to TEST.
-  const target = new URL(baseURL!)
-  await page.route('**/*', async route => {
+async function openTestFamily(page: Page, baseURL: string, free = false, origin = testOrigin) {
+  const unexpected = await localOrigin(page, baseURL, origin)
+  await page.route(origin + '/api/v1/free-wishlist/{list,events}', async route => {
     const url = new URL(route.request().url())
-    if (url.hostname !== 'test.memoly.ru') return route.abort()
     if (url.pathname === '/api/v1/free-wishlist/list') return route.fulfill({ json: !free ? null : {
       title: 'К празднику', link: 'F'.repeat(43), expiresAt: '9026-12-28T00:00:00.000Z', version: 3,
       items: [{ id: '00000000-0000-4000-8000-000000000001', title: 'Лодка', price: null, status: 'free', photo: null, url: 'https://shop.example/1' }],
@@ -353,18 +395,11 @@ async function openTestFamily(page: import('@playwright/test').Page, baseURL: st
         status: cursor ? 'taken' : 'free', plan: null, mine: null, pledges: cursor ? [{ id, name: 'Фёдор', amount: null }] : [],
       }] } })
     }
-    if (url.pathname.startsWith('/api/')) return route.fulfill({ json: {} })
-    // Vite may close an idle keep-alive connection. Retry only a reset on a local asset GET.
-    const response = await route.fetch({
-      url: new URL(url.pathname + url.search, target).href, maxRedirects: 0,
-      maxRetries: route.request().method() === 'GET' ? 1 : 0,
-    })
-    return route.fulfill({ response })
   })
-  await page.routeWebSocket('**/*', socket => socket.close())
-  await page.goto('https://test.memoly.ru/e2e/selected-family-app.harness.html?giftSiblings&albums&feedPhotos&invitationPhotos&monthPhotos=4')
+  await page.goto(origin + '/e2e/selected-family-app.harness.html?giftSiblings&albums&feedPhotos&invitationPhotos&monthPhotos=4')
   await startProductionFeed(page)
   await page.getByRole('button', { name: 'Вишлист', exact: true }).click()
+  return unexpected
 }
 for (const width of [320, 390, 430]) for (const scheme of ['light', 'dark'] as const) {
   test(`invitation editor • family albums and design on ${width} ${scheme}`, async ({ page, baseURL }, info) => {
@@ -468,6 +503,112 @@ for (const width of [320, 390, 430]) for (const scheme of ['light', 'dark'] as c
     expect(evidence.rawPaths.some(path => path.includes('variant=original'))).toBe(false)
   })
 }
+
+test('PROD public product keeps its URL through anonymous creation, and the archive still requires MAX login', async ({ page, baseURL }) => {
+  const unexpected = await localOrigin(page, baseURL!, appOrigin)
+  const product = 'https://www.ozon.ru/product/1234567/?a=1&b=2'
+  await page.route(appOrigin + '/api/v1/free-wishlist/list', route => {
+    const body = route.request().postDataJSON()
+    expect(route.request().headers().authorization).toBeUndefined()
+    expect(body.action).toMatch(/^(open|create)$/)
+    return route.fulfill({ json: body.action === 'open' ? null : {
+      title: body.title, version: 1, items: [], nextCursor: null, link: 'C'.repeat(43), expiresAt: '9026-12-28T00:00:00.000Z',
+    } })
+  })
+  await page.route(appOrigin + '/api/v1/free-wishlist/events', route =>
+    route.fulfill({ json: { events: [], event: null, gifts: [], nextCursor: null } }))
+  await page.goto(appOrigin + '/wishlist#product=' + encodeURIComponent(product))
+  const create = page.getByRole('button', { name: 'Создать без регистрации' })
+  await expect(create).toBeVisible()
+  await expect(page.locator('body')).not.toContainText('TEST')
+  await create.click()
+  await expect(page.getByLabel('Ссылка на товар')).toHaveValue(product)
+  await expect(page.locator('a[href*="preview"]')).toHaveCount(0)
+  expect(unexpected).toEqual([])
+
+  const id = '1'.repeat(24)
+  const expiresAt = '2029-01-01T00:00:00.000Z'
+  await page.route(authenticatedApi('auth/refresh'), route => route.fulfill({ status: 401 }))
+  await page.route(authenticatedApi('auth/logout'), route => route.fulfill({ status: 204 }))
+  await page.route(authenticatedApi('auth/browser-link/start'), route => route.fulfill({ json: {
+    challengeId: id, displayCode: '123456', startParam: 'browser_' + id, expiresAt,
+  } }))
+  await page.route(authenticatedApi('auth/browser-link/' + id + '/status'), route => route.fulfill({ json: { status: 'pending', expiresAt } }))
+  await page.getByRole('link', { name: 'Сохранить в memoLy' }).click()
+  await expect(page.getByText('Вход через MAX')).toBeVisible()
+  await expect(page.getByText('123456')).toBeVisible()
+  expect(unexpected).toEqual([])
+})
+
+test('PROD restored MAX identity can open onboarding while an explicit family link requires its own confirmation', async ({ page, baseURL }) => {
+  const unexpected = await localOrigin(page, baseURL!, appOrigin)
+  const id = '11111111-1111-4111-8111-111111111111'
+  const token = 'D'.repeat(43)
+  const actions: string[] = []
+  await page.route(authenticatedApi('auth/refresh'), route => route.fulfill({ json: { accessToken: 'local-only' } }))
+  await page.route(authenticatedApi('auth/me'), route => route.fulfill({ json: {
+    user: { id, email: null, displayName: null, role: 'user', createdAt: '2026-10-01T00:00:00.000Z' }, externalIdentityProvider: 'max',
+  } }))
+  await page.route(authenticatedApi('activity'), route => route.fulfill({ status: 204 }))
+  await page.route(authenticatedApi('me/welcome/claim'), route => route.fulfill({ json: { showWelcome: true } }))
+  await page.route(authenticatedApi('me/families'), route => route.fulfill({ json: {
+    version: 1, ownFamilyId: null, ownFamilyStatus: null, canCreateOwnFamily: true, items: [], nextCursor: null,
+  } }))
+  await page.route(authenticatedApi('max/intro'), route => {
+    expect(route.request().headers().authorization).toBe('Bearer local-only')
+    const { action } = route.request().postDataJSON()
+    actions.push(action)
+    return route.fulfill({ json: { phase: action === 'begin' ? 'name' : 'welcome', turn: id, first: true, families: [],
+      reminders: false, reminderDue: false, remindersAvailable: true } })
+  })
+  await page.route(authenticatedApi('invites/preview'), route => {
+    expect(route.request().postDataJSON()).toEqual({ token })
+    return route.fulfill({ json: { family: { id, name: 'Семья' }, role: 'viewer', expiresAt: '2029-01-01T00:00:00.000Z' } })
+  })
+  await page.goto(appOrigin + '/?max=1')
+  await expect(page.getByRole('link', { name: 'Создать вишлист' })).toHaveAttribute('href', '/wishlist')
+  await expect(page.locator('body')).not.toContainText('TEST')
+  await page.getByRole('button', { name: 'Создать историю ребёнка' }).click()
+  await expect(page.getByLabel('Как зовут вашего ребёнка?')).toBeVisible()
+  expect(actions).toEqual(['open', 'begin'])
+  await page.goto(appOrigin + '/#family=' + token)
+  await page.getByRole('button', { name: 'Посмотреть приглашение' }).click()
+  await expect(page.getByRole('button', { name: 'Присоединиться' })).toBeVisible()
+  expect(actions).toEqual(['open', 'begin'])
+  expect(unexpected).toEqual([])
+})
+
+test('PROD MAX gift launch wins over onboarding and a conflicting family fragment', async ({ page, baseURL }) => {
+  const unexpected = await localOrigin(page, baseURL!, appOrigin)
+  const initData = 'start_param=wish_' + 'W'.repeat(43)
+  const user = { id: '11111111-1111-4111-8111-111111111111', email: null, displayName: null, role: 'user', createdAt: '2026-10-01T00:00:00.000Z' }
+  await page.addInitScript(data => Object.assign(window, { WebApp: { initData: data, ready() {}, version: '1' } }), initData)
+  await page.route(authenticatedApi('auth/refresh'), route => route.fulfill({ json: { accessToken: 'existing' } }))
+  await page.route(authenticatedApi('auth/me'), route => route.fulfill({ json: { user, externalIdentityProvider: 'max' } }))
+  await page.route(authenticatedApi('auth/max'), route => {
+    expect(route.request().postDataJSON()).toEqual({ initData })
+    return route.fulfill({ json: { user, accessToken: 'after-host-auth' } })
+  })
+  await page.route(authenticatedApi('gift-guest/open'), route => {
+    expect(route.request().headers().authorization).toBe('Bearer after-host-auth')
+    expect(route.request().postDataJSON().token).toBe('W'.repeat(43))
+    return route.fulfill({ status: 403 })
+  })
+  await page.goto(appOrigin + '/?max=1#family=' + 'P'.repeat(43))
+  await page.getByRole('button', { name: 'Открыть вишлист' }).click()
+  await expect(page.getByRole('alert')).toContainText('Ссылка недоступна')
+  expect(unexpected).toEqual([])
+})
+
+test('PROD family can manage events and request a little question', async ({ page, baseURL }) => {
+  const unexpected = await openTestFamily(page, baseURL!, false, appOrigin)
+  await expect(page.getByRole('link', { name: 'Создать вишлист без регистрации' })).toHaveAttribute('href', '/wishlist')
+  await expect(page.getByRole('button', { name: '＋ Событие' })).toBeVisible()
+  await page.getByRole('button', { name: 'Семья', exact: true }).click()
+  await page.getByText('Маленькие вопросы', { exact: true }).click()
+  await expect(page.getByText('Что сегодня вызвало улыбку?', { exact: true })).toBeVisible()
+  expect(unexpected).toEqual([])
+})
 
 test('transfer previews commitments on later pages and binds all wishes to the confirmed list version', async ({ page, baseURL }) => {
   await openTestFamily(page, baseURL!, true)
