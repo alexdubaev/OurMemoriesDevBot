@@ -47,6 +47,36 @@ Transport must not import Prisma. Application and domain must not import Hono, P
 
 Routes stay thin and translate HTTP into application calls and application failures into the stable API error shape. Do not put business rules into Hono handlers, UI clients, or child components.
 
+## Wishlist Events, Postcards And MAX Introduction
+
+`backend/src/app.ts` mounts these routes under `/api/v1` with `previewTools` enabled. The app requires test mode, a configured web origin and the live MAX bot disabled. The request and response schemas live in `packages/contracts/src/gifts-events.ts` and `packages/contracts/src/max-intro.ts`.
+
+### Event Access And Purchases
+
+`webapp/src/features/gifts/event-api.ts` selects the transport for three POST routes.
+
+| Route | Access | Response |
+|---|---|---|
+| `/gift-events/:familyId` | Authenticated family member, with `childId` in the body. Writes require full access. | `GiftEventPage` scoped to the child and role |
+| `/free-wishlist/events` | Owner of the free list identified by the `__Host-wish` cookie | `GiftEventPage` scoped to that list |
+| `/free-wishlist/invitation` | Active invitation for a published event. A cookie identifies the visitor's own commitments. | `GiftInvitationPage` with selected gifts, totals and the visitor's own pledge |
+
+`FreeWishlist.tsx` reads the invitation token from the URL fragment and sends it in the JSON body. The server checks the invitation again after locking the list. Revoking a link removes the grant. Editing a published card preserves revocation until the organizer explicitly reissues the link.
+
+`GiftEventItem` selects a gift and can override its priority for one event. The purchase plan and pledges belong to the gift across all events. The editor keeps the complete selection in `event.items` while the gift list is paginated. Importing a free list creates separate family gifts after confirmation and leaves reservations and pledges in the original list.
+
+In `backend/src/modules/gifts/infrastructure`, `event-list.ts` locks the child or free list and `event-purchase.ts` checks the current gift or free-list version, existing reservations and pledged amounts in the same transaction. Amounts use integer kopecks. Event edits check the event version. `prisma-gift-events.ts` records the actor, request ID and payload fingerprint so an identical retry reads current state without applying the mutation twice. A conflict requires a fresh read and confirmation.
+
+### Postcards And Invitations
+
+The event editor and MAX introduction share `webapp/src/features/postcards/index.ts`. The client renders the preview and PNG locally. The QR encoder accepts only the TEST group invitation URL and exports PNG or SVG. The event stores a separate JPEG copy. The server validates and re-encodes new images, enforces a 450 KiB limit and omits the photo from the guest response unless `photoConsent` is set.
+
+### MAX Introduction And Metrics
+
+`MaxIntroduction.tsx` resumes the signed-in user's draft through `POST /api/v1/max/intro`. The server checks the current turn before advancing the dialogue. Opening the dialogue can return a due reminder. The client acknowledges it with `reminderShown` and the matching turn and due time only after the reminder becomes visible. The feed reports a visible memory separately through `cardSeen`.
+
+`webapp/src/features/family/max-metrics.ts` sends only the event name and source to `POST /api/v1/free-wishlist/metrics`. The server uses a separate visitor cookie for metrics. `GET /api/v1/max/intro/report` requires administrator access.
+
 ## Runtime Shape And Real-Time
 
 The default runtime shape is a modular monolith: one backend codebase, one database, shared contracts, and clear feature boundaries inside the repository. The backend can expose separate API, worker, and cron entrypoints while still sharing Prisma schema, env validation, services, and contracts.
