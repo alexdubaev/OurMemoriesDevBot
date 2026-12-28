@@ -34,14 +34,18 @@ export function introduction(db: DbClient, access: FamilyAccess, clock = () => n
   return async (principal: FamilyScope['principal'], input: IntroAction): Promise<IntroView> => {
     const { userId } = principal
     const now = clock()
+    // Read the guarded turn before the catalog. A concurrent confirmation commits
+    // the child and its new turn together, so an older catalog cannot invalidate it.
+    let row = await db.maxIntroduction.findUnique({ where: { userId } })
+    if (!row) {
+      const phase = (await catalog(db, userId)).length ? 'regular' : 'welcome'
+      await db.maxIntroduction.createMany({ data: [{ userId, turn: randomUUID(), draft: { phase } }], skipDuplicates: true })
+      row = await db.maxIntroduction.findUniqueOrThrow({ where: { userId } })
+    }
+    if ('turn' in input && input.turn !== row.turn) throw stale()
     let families = await catalog(db, userId)
     const regular = families.length > 0
     const initial: IntroDraft = { phase: regular ? 'regular' : 'welcome' }
-    let row = await db.maxIntroduction.findUnique({ where: { userId } })
-    if (!row) {
-      await db.maxIntroduction.createMany({ data: [{ userId, turn: randomUUID(), draft: initial }], skipDuplicates: true })
-      row = await db.maxIntroduction.findUniqueOrThrow({ where: { userId } })
-    }
     const { firstMemoryId, ...saved } = stored.parse(row.draft)
     const guard = { userId, turn: row.turn }
     let draft: IntroDraft = saved
@@ -77,7 +81,6 @@ export function introduction(db: DbClient, access: FamilyAccess, clock = () => n
       await write(db, { phase: 'regular' }, { enabled: false })
       if (input.action !== 'open') throw unavailable()
     }
-    if ('turn' in input && input.turn !== row.turn) throw stale()
     if (input.action === 'open') await recordVisit(db, userId, regular, now)
     const zone = current?.timezone ?? row.timezone
     if (input.action === 'open' || input.action === 'reminderShown' || input.action === 'cardSeen') {
@@ -163,7 +166,6 @@ export function introduction(db: DbClient, access: FamilyAccess, clock = () => n
         })) await metric(tx, userId, 'family', familyId, 'once')
         await metric(tx, userId, 'profile', familyId, profile.id)
       })
-      families = await catalog(db, userId)
     } else if (input.action === 'draft' && current && child && ['memory', 'review'].includes(draft.phase)) {
       if ((!input.text && !input.attachment) || input.date > today(now, current.timezone)) throw new MemoryFailure('invalid_input', 'Проверьте дату и содержание')
       if (input.attachment && !await db.mediaAsset.findFirst({ where: { id: input.attachment.mediaId, familyId: current.id,
@@ -202,6 +204,10 @@ export function introduction(db: DbClient, access: FamilyAccess, clock = () => n
     const latest = await db.maxIntroduction.findUniqueOrThrow({ where: { userId } })
     const { firstMemoryId: first, ...state } = stored.parse(latest.draft)
     if (state.familyId) {
+      // Another request may have selected or created a profile during this open.
+      if (state.familyId !== saved.familyId || state.childId !== saved.childId || state.epoch !== saved.epoch) {
+        families = await catalog(db, userId)
+      }
       const selected = families.find(f => f.id === state.familyId)
       if (!selected?.full || selected.epoch !== state.epoch || (state.childId && !selected.children.some(c => c.id === state.childId))) throw unavailable()
     }

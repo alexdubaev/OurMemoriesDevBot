@@ -106,6 +106,37 @@ async function parent() {
   return { id, token, call, step, principal: { userId: id, sessionId: session.id } }
 }
 
+for (const action of ['open', 'confirm'] as const) {
+  test(`a concurrent ${action} cannot discard a profile committed while reading the family catalog`, async () => {
+    const { call, step, principal } = await parent()
+    const welcome = await step({ action: 'open' })
+    const ask = await step({ action: 'begin', turn: welcome.turn })
+    const date = await step({ action: 'name', name: 'Миша', turn: ask.turn })
+    const preview = await step({ action: 'birth', birth: null, turn: date.turn })
+    const created = await call({ name: 'Семья', timezone: 'Europe/Moscow' }, '/api/v1/families', preview.turn)
+    const familyId = (await created.json()).family.id
+    const confirm = { action: 'confirm', familyId, turn: preview.turn } as const
+    let winner: { turn: string; childId: string } | undefined
+    // Both requests use PostgreSQL. Commit the winning confirm after reading the old child list.
+    const delayed = prisma.$extends({ query: { familyMember: {
+      async findMany({ args, query }) {
+        const catalog = await query(args)
+        winner ??= await step(confirm)
+        return catalog
+      },
+    } } }) as unknown as typeof prisma
+    const respond = introduction(delayed, createPrismaFamilyAccess(prisma))
+    const concurrent = respond(principal, action === 'open' ? { action } : confirm)
+    if (action === 'confirm') await expect(concurrent).rejects.toMatchObject({ kind: 'conflict' })
+    else expect(await concurrent).toMatchObject({ phase: 'memory', familyId })
+    expect(winner?.childId).toBeTruthy()
+    expect(await step({ action: 'open' })).toMatchObject({
+      phase: 'memory', familyId, childId: winner!.childId, turn: winner!.turn,
+    })
+    expect(await prisma.child.count({ where: { familyId } })).toBe(1)
+  })
+}
+
 test('TEST introduction resumes the approved profile, publishes once, and rejects stale or revoked turns', async () => {
   const { id, step, call } = await parent()
   expect((await call({ action: 'open' }, '/api/v1/max/intro', randomUUID(), ordinary)).status).toBe(404)
@@ -120,7 +151,8 @@ test('TEST introduction resumes the approved profile, publishes once, and reject
   expect(created.status).toBe(201)
   const familyId = (await created.json()).family.id
   const confirm = { action: 'confirm', familyId, turn: preview.turn }
-  await Promise.all([call(confirm), call(confirm)])
+  const confirmations = await Promise.all([call(confirm), call(confirm)])
+  expect(confirmations.map(response => response.status).sort()).toEqual([200, 409])
   const profile = await step({ action: 'open' })
   expect(profile.phase).toBe('memory')
   expect(await prisma.child.count({ where: { familyId, birthDate: null } })).toBe(1)
