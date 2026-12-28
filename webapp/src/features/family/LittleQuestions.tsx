@@ -1,3 +1,4 @@
+import copy from '@/content/ru'
 import { useEffect, useState } from 'react'
 import { littleQuestionSchema, type LittleQuestionAction } from '@web-app-demo/contracts'
 import { Typography } from '@/components/typography'
@@ -13,7 +14,7 @@ export function LittleQuestions({ familyId, profiles, transport }: Props) {
   const child = profiles.find(p => p.id === selected) ?? profiles[0]
   if (!child) return null
   return <details className="little-chat" onToggle={event => { if (event.currentTarget.open) setOpened(true) }}>
-    <summary><Typography as="span" variant="memoryBodyMedium">Маленькие вопросы</Typography></summary>
+    <summary><Typography as="span" variant="memoryBodyMedium">{copy.questionsTitle}</Typography></summary>
     <Typography as="p" variant="memoryCaption">Пробный чат MAX без отправки сообщений. Ответ увидит семья. Если отвечаете вместе, спросите ребёнка, чем он хочет поделиться.</Typography>
     {profiles.length > 1 && <label><Typography as="span" variant="memoryMeta">О ком спрашивать</Typography>
       <select value={child.id} onChange={event => setSelected(event.target.value)}>
@@ -93,12 +94,12 @@ function Dialogue({ familyId, childId, transport }: Omit<Props, 'profiles'> & { 
       </div>
       <textarea key={turn.turn} aria-label="Ваш ответ" disabled={busy} rows={3} value={text} placeholder="Ваш ответ" maxLength={3000} onChange={e => setText(e.target.value)} />
       {!file && <QuestionAudio key={turn.turn} disabled={busy} attach={setFile} onBusy={setCapturing} />}
-      {!capturing && <label className="little-file"><Typography as="span" variant="memoryCaption">{file?.name ?? 'Прикрепить фото или голосовую запись'}</Typography>
+      {!capturing && <label className="little-file"><Typography as="span" variant="memoryCaption">{file?.name ?? copy.attachFile}</Typography>
         <input key={turn.turn} type="file" accept="image/png,image/jpeg,image/webp,audio/ogg,audio/opus,audio/mp4,audio/webm" disabled={busy} onChange={e => { setFile(e.target.files?.[0]); e.target.value = '' }} /></label>}
       {file?.type.startsWith('audio/') && <AudioReview file={file} />}
       {file && <button disabled={busy} onClick={() => setFile(undefined)}><Typography as="span" variant="memoryButton">Убрать вложение</Typography></button>}
-      <button className="little-submit" disabled={busy || capturing || (!text.trim() && !file)} onClick={() => void send({ action: 'answer', turn: turn.turn, text })}><Typography as="span" variant="memoryButton">{busy ? 'Сохраняем…' : 'Ответить и сохранить'}</Typography></button>
-      <button disabled={busy || capturing || Boolean(file || text)} onClick={() => void send({ action: 'skip', turn: turn.turn })}><Typography as="span" variant="memoryButton">Пропустить вопрос</Typography></button>
+      <button className="little-submit" disabled={busy || capturing || (!text.trim() && !file)} onClick={() => void send({ action: 'answer', turn: turn.turn, text })}><Typography as="span" variant="memoryButton">{busy ? 'Сохраняем…' : copy.saveAnswer}</Typography></button>
+      <button disabled={busy || capturing || Boolean(file || text)} onClick={() => void send({ action: 'skip', turn: turn.turn })}><Typography as="span" variant="memoryButton">{copy.skipQuestion}</Typography></button>
     </> : turn?.exhausted ? (
       <Typography as="p" role="status" variant="memoryBody">Вы посмотрели все подходящие вопросы. Загляните снова, когда сменится сезон или ребёнок подрастёт.</Typography>
     ) : turn ? <>

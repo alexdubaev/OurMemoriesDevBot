@@ -1,3 +1,4 @@
+import copy from '@/content/ru'
 import { useEffect, useState } from 'react'
 import type { ChildDto } from '@web-app-demo/contracts'
 import { Typography } from '@/components/typography'
@@ -54,9 +55,9 @@ function Reminder({ item, reminderKey, name, add }: {
     <Typography as="p" variant="memoryBody">{item.idea}</Typography>
     <div>
       {add && <button className="little-submit" type="button" onClick={add}>
-        <Typography as="span" variant="memoryButton">Добавить фото</Typography>
+        <Typography as="span" variant="memoryButton">{copy.addPhoto}</Typography>
       </button>}
-      <button type="button" onClick={dismiss}><Typography as="span" variant="memoryButton">Скрыть</Typography></button>
+      <button type="button" onClick={dismiss}><Typography as="span" variant="memoryButton">{copy.hide}</Typography></button>
     </div>
   </aside>
 }
