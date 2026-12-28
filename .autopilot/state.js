@@ -13,7 +13,7 @@ window.STATE =
   "skillDir": "C:\\Users\\Alexandr/.codex/skills/autopilot",
   "baseCommit": "232dcfaa",
   "startedAt": "2026-12-28T19:06:22+03:00",
-  "updatedAt": "2026-12-28T19:21:18+03:00",
+  "updatedAt": "2026-12-28T19:34:26+03:00",
   "finishedAt": null,
   "stages": [
     {
@@ -135,10 +135,16 @@ window.STATE =
       ],
       "review": "да — фундамент и данные",
       "model": "сильная",
-      "status": "in-progress",
+      "status": "done",
       "startedAt": "2026-12-28T19:12:24+03:00",
       "retries": 0,
-      "repairs": 0
+      "repairs": 0,
+      "finishedAt": "2026-12-28T19:31:54+03:00",
+      "tests": {
+        "passed": 116,
+        "failed": 0
+      },
+      "commit": "1ff37d9c"
     },
     {
       "id": "02",
@@ -200,10 +206,16 @@ window.STATE =
       ],
       "review": "нет",
       "model": "сильная",
-      "status": "in-progress",
+      "status": "done",
       "startedAt": "2026-12-28T19:12:24+03:00",
       "retries": 0,
-      "repairs": 0
+      "repairs": 0,
+      "finishedAt": "2026-12-28T19:34:26+03:00",
+      "tests": {
+        "passed": 6,
+        "failed": 0
+      },
+      "commit": "51ce400d"
     },
     {
       "id": "03",
@@ -448,12 +460,16 @@ window.STATE =
       ],
       "review": "да — выпуск",
       "model": "сильная",
-      "status": "pending",
+      "status": "in-progress",
       "retries": 0,
-      "repairs": 0
+      "repairs": 0,
+      "startedAt": "2026-12-28T19:31:21+03:00"
     }
   ],
-  "tests": null,
+  "tests": {
+    "passed": 6,
+    "failed": 0
+  },
   "debt": {
     "placeholders": [],
     "assumptions": [],
@@ -490,9 +506,12 @@ window.STATE =
     "2026-12-28T19:14:34+03:00",
     "2026-12-28T19:14:53+03:00",
     "2026-12-28T19:21:16+03:00",
-    "2026-12-28T19:21:18+03:00"
+    "2026-12-28T19:21:18+03:00",
+    "2026-12-28T19:31:21+03:00",
+    "2026-12-28T19:31:54+03:00",
+    "2026-12-28T19:34:26+03:00"
   ],
-  "rev": 23,
+  "rev": 26,
   "waiting": null,
   "waits": [
     {
@@ -649,6 +668,38 @@ window.STATE =
       "g": "G3",
       "ok": true,
       "problems": 0
+    },
+    {
+      "t": "2026-12-28T19:31:21+03:00",
+      "k": "ticket",
+      "ids": [
+        "05"
+      ],
+      "act": "start"
+    },
+    {
+      "t": "2026-12-28T19:31:54+03:00",
+      "k": "ticket",
+      "ids": [
+        "01"
+      ],
+      "act": "done",
+      "tests": {
+        "passed": 116,
+        "failed": 0
+      }
+    },
+    {
+      "t": "2026-12-28T19:34:26+03:00",
+      "k": "ticket",
+      "ids": [
+        "02"
+      ],
+      "act": "done",
+      "tests": {
+        "passed": 6,
+        "failed": 0
+      }
     }
   ],
   "reqList": [
