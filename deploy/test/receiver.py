@@ -76,6 +76,18 @@ def read_package(stream, folder, public_key, policy):
 
 
 def unpack(file, root, server=False):
+    # Keep the archive parser bounded without exporting that cap to Docker's Go runtime.
+    previous = resource.getrlimit(resource.RLIMIT_AS)
+    soft, hard = previous
+    cap = 192 * 1024**2
+    try:
+        resource.setrlimit(resource.RLIMIT_AS, (cap if soft == resource.RLIM_INFINITY else min(cap, soft), hard))
+        unpack_bounded(file, root, server)
+    finally:
+        resource.setrlimit(resource.RLIMIT_AS, previous)
+
+
+def unpack_bounded(file, root, server):
     budget = 128 * 1024**2
     with tarfile.open(file, 'r|') as archive:
         for i, member in enumerate(archive):
@@ -249,7 +261,6 @@ def reserve(folder, final, m):
 
 def main():
     os.umask(0o077)
-    resource.setrlimit(resource.RLIMIT_AS,(192*1024**2,192*1024**2))
     require(Path.cwd().resolve()==ROOT and os.getuid()==0, 'TEST only')
     with tempfile.TemporaryDirectory(dir=ROOT) as temp:
         folder = Path(temp)
