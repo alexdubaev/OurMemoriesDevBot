@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FreeList } from '@web-app-demo/contracts'
 import { Typography as Text } from '@/components/typography'
 import { uploadFamilyPhoto } from '@/features/family'
+import { wishlistPath } from '@/platform/app-routes'
 import { freeList } from './free-list-api'
 import { createGift } from './api'
 import { fetchGiftFallbackIcon } from './fallback-photo'
@@ -94,6 +95,6 @@ export function ImportWishlist({ source, name, refresh }: {
       <Button kind="primary" disabled={busy || !preview.missing.length} onClick={() => void transfer()}>{busy ? 'Добавляем…' : 'Скопировать подарки'}</Button>
       <Button disabled={busy} onClick={() => setPreview(undefined)}>Отмена</Button>
     </> : present && <Button disabled={busy} onClick={() => void transfer()}>Из бесплатного списка</Button>}
-    <a className="wish-enter" href="/api/v1/auth/preview?wishlist"><Text variant="memoryButton">{present ? 'Открыть бесплатный список' : 'Создать вишлист без регистрации'}</Text></a>
+    <a className="wish-enter" href={wishlistPath}><Text variant="memoryButton">{present ? 'Открыть бесплатный список' : 'Создать вишлист без регистрации'}</Text></a>
   </section>
 }

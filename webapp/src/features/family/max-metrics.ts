@@ -1,10 +1,9 @@
 import { introViewSchema, type IntroAction, type WishlistMetric } from '@web-app-demo/contracts'
 import type { AuthenticatedTransport } from '@/platform/api'
-
-export const maxPreview = typeof location !== 'undefined' && location.hostname === 'test.memoly.ru'
+import { isMemoLyApp } from '@/platform/app-routes'
 
 export function trackWishlist(event: WishlistMetric['event'], source: WishlistMetric['source'] = 'guest') {
-  if (!maxPreview) return
+  if (!isMemoLyApp) return
   void fetch('/api/v1/free-wishlist/metrics', {
     method: 'POST', credentials: 'same-origin', keepalive: true, referrerPolicy: 'no-referrer',
     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event, source }),
@@ -16,7 +15,7 @@ export function introRequest(transport: AuthenticatedTransport, body: IntroActio
 }
 
 export function recordIntro(transport: AuthenticatedTransport, input: IntroAction) {
-  if (maxPreview) void introRequest(transport, input).catch(() => undefined)
+  if (isMemoLyApp) void introRequest(transport, input).catch(() => undefined)
 }
 
 export function dateLabel(date: string) {

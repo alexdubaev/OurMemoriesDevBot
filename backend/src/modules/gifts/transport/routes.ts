@@ -103,14 +103,14 @@ export const giftPrivacyMiddleware: MiddlewareHandler = async (c, next) => {
 }
 
 export function createGiftRoutes({
-  previewTools = false,
+  wishlistEventsEnabled = false,
   requireAuth,
   service,
   sharing,
   metadataRateLimitMax = 12,
 }: {
   requireAuth: MiddlewareHandler<AuthHttpEnv>
-  previewTools?: boolean
+  wishlistEventsEnabled?: boolean
   sharing: GiftSharing
   service: GiftService
   metadataRateLimitMax?: number
@@ -169,7 +169,7 @@ export function createGiftRoutes({
     if (user.externalIdentity?.provider !== 'max') throw new AppError(403, 'ROLE_FORBIDDEN', 'Откройте ссылку в MAX')
     return user.externalIdentity.id
   }
-  if (previewTools) routes.openapi(createRoute({
+  if (wishlistEventsEnabled) routes.openapi(createRoute({
     method: 'post', path: '/gift-guest/preview', security,
     request: { body: { content: json(giftShareCreatedSchema.extend({ giftId: z.uuid() })), required: true } },
     responses: { ...errors, 200: { description: 'Gift preview only', content: { 'image/webp': { schema: z.string() } } } },
@@ -205,7 +205,7 @@ export function createGiftRoutes({
       scope(c.var.user, c.req.valid('param').familyId),
       c.req.valid('json'),
       c.req.valid('header')['idempotency-key'],
-      previewTools ? ownerFromCookie(c) : undefined,
+      wishlistEventsEnabled ? ownerFromCookie(c) : undefined,
     ))
     return c.json({ gift: result.gift }, result.replayed ? 200 : 201)
   })

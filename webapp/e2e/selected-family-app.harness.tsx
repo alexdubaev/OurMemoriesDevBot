@@ -205,6 +205,9 @@ const transport = {
       const items = !path.includes(familyId) ? [] : params.has('feedPhotos') ? albums?.feedMemories ?? [] : params.has('channelMemory') ? [syntheticChannelMemory()] : []
       return schema.parse({ items, nextCursor: null })
     }
+    if (path === `/api/v1/families/${familyId}/questions/${child.id}?hints=1` && options?.method === 'POST') {
+      return schema.parse({ turn: child.id, days: 0, dueAt: null, question: 'Что сегодня вызвало улыбку?' })
+    }
     if (path === '/api/v1/me/welcome/claim') {
       if (!params.has('welcomeFirst') || sessionStorage.getItem(welcomeClaimKey) === 'claimed') {
         return schema.parse({ showWelcome: false })

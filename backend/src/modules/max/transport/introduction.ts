@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { Hono, type MiddlewareHandler } from 'hono'
+import { Hono, type Context, type MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { introActionSchema, introDraftSchema, wishlistMetricSchema } from '@web-app-demo/contracts'
 import type { DbClient } from '../../../db'
@@ -11,8 +11,8 @@ import { executeMemory } from '../../memories'
 import { introduction } from '../application/introduction'
 import { introductionReport, metric } from '../application/intro-metrics'
 
-export function previewIntroductionRoutes(db: DbClient, access: FamilyAccess, auth: MiddlewareHandler<AuthHttpEnv>,
-  admin: MiddlewareHandler<AuthHttpEnv>, origin: string, storage: PrivateStorage) {
+export function introductionRoutes(db: DbClient, access: FamilyAccess, auth: MiddlewareHandler<AuthHttpEnv>,
+  admin: MiddlewareHandler<AuthHttpEnv>, origin: string, storage: PrivateStorage, clientKey: (c: Context) => string) {
   const routes = new Hono<AuthHttpEnv>()
   const respond = introduction(db, access)
   routes.post('/max/intro', auth, async c => {
@@ -50,9 +50,9 @@ export function previewIntroductionRoutes(db: DbClient, access: FamilyAccess, au
     return c.json(await introductionReport(db))
   })
   routes.post('/free-wishlist/metrics', bodyLimit({ maxSize: 128 }),
-    createFixedWindowRateLimit({ key: () => 'metrics', max: 180, windowSeconds: 60, errorMessage: 'Попробуйте позже' }), async c => {
+    createFixedWindowRateLimit({ key: clientKey, max: 180, windowSeconds: 60, errorMessage: 'Попробуйте позже' }), async c => {
       c.header('Cache-Control', 'private, no-store')
-      if (c.req.header('Origin') !== origin || !c.req.header('Content-Type')?.startsWith('application/json')) return c.body(null, 403)
+      if (c.req.header('Origin') !== origin || c.req.header('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase() !== 'application/json') return c.body(null, 403)
       const input = wishlistMetricSchema.safeParse(await c.req.json().catch(() => null))
       if (!input.success) return c.body(null, 422)
       const id = c.req.header('Cookie')?.match(/(?:^|;\s*)__Host-metric=([a-f0-9-]{36})(?:;|$)/)?.[1]

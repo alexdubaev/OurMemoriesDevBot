@@ -893,6 +893,109 @@ describe('Gift wishlist API', () => {
     action: 'save', card, requestId: randomUUID(), items: [{ giftId, priority: 'high' }], publish: true, photoConsent: false,
   })
 
+  test('the secure app origin serves wishlists, events and MAX guest links without preview login', async () => {
+    const origin = 'https://app.memoly.ru'
+    const shopRequests: string[] = []
+    const product = createApp({ prisma, privateStorage: createPrivateStorage(env),
+      env: { ...env, NODE_ENV: 'production', COOKIE_SECURE: true, MAX_ENABLED: true,
+        CORS_ORIGINS: [origin], WEBAPP_ORIGIN: origin },
+      giftMetadataProvider: { async resolve(url) {
+        shopRequests.push(url)
+        return { status: 'unavailable', title: null, photo: null, price: null }
+      } },
+    })
+    const post = (path: string, input: object, cookie = '', from = origin) => product.request('/api/v1/free-wishlist/' + path,
+      { method: 'POST', headers: { Origin: from, Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(input) })
+    const open = await post('list', { action: 'open' })
+    expect(open.status).toBe(200)
+    expect(open.headers.get('set-cookie')).toMatch(/^__Host-wish=[\w-]{43}; Path=\/; .*Secure; HttpOnly; SameSite=Lax/)
+    expect(open.headers.get('cache-control')).toBe('private, no-store')
+    const cookie = cookieOf(open)
+    expect((await post('list', { action: 'create', title: 'На праздник' }, cookie)).status).toBe(200)
+    expect((await post('events', { action: 'open' }, cookie)).status).toBe(200)
+    expect((await post('events', { action: 'open' })).status).toBe(404)
+    const url = 'https://www.ozon.ru/product/123456/'
+    expect((await post('metadata', { url }, cookie, 'https://test.memoly.ru')).status).toBe(403)
+    expect(shopRequests).toEqual([])
+    expect((await post('metadata', { url }, cookie)).status).toBe(200)
+    expect(shopRequests).toEqual([url])
+    expect((await product.request('/api/v1/auth/preview?wishlist')).status).toBe(404)
+    const { owner, family, viewer } = await familyWithMembers()
+    const item = await createGift(owner, family.id, 'Верная книга')
+    const path = '/api/v1/gift-events/' + family.id
+    const save = { ...saveEvent(item.id), childId: family.childId }
+    const headers = { Origin: origin, Cookie: cookie }
+    expect((await api({ token: '', userId: '' }, 'POST', path, save, undefined, headers, product)).status).toBe(401)
+    expect((await api(viewer, 'POST', path, save, undefined, headers, product)).status).toBe(403)
+    const published = await api(owner, 'POST', path, save, undefined, headers, product)
+    expect(published.status).toBe(200)
+    const guest = await post('invitation', { action: 'open', token: published.body.event.token })
+    expect(guest.status).toBe(200)
+    expect(await guest.text()).not.toContain(family.id)
+    const share = await api(owner, 'POST', gifts(family.id) + '/shares', { group: true }, undefined, headers, product)
+    expect(share.status).toBe(201)
+    const visitor = await maxGuest('Гость')
+    expect((await api(visitor, 'POST', '/api/v1/gift-guest/open', { token: share.body.token }, undefined, headers, product)).status).toBe(200)
+    expect(await prisma.familyMember.count({ where: { userId: visitor.userId } })).toBe(0)
+  })
+
+  const proxy = { TRUST_PROXY: true, TRUSTED_PROXY_CLIENT_IP_HEADER: 'x-forwarded-for',
+    TRUSTED_PROXY_CLIENT_IP_POSITION: 'first' } as const
+
+  test('wishlist and metrics have independent client budgets and ignore untrusted forwarded addresses', async () => {
+    const origin = 'https://app.memoly.ru'
+    for (const trustProxy of [true, false]) {
+      const product = createApp({ prisma, privateStorage: createPrivateStorage(env),
+        env: { ...env, ...proxy, TRUST_PROXY: trustProxy, NODE_ENV: 'staging', MAX_ENABLED: true,
+          COOKIE_SECURE: true, CORS_ORIGINS: [origin], WEBAPP_ORIGIN: origin },
+      })
+      const post = (path: string, address: string, other = '192.0.2.1') => product.request('/api/v1/free-wishlist/' + path, {
+        method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json',
+          'X-Forwarded-For': address + ', ' + other, 'X-Real-IP': other }, body: '{}',
+      })
+      for (let n = 0; n < 180; n++) expect((await post('metrics', '198.51.100.1')).status).toBe(422)
+      expect((await post('events', '198.51.100.1')).status).toBe(429)
+      expect((await post('metrics', '198.51.100.2', '203.0.113.1')).status).toBe(trustProxy ? 422 : 429)
+      expect((await post('events', '198.51.100.2')).status).toBe(trustProxy ? 422 : 429)
+      if (trustProxy) {
+        // A malformed first hop must not become an arbitrary key or select a different header.
+        for (let n = 0; n < 12; n++) expect((await post('metadata', 'invalid-' + n, '203.0.113.' + n)).status).toBe(422)
+        expect((await post('metadata', 'invalid-12')).status).toBe(429)
+      }
+    }
+  })
+
+  test('public shop lookup caps concurrent requests globally and limits each verified client per minute', async () => {
+    const origin = 'https://app.memoly.ru'
+    let release!: () => void
+    let started!: () => void
+    const hold = new Promise<void>(resolve => { release = resolve })
+    const busy = new Promise<void>(resolve => { started = resolve })
+    let lookups = 0
+    const product = createApp({ prisma, privateStorage: createPrivateStorage(env),
+      env: { ...env, ...proxy, NODE_ENV: 'staging', MAX_ENABLED: true, COOKIE_SECURE: true, CORS_ORIGINS: [origin], WEBAPP_ORIGIN: origin },
+      giftMetadataProvider: { async resolve() {
+        lookups++
+        if (lookups === 2) started()
+        if (lookups <= 2) await hold
+        return { status: 'unavailable', title: null, photo: null, price: null }
+      } },
+    })
+    const lookup = (address = '198.51.100.1', mime = 'application/json; charset=utf-8') => product.request('/api/v1/free-wishlist/metadata', {
+      method: 'POST', headers: { Origin: origin, 'Content-Type': mime, 'X-Forwarded-For': address + ', 192.0.2.1' },
+      body: JSON.stringify({ url: 'https://ozon.ru/t/abcd' }),
+    })
+    const pending = [lookup(), lookup()]
+    await busy
+    try { expect((await lookup('198.51.100.2')).status).toBe(429) } finally { release() }
+    expect((await Promise.all(pending)).map(response => response.status)).toEqual([200, 200])
+    expect((await lookup(undefined, 'application/jsonp')).status).toBe(403)
+    for (let n = 0; n < 10; n++) expect((await lookup()).status).toBe(200)
+    expect((await lookup()).status).toBe(429)
+    expect((await lookup('198.51.100.2')).status).toBe(200)
+    expect(lookups).toBe(13)
+  })
+
   test('two events share one booking ledger and idempotent guest writes, including legacy races', async () => {
     const { owner, family, viewer } = await familyWithMembers()
     const gift = await createGift(owner, family.id, 'Велосипед')

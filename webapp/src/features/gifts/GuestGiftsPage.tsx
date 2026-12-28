@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { WebpIcon } from '@/components/WebpIcon'
 import { Typography } from '@/components/typography'
 import { ApiRequestError, type AuthenticatedTransport } from '@/platform/api'
+import { isMemoLyApp } from '@/platform/app-routes'
 import { isSafeExternalLink } from '@/platform/external-link'
 import type { HostBridge } from '@/platform/host-bridge'
 
@@ -119,7 +120,7 @@ export function GuestGiftsPage({ hostBridge, style, token, transport }: GuestGif
       <ul className="gifts-list">
         {gifts.filter(g => filter === 'Все' || g.status === (filter === 'Свободные' ? 'free' : 'mine')).map((gift) => <li className="gift-card" key={gift.id}>
           <button aria-label={`${gift.title}. Открыть в магазине`} className="gift-card-link" onClick={() => shop(gift.url)} type="button">
-            {typeof location !== 'undefined' && location.hostname === 'test.memoly.ru' &&
+            {isMemoLyApp &&
               <GuestPhoto id={gift.id} key={gift.version} token={token} transport={transport} />}
             <span className="gift-card-body">
               <Typography as="span" className="gift-card-title" variant="memoryBodyMedium">{gift.title}</Typography>

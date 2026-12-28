@@ -7,6 +7,7 @@ import test from 'node:test'
 import { afterAll } from 'bun:test'
 import { bashExecutable, gitBashPath, linuxPath, runLinuxRoot } from './bash-runtime.mjs'
 import './selectel-frontend-release.test.mjs'
+import './selectel-wishlist-release.test.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const release = readFileSync(resolve(root, 'deploy/selectel/ci-release.sh'), 'utf8').replaceAll('\r\n', '\n')

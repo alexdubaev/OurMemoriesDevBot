@@ -11,6 +11,7 @@ import { Typography } from '@/components/typography'
 import { WebpIcon } from '@/components/WebpIcon'
 import { DrawerDescription, DrawerTitle } from '@/components/ui/drawer'
 import { ApiRequestError, type AuthenticatedTransport } from '@/platform/api'
+import { isMemoLyApp } from '@/platform/app-routes'
 import { AuthContext } from '@/features/auth'
 import { ChildAvatar, FamilyChildAvatar, FirstYearReminders, feedChildSubtitle, useChildAvatar } from '@/features/family'
 import { ChildHeader } from '@/components/ChildHeader'
@@ -468,7 +469,7 @@ export function FeedPage({
       onUnreadChange={(next) => { if (next && !unreadOnly) setUnreadCycle((value) => value + 1); setUnreadOnly(next) }}
       role={role} unreadCount={unreadCount} unreadOnly={unreadOnly} unreadState={unreadState}>
       {active && isAppBootstrapped && role === 'full' && accountId && membershipEpoch !== null &&
-        !unreadOnly && !effectiveDatePeriod && typeof location !== 'undefined' && location.hostname === 'test.memoly.ru' ? (
+        !unreadOnly && !effectiveDatePeriod && isMemoLyApp ? (
           <FirstYearReminders profiles={selectedChild ? [selectedChild] : activeChildFilter ? [] : childList}
             timezone={familyTimezone} scope={[accountId, familyId, membershipEpoch].join(':')}
             onPhoto={photoFor => setComposer({ photoFor })} />

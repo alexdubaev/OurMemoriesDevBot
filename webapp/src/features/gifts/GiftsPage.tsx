@@ -12,7 +12,8 @@ import { isActivePrivateCacheIdentity, privateCacheIdentityGeneration, privateFa
 
 import { cancelGiftReservation, deleteGift, markGiftBought, reserveGift, unmarkGiftBought } from './api'
 import { GiftCard, type GiftActionKind } from './GiftCard'
-import { maxPreview, trackWishlist } from '@/features/family'
+import { isMemoLyApp } from '@/platform/app-routes'
+import { trackWishlist } from '@/features/family'
 import { EventBoard } from './EventBoard'
 import { nextBirthday, type Birthday, type GiftItem } from './event-api'
 import { ImportWishlist } from './ImportWishlist'
@@ -61,7 +62,7 @@ export function GiftsPage({
 }: GiftsPageProps) {
   const queryClient = useQueryClient()
   const scope = { familyId, accountId: currentUserId, membershipEpoch }
-  const query = useGiftList(transport, scope, active && !maxPreview)
+  const query = useGiftList(transport, scope, active && !isMemoLyApp)
   const [revision, setRevision] = useState(0)
   const [added, setAdded] = useState<string>()
   const accessLossHandled = useRef(false)
@@ -86,7 +87,7 @@ export function GiftsPage({
   const busy = useRef(false)
 
   const acceptHint = useEffectEvent(() => {
-    if (!active || !maxPreview || role !== 'full') return
+    if (!active || !isMemoLyApp || role !== 'full') return
     const hint = productHint ?? birthdayHint
     if (!hint || (hint.childId !== firstChild.id && !profiles?.some(profile => profile.id === hint.childId))) return
     setSelectedId(hint.childId)
@@ -117,7 +118,7 @@ export function GiftsPage({
 
   const refresh = async () => {
     if (!isCurrentScope()) return undefined
-    if (maxPreview) { setRevision(value => value + 1); return undefined }
+    if (isMemoLyApp) { setRevision(value => value + 1); return undefined }
     const result = await query.refetch()
     return isCurrentScope() ? result.data : undefined
   }
@@ -131,7 +132,7 @@ export function GiftsPage({
     try {
       const { gift: next } = await actionRequests[action](transport, familyId, gift.id, gift.version)
       if (!isCurrentScope()) return
-      if (maxPreview && action === 'reserve') trackWishlist('reserve', 'family')
+      if (isMemoLyApp && action === 'reserve') trackWishlist('reserve', 'family')
       queryClient.setQueryData<GiftDto[]>(
         giftsQueryKeys.list(familyId, currentUserId, membershipEpoch),
         (current) => current?.map((item) => (item.id === next.id ? next : item)),
@@ -182,7 +183,7 @@ export function GiftsPage({
   function afterFormSaved(gift: GiftDto) {
     if (!isCurrentScope()) return
     const wasEdit = form?.mode === 'edit'
-    if (maxPreview && !wasEdit) setAdded(gift.id)
+    if (isMemoLyApp && !wasEdit) setAdded(gift.id)
     setForm(null)
     setNotice(wasEdit ? 'Изменения сохранены.' : 'Подарок добавлен.')
     queryClient.setQueryData<GiftDto[]>(giftsQueryKeys.list(familyId, currentUserId, membershipEpoch), (current) => {
@@ -216,10 +217,10 @@ export function GiftsPage({
         viewer={viewer}
       />
   )
-  const create = () => setForm({ mode: 'create', priority: maxPreview ? 'normal' : undefined })
+  const create = () => setForm({ mode: 'create', priority: isMemoLyApp ? 'normal' : undefined })
 
   return (
-    <GiftPagePresentation childName={child.name} onAdd={onAdd} onAlbums={onAlbums} onCreate={create} onFamily={onFamily} onFeed={onFeed} role={role} showAddButton={maxPreview || Boolean(gifts?.length)} afterNavigation={<>
+    <GiftPagePresentation childName={child.name} onAdd={onAdd} onAlbums={onAlbums} onCreate={create} onFamily={onFamily} onFeed={onFeed} role={role} showAddButton={isMemoLyApp || Boolean(gifts?.length)} afterNavigation={<>
       <GiftFormSheet
         childId={child.id}
         key={child.id}
@@ -266,7 +267,7 @@ export function GiftsPage({
       ) : null}
       {notice ? <Typography aria-live="polite" as="p" className="gifts-notice" role="status" variant="memoryCaption">{notice}</Typography> : null}
 
-      {maxPreview ? <EventBoard creating={!!form} key={scopeKey + child.id + currentUserId + role} active={active} canEdit={role === 'full'}
+      {isMemoLyApp ? <EventBoard creating={!!form} key={scopeKey + child.id + currentUserId + role} active={active} canEdit={role === 'full'}
         revision={revision} added={added} onCreate={create} onDenied={onAccessLost}
         childName={child.name} birthday={nextBirthday(child.birthDate, timeZone)}
         birthdayStart={birthdayHint?.childId === child.id ? birthdayHint : undefined} onBirthdayHandled={onBirthdayHandled}

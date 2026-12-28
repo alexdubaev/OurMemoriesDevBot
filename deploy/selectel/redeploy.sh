@@ -625,6 +625,23 @@ validate_database_target() {
 	[ "$backend_target" = "postgres|5432|$postgres_database|$postgres_user" ] || die "backend DATABASE_URL does not target the Compose postgres database; migration was not attempted"
 }
 
+verify_event_release_writers() {
+	# Only the measured 68 runtime can stay online through the four additive
+	# migrations. It cannot populate the new tables before promotion.
+	local service running actual label
+	local tag=853204333bbdb0ef2f6728ca4d1f8ccb55b43207
+	local image=sha256:a61c06f772a3c506f45ac79d1a9fffe9d6ca9aee99d5a4ec7ef42e544fed82eb
+	label=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image") || return 1
+	[ "$label" = "$tag" ] || return 1
+	for service in backend worker scheduler; do
+		running=$(docker ps -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT" \
+			--filter "label=com.docker.compose.service=$service") || return 1
+		[[ "$running" =~ ^[0-9a-f]{12,64}$ ]] || return 1
+		actual=$(docker inspect --format '{{.Config.Image}} {{.Image}} {{.State.Running}}' "$running") || return 1
+		[ "$actual" = "memoly-backend:$tag $image true" ] || return 1
+	done
+}
+
 backup_database() {
 	local timestamp dump_file temp_file toc_file magic
 	require_command python3
@@ -663,6 +680,11 @@ backup_database() {
 		die "database backup validation failed; migration was not attempted"
 	fi
 	rm -f -- "$toc_file"
+	if [ "${1:-}" = migration ] &&
+		! compose exec -T postgres pg_restore --exit-on-error --file=/dev/null <"$temp_file" 2>/dev/null; then
+		rm -f -- "$temp_file"
+		die "database backup data validation failed; migration was not attempted"
+	fi
 	mv -- "$temp_file" "$dump_file" || {
 		rm -f -- "$temp_file"
 		die "cannot finalize database backup file; migration was not attempted"
@@ -683,7 +705,7 @@ migrate() {
 		validate_forward_marker
 		verify_no_legacy_writers
 	else
-		backup_database
+		backup_database migration
 	fi
 	if [ "$(rollback_source_compatibility_profile "$MEMOLY_PRODUCT_SHA" "$S3_RECOVERY_SHA" || true)" = s3-album-social ]; then
 		# This exact completed baseline already contains the historical MAX migration.
@@ -698,7 +720,7 @@ migrate() {
 			die 'month-photo migration requires the exact reviewed S3 recovery profile'
 		[ "$profile" = s3-album-month-photos ] || die 'month-photo migration has an unexpected recovery profile'
 		rollback_verify_s3_album_month_photos_migration_history pre-sql ||
-			die 'month-photo migration requires the exact reviewed 65-migration prefix'
+			die 'month-photo migration requires the reviewed pre-SQL ledger, schema and writer state'
 	elif git -c "safe.directory=$APP_ROOT" -C "$APP_ROOT" cat-file -e \
 		"$MEMOLY_PRODUCT_SHA:backend/prisma/migrations/20261025120000_max_video_legacy_retention/migration.sql" 2>/dev/null; then
 		max_video_profile=$(rollback_source_compatibility_profile "$MEMOLY_PRODUCT_SHA" "$MAX_VIDEO_RECOVERY_BACKEND_SHA") ||
@@ -730,7 +752,7 @@ migrate() {
 	if git -c "safe.directory=$APP_ROOT" -C "$APP_ROOT" cat-file -e \
 		"$MEMOLY_PRODUCT_SHA:backend/prisma/migrations/20261105110000_album_month_photos/migration.sql" 2>/dev/null; then
 		rollback_verify_s3_album_month_photos_migration_history complete ||
-			die 'month-photo migration completed without the exact 66-migration schema and ledger state; application services were not promoted'
+			die 'month-photo migration completed without the exact candidate schema and ledger state; application services were not promoted'
 	fi
 	if ! migration_status >/dev/null 2>&1; then
 		die "database migration applied or status is unavailable; inspect migration status before retrying; application services were not promoted"
@@ -894,7 +916,9 @@ rollback_source_compatibility_profile() {
 				# Schema 68 adds isolated wishlist grants. The SQL fence rejects conflicting legacy bookings.
 				"$MONTH_PHOTO_RECOVERY_SHA:$MONTH_PHOTO_RECOVERY_RUNTIME_FINGERPRINT:c84429471a47c5f28c3a4d5b8a51f20b95c118dfac30713db66e37b72cd44374:s3-album-month-photos"
 				"$MONTH_PHOTO_RECOVERY_SHA:$MONTH_PHOTO_RECOVERY_RUNTIME_FINGERPRINT:b1204059bc9fc6f8782f85df9091bf4e7544d428e2f454694c9866c18d925e4a:s3-album-month-photos"
-				"$MONTH_PHOTO_RECOVERY_SHA:$MONTH_PHOTO_RECOVERY_RUNTIME_FINGERPRINT:755153521ac81a98f87de33a37f8df5f53f0083dfb3e2d68a05393d0df546232:s3-album-month-photos") ;;
+				"$MONTH_PHOTO_RECOVERY_SHA:$MONTH_PHOTO_RECOVERY_RUNTIME_FINGERPRINT:755153521ac81a98f87de33a37f8df5f53f0083dfb3e2d68a05393d0df546232:s3-album-month-photos"
+				# Schema 72, gift events and MAX introduction, with the frozen 95496ef2 pair.
+				"$MONTH_PHOTO_RECOVERY_SHA:$MONTH_PHOTO_RECOVERY_RUNTIME_FINGERPRINT:c449802a8391ba1b0ef7a51bdb09e22ecd4a2004094468249ab1a16ecc1127c2:s3-album-month-photos") ;;
 		e383d79269a3595f4c6cabedf167335aea042cf3)
 			attestations=("3fce2739205da927b95eb3379b1d066b61282965:3d021aa1eb5160c8022ad5da3189ee30d6738bcb967f752458bef38145509857:candidate") ;;
 		3fce2739205da927b95eb3379b1d066b61282965)
@@ -1215,6 +1239,10 @@ rollback_verify_s3_album_month_photos_migration_history() {
 	esac
 	baseline_catalog=$(rollback_migration_catalog_checksums a18469ab8a54464d491659d849fcf286973fa9e4) || return 1
 	candidate_catalog=$(rollback_migration_catalog_checksums "$MEMOLY_PRODUCT_SHA") || return 1
+	if [ "$phase" = pre-sql ] && [[ "$candidate_catalog" == *$'\n20261228180000_max_introduction:'* ]]; then
+		[ "${MM0_BACKUP_PREPARED:-false}" != true ] || return 1
+		verify_event_release_writers || return 1
+	fi
 	MEMOLY_S3_MONTH_BASELINE="$baseline_catalog" MEMOLY_S3_MONTH_CANDIDATE="$candidate_catalog" MEMOLY_S3_MONTH_PHASE="$phase" \
 	compose run --rm --no-deps -e "MEMOLY_S3_MONTH_BASELINE=$baseline_catalog" \
 		-e "MEMOLY_S3_MONTH_CANDIDATE=$candidate_catalog" -e "MEMOLY_S3_MONTH_PHASE=$phase" \
@@ -1237,11 +1265,19 @@ try {
  const guestSuffix={name:'20261212120000_gift_shares',lf:'2b83e112b7c1bc6c30c08dfa8307d059e2761d0595ee8d107758318c6b43bc6d',crlf:'9cb4b356db88d7e5eece55a98a6dd321e62094ef03e6cd4cc11d2133e09c26ca'};
  const wishSuffix={name:'20261227235500_wishlists_questions',lf:'cb874d020486a73bbda7cf5ddd9157d23be7a849a04dc37a54d7a5ac5a7a192a',crlf:'25a7d513c1e23b710cc5a01a6fbdbe9eb43e3fc99266464c3e4ef14a26691651'};
  const historySuffix={name:'20261228094000_question_history',lf:'94d8cf73c07c50877623934704272b9ea780a8ea9bd4e638528a145d80ae25e0',crlf:'c541f74ab5263d160138102ed1557e1c49ee3d8aee25a3b6ab803e23f66024bc'};
- if(!['pre-sql','complete'].includes(phase)||base.length!==65||![66,67,68,69,70].includes(candidate.length)||base.some((r,i)=>r.name!==candidate[i]?.name||r.lf!==candidate[i]?.lf||r.crlf!==candidate[i]?.crlf)||JSON.stringify(candidate[65])!==JSON.stringify(suffix)||(candidate.length>=67&&JSON.stringify(candidate[66])!==JSON.stringify(collectionSuffix))||(candidate.length>=68&&JSON.stringify(candidate[67])!==JSON.stringify(guestSuffix))||(candidate.length>=69&&JSON.stringify(candidate[68])!==JSON.stringify(wishSuffix))||(candidate.length===70&&JSON.stringify(candidate[69])!==JSON.stringify(historySuffix))) throw Error('unmeasured catalog');
- await db.connect(); await db.query('BEGIN READ ONLY');
- const {rows}=await db.query('SELECT migration_name,checksum,finished_at,rolled_back_at FROM _prisma_migrations ORDER BY migration_name');
+ const events={name:'20261228120000_gift_events',lf:'c11e0bffb13e3b2b842589e8673a7f3bef31ed1a9cdc45e867d59902b6dc0d75',crlf:'4cb54e86ffb91b1cd61ab3e2608e7a7ddc38d18ae74cef121071cd5f068bcc00'};
+ const introduction={name:'20261228180000_max_introduction',lf:'ecb39139e0629a4d72f2b6c9dbada31b9cbcfb18810636206c3f7e927b2fe9d1',crlf:'a4fcfd71b5bbb88e95e97f6d69edcb8534731f8274245f9b0297c654156b5c10'};
+ const reviewed=[...base,suffix,collectionSuffix,guestSuffix,wishSuffix,historySuffix,events,introduction];
+ if(!['pre-sql','complete'].includes(phase)||base.length!==65||![66,67,68,69,70,72].includes(candidate.length)||
+    JSON.stringify(candidate)!==JSON.stringify(reviewed.slice(0,candidate.length))) throw Error('unmeasured catalog');
+ await db.connect(); await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+ await db.query('SET LOCAL search_path=pg_catalog,public');
+ const {rows}=await db.query('SELECT migration_name,checksum,finished_at,rolled_back_at,applied_steps_count FROM public._prisma_migrations ORDER BY migration_name COLLATE "C"');
  const count=phase==='complete'?candidate.length:rows.length;
- if(![65,66,67,68,69,70].includes(count)||count>candidate.length||rows.length!==count||rows.some((r,i)=>!r.finished_at||r.rolled_back_at||r.migration_name!==candidate[i]?.name||![candidate[i]?.lf,candidate[i]?.crlf].includes(r.checksum))) throw Error('ledger');
+ const eventRelease=candidate.length===72;
+ const allowed=eventRelease?[68,72]:[65,66,67,68,69,70];
+ if(!allowed.includes(count)||count>candidate.length||rows.length!==count||rows.some((r,i)=>!r.finished_at||r.rolled_back_at||
+    (eventRelease&&r.applied_steps_count!==1)||r.migration_name!==candidate[i]?.name||![candidate[i]?.lf,candidate[i]?.crlf].includes(r.checksum))) throw Error('ledger');
  const {rows:s}=await db.query(`SELECT
   to_regclass('public.album_entry_comments') IS NOT NULL comments,
   to_regclass('public.album_entry_reactions') IS NOT NULL reactions,
@@ -1311,8 +1347,41 @@ try {
     WHERE r.relname<>'gift_shares' OR i.indexrelid=to_regclass('public.gift_shares_circle_id_identity_id_key')
   ) SELECT encode(sha256(convert_to(string_agg(item,E'\\n' ORDER BY item COLLATE "C"),'UTF8')),'hex') AS fingerprint FROM parts`);
  const questionSchema='53a6ed21b067efb2ce385137f347144c87b8096b52390713831b0ac92e4c92f4';
- if(wish.fingerprint!==(count===70?questionSchema:count===69?'2d34f4f93fd936cfa5cd81b8b3c09e5094dc1fb0e9dd820355115d663f7d1590':null)) throw Error('wishlist schema');
+ const eventSchema='596bd9fd63d5c90be1b578f86931b7aedb5e46f3b39a9c29a74e50a202e877c3';
+ if(wish.fingerprint!==(count===72?eventSchema:count===70?questionSchema:count===69?'2d34f4f93fd936cfa5cd81b8b3c09e5094dc1fb0e9dd820355115d663f7d1590':null)) throw Error('wishlist schema');
  if(count<69&&(await db.query("SELECT 1 FROM pg_class WHERE relnamespace='public'::regnamespace AND relname IN ('gift_circles','free_wishlists','little_questions','gift_shares_circle_id_identity_id_key')")).rowCount) throw Error('unexpected wishlist objects');
+ if(eventRelease) {
+   // PostgreSQL 18.6 public catalog. Bind logical definitions, including enum order,
+   // typmods, trigger bodies and FK enforcement; exclude environment-specific OIDs.
+   const {rows:[state]}=await db.query(`WITH relations AS (
+   SELECT oid,relname,relkind,relpersistence,relrowsecurity,relforcerowsecurity FROM pg_class
+   WHERE relnamespace='public'::regnamespace AND relkind IN ('r','p','f','v','m','S')
+ ), objects(item) AS (
+   SELECT json_build_array('relation',relname,relkind,relpersistence,relrowsecurity,relforcerowsecurity)::text FROM relations
+   UNION ALL SELECT json_build_array('column',r.relname,a.attname,format_type(a.atttypid,a.atttypmod),
+     a.attnotnull,a.attidentity,a.attgenerated,a.attcollation::regcollation::text,pg_get_expr(d.adbin,d.adrelid))::text
+    FROM relations r JOIN pg_attribute a ON a.attrelid=r.oid
+    LEFT JOIN pg_attrdef d ON d.adrelid=r.oid AND d.adnum=a.attnum
+    WHERE a.attnum>0 AND NOT a.attisdropped
+   UNION ALL SELECT json_build_array('constraint',r.relname,c.conname,c.convalidated,c.conenforced,pg_get_constraintdef(c.oid),
+     (SELECT string_agg(t.tgenabled::text,'' ORDER BY t.tgtype,t.tgenabled) FROM pg_trigger t WHERE t.tgconstraint=c.oid))::text
+    FROM relations r JOIN pg_constraint c ON c.conrelid=r.oid
+   UNION ALL SELECT json_build_array('index',r.relname,i.indisvalid,i.indisready,i.indislive,pg_get_indexdef(i.indexrelid))::text
+    FROM relations r JOIN pg_index i ON i.indrelid=r.oid
+   UNION ALL SELECT json_build_array('trigger',r.relname,t.tgenabled,pg_get_triggerdef(t.oid))::text
+    FROM relations r JOIN pg_trigger t ON t.tgrelid=r.oid WHERE NOT t.tgisinternal
+   UNION ALL SELECT json_build_array('function',replace(pg_get_functiondef(oid),chr(13)||chr(10),chr(10)))::text
+    FROM pg_proc WHERE pronamespace='public'::regnamespace AND prokind IN ('f','p')
+   UNION ALL SELECT json_build_array('type',t.typname,t.typtype,t.typnotnull,t.typdefault,
+     CASE WHEN t.typtype='d' THEN format_type(t.typbasetype,t.typtypmod) END,
+     ARRAY(SELECT e.enumlabel FROM pg_enum e WHERE e.enumtypid=t.oid ORDER BY e.enumsortorder))::text
+    FROM pg_type t WHERE t.typnamespace='public'::regnamespace
+ )
+ SELECT encode(sha256(convert_to(string_agg(item,chr(10) ORDER BY item COLLATE "C"),'UTF8')),'hex') AS fingerprint FROM objects`);
+   const expected=count===68?'e91baff200b81e7e5a390a60bc38d961d0b74a21929f744e50bd18dccae384f9':
+     'fcf8b65b5ce25ace349b8da297616398566d8c9ff22f30b63dc2bf86663c116e';
+   if(state.fingerprint!==expected) throw Error('event release schema');
+ }
  await db.query('COMMIT');
 } catch { process.exitCode=1; } finally { await db.end().catch(()=>{}); }
 MEMOLY_S3_MONTH_HISTORY_JS

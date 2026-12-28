@@ -4,6 +4,7 @@ import { Typography } from '@/components/typography'
 import { ThemeProvider } from '@/features/theme'
 import { WebpIcon } from '@/components/WebpIcon'
 import { isSafeExternalLink } from '@/platform/external-link'
+import { familyPath, isTestApp, wishlistPath } from '@/platform/app-routes'
 import { freeList } from './free-list-api'
 import { shopName } from './model'
 import { trackWishlist } from '@/features/family'
@@ -13,7 +14,6 @@ import { Button, Priority, PriorityPicker } from './EventControls'
 import { Invitation } from './Invitation'
 import './gifts.css'
 
-const entry = '/api/v1/auth/preview?wishlist'
 const fragment = location.hash.slice(1)
 const shared = fragment.startsWith('product=') ? '' : fragment
 const requested = giftUrlSchema.safeParse(new URLSearchParams(fragment).get('product'))
@@ -57,7 +57,7 @@ function Wishlist() {
   const [booking, setBooking] = useState<Pick<GiftItem, 'id' | 'title' | 'version'>>()
   const [closeIssue, setCloseIssue] = useState('')
   const [name, setName] = useState('Мой вишлист')
-  const link = list?.link ? location.origin + entry + '#' + list.link : ''
+  const link = list?.link ? location.origin + wishlistPath + '#' + list.link : ''
   const owner = !shared && Boolean(link)
   const open = () => ({ action: 'open' as const, limit: 30, ...(shared ? { link: shared } : {}) })
 
@@ -124,7 +124,7 @@ function Wishlist() {
     let live = true
     void freeList(open())
       .then(data => { if (live) setList(data) })
-      .catch(() => { if (live) setNotice('Список недоступен. Проверьте ссылку или войдите в TEST заново.') })
+      .catch(() => { if (live) setNotice('Список недоступен. Проверьте ссылку и обновите страницу.') })
       .finally(() => { if (live) setBusy(false) })
     return () => { live = false }
   }, [])
@@ -162,7 +162,7 @@ function Wishlist() {
       <label className="gift-field"><Typography as="span" variant="memoryMeta">Название списка</Typography>
         <input type="text" maxLength={64} value={name} onChange={e => setName(e.target.value)} placeholder="Например, первый день рождения" /></label>
       <button className={primary} disabled={busy || !name.trim()}><Typography as="span" variant="memoryButton">Создать без регистрации</Typography></button>
-      <Typography as="p" variant="memoryCaption" tone="muted">Список бессрочный. Управлять им можно в этом браузере. Не указывайте адрес и другие личные данные. Ссылку сможет открыть каждый, у кого есть пароль TEST.</Typography>
+      <Typography as="p" variant="memoryCaption" tone="muted">Список бессрочный. Управлять им можно в этом браузере. Не указывайте адрес и другие личные данные. {isTestApp ? 'Ссылку сможет открыть каждый, у кого есть пароль TEST.' : 'Список увидит каждый, у кого есть ссылка.'}</Typography>
     </form>}
     {list && <>
       {owner && draft && <form className="gift-form wish-editor" onSubmit={e => {
@@ -197,7 +197,7 @@ function Wishlist() {
       </form>}
       {owner && <EventBoard creating={draft} canEdit added={added} revision={revision}
         onCreate={() => { setDraft(true); window.scrollTo(0, 0) }}
-        onDenied={() => { setList(undefined); setNotice('Доступ к управлению закрыт. Повторите вход в TEST.') }}
+        onDenied={() => { setList(undefined); setNotice('Доступ к управлению закрыт. Откройте список в браузере, где вы его создали.') }}
         onVersion={version => setList(prev => prev ? { ...prev, version } : prev)}
         renderRemove={gift => confirm === gift.id ? <div className="gift-card-actions">
           <Button kind="danger" disabled={busy} onClick={() => void send({ action: 'remove', id: gift.id, version: gift.version })}>Удалить подарок</Button>
@@ -233,7 +233,7 @@ function Wishlist() {
       {list.nextCursor && <Button disabled={busy} onClick={() => void send({ ...open(), cursor: list.nextCursor ?? undefined })}>Показать ещё</Button>}
       </>}
       {owner && <>
-        <a className="wish-enter" href="/api/v1/auth/preview"><Typography as="span" variant="memoryButton">Сохранить в memoLy</Typography></a>
+        <a className="wish-enter" href={familyPath}><Typography as="span" variant="memoryButton">Сохранить в memoLy</Typography></a>
         <Typography as="p" variant="memoryCaption">После входа откройте «Вишлист», выберите ребёнка и нажмите «Из бесплатного списка». Брони и обещанные доли останутся здесь.</Typography>
         {confirm === 'close' ? <div className="wish-fields">
           <Typography as="p" variant="memoryBody" role="status">{busy ? 'Проверяем список…' : closeIssue || (booking
@@ -248,6 +248,6 @@ function Wishlist() {
         </div> : <Button kind="link" disabled={busy} onClick={() => void prepareClose()}>Закрыть список</Button>}
       </>}
     </>}
-    {!owner && shared && <a className="wish-enter" href={entry}><Typography as="span" variant="memoryButton">Создать свой вишлист</Typography></a>}
+    {!owner && shared && <a className="wish-enter" href={wishlistPath}><Typography as="span" variant="memoryButton">Создать свой вишлист</Typography></a>}
   </main>
 }

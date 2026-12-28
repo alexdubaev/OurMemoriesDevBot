@@ -16,7 +16,7 @@ export function LittleQuestions({ familyId, profiles, transport }: Props) {
   if (!child) return null
   return <details className="little-chat" onToggle={event => { if (event.currentTarget.open) setOpened(true) }}>
     <summary><Typography as="span" variant="memoryBodyMedium">{copy.questionsTitle}</Typography></summary>
-    <Typography as="p" variant="memoryCaption">Пробный чат MAX без отправки сообщений. Ответ увидит семья. Если отвечаете вместе, спросите ребёнка, чем он хочет поделиться.</Typography>
+    <Typography as="p" variant="memoryCaption">Ответ увидит семья. Если отвечаете вместе, спросите ребёнка, чем он хочет поделиться.</Typography>
     {profiles.length > 1 && <label><Typography as="span" variant="memoryMeta">О ком спрашивать</Typography>
       <select value={child.id} onChange={event => setSelected(event.target.value)}>
         {profiles.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}

@@ -3,6 +3,7 @@ import {
   type GiftEventCard, type GiftEventPage, type GiftInvitationPage,
 } from '@web-app-demo/contracts'
 import type { AuthenticatedTransport } from '@/platform/api'
+import { eventPrefix } from '@/platform/app-routes'
 import type { PostcardData } from '@/features/postcards'
 
 export type GiftItem = GiftEventPage['gifts'][number]
@@ -11,7 +12,6 @@ export type SelectedEvent = NonNullable<GiftEventPage['event']>
 export type FamilySource = {
   familyId: string; accountId: string; childId: string; transport: AuthenticatedTransport; scopeKey: string
 }
-export const invitationEntry = '/api/v1/auth/preview?wishlist'
 export const unavailable = 'Приглашение больше не действует. Попросите организатора прислать новое'
 export const conflict = 'Список изменился. Проверьте данные и подтвердите ещё раз.'
 export const disconnected = 'Проверьте соединение и повторите попытку.'
@@ -78,7 +78,7 @@ export function postcard(card: GiftEventCard, token?: string | null): PostcardDa
   return {
     templateId: card.templateId, title: card.title, date: card.date, age: card.age?.toString(),
     occasion: card.occasionLabel ?? occasions[card.occasion], message: card.message, photo: card.photo ?? undefined,
-    url: token ? 'https://test.memoly.ru' + invitationEntry + '#event=' + token : undefined,
+    url: token ? eventPrefix + token : undefined,
   }
 }
 

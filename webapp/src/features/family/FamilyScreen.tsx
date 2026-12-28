@@ -6,6 +6,7 @@ import { BottomNavigation } from '@/components/BottomNavigation'
 import { FamilyPresentation, type FamilyMemberActions } from '@/features/memoly-ui'
 import type { AuthenticatedTransport } from '@/platform/api'
 import type { HostBridge } from '@/platform/host-bridge'
+import { isMemoLyApp } from '@/platform/app-routes'
 import { createMaxInviteLink } from '@/platform/max-invite-link'
 import { createInvite, leaveFamily, loadFamilyUsage, revokeInvite, updateFamily, updateFamilyMember } from './api'
 import { FirstYearReminders } from './FirstYearReminders'
@@ -188,11 +189,11 @@ export function FamilyScreen({
   return (
     <div className="ml-page">
       <FamilyPresentation
-          questions={active && current?.role === 'full' && children.length && typeof location !== 'undefined' && location.hostname === 'test.memoly.ru'
+          questions={active && current?.role === 'full' && children.length && isMemoLyApp
             ? <>
               <FirstYearReminders profiles={children} timezone={familyResponse.family.timezone}
                 scope={[currentUserId, familyResponse.family.id, membershipEpoch].join(':')} />
-              {onMax && <div className="little-chat"><button type="button" onClick={onMax}><Typography as="span" variant="memoryButton">Открыть пробный чат MAX</Typography></button></div>}
+              {onMax && <div className="little-chat"><button type="button" onClick={onMax}><Typography as="span" variant="memoryButton">Открыть чат MAX</Typography></button></div>}
               <LittleQuestions key={[currentUserId, familyResponse.family.id, membershipEpoch].join(':')}
                 familyId={familyResponse.family.id} profiles={children} transport={transport} />
             </> : null}
