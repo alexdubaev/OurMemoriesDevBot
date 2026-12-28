@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { ChildDto } from '@web-app-demo/contracts'
 import { Typography } from '@/components/typography'
+import { subscribePrivateCacheInvalidation } from '@/platform/persistence/private-cache'
 import { firstYearReminder } from './first-year'
 import './questions.css'
+
+// Shared between feed and family only for this visit. Never persist child or account identifiers.
+const dismissed = new Map<string, number>()
+subscribePrivateCacheInvalidation(() => dismissed.clear())
 
 type Props = {
   profiles: readonly ChildDto[]
@@ -25,25 +30,23 @@ export function FirstYearReminders({ profiles, timezone, scope, onPhoto }: Props
   return <>{profiles.map(child => {
     const item = firstYearReminder(child.birthDate, timezone, now)
     if (!item) return null
-    const storageKey = 'memoly:first-year:' + scope + ':' + child.id
-    return <Reminder key={storageKey + ':' + item.month} item={item} name={child.name} storageKey={storageKey}
+    const reminderKey = 'memoly:first-year:' + scope + ':' + child.id
+    return <Reminder key={reminderKey + ':' + item.month} item={item} name={child.name} reminderKey={reminderKey}
       add={onPhoto ? () => onPhoto(child.id) : undefined} />
   })}</>
 }
 
-function Reminder({ item, storageKey, name, add }: {
+function Reminder({ item, reminderKey, name, add }: {
   item: NonNullable<ReturnType<typeof firstYearReminder>>
-  storageKey: string
+  reminderKey: string
   name: string
   add?: () => void
 }) {
-  const [hidden, setHidden] = useState(() => {
-    try { return localStorage.getItem(storageKey) === String(item.month) } catch { return false }
-  })
+  const [hidden, setHidden] = useState(() => dismissed.get(reminderKey) === item.month)
   if (hidden) return null
   function dismiss() {
     setHidden(true)
-    try { localStorage.setItem(storageKey, String(item.month)) } catch { /* Keep it dismissed for this visit. */ }
+    dismissed.set(reminderKey, item.month)
   }
   return <aside className="little-chat first-year-note" aria-label="Первый год">
     <Typography as="p" variant="memoryMeta">{name} · {item.label}</Typography>
