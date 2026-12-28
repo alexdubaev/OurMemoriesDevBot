@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { postcardArtworkUrl } from '../src/features/postcards/artwork'
 import { templates } from '../src/features/postcards/catalog'
 import { postcardText } from '../src/features/postcards/caption'
 import { groupUrl } from '../src/features/postcards/qr'
@@ -10,6 +11,16 @@ test('36 selectable designs have persistent IDs across the ten families', () => 
   expect(templates.map(({ id }) => id)).toEqual(Object.entries(counts).flatMap(([series, count]) =>
     Array.from({ length: count }, (_, n) => series + '-' + (n + 1))))
   expect(new Set(templates.map(({ name }) => name)).size).toBe(36)
+})
+
+test('the 22 event artworks and their covers load the same edition, other series keep their URLs', () => {
+  const invitations = templates.filter(t => t.layout === 'invitation')
+  expect(invitations).toHaveLength(22)
+  for (const { id, series } of templates) {
+    const version = ['birthday', 'winter', 'birth', 'christening', 'custom'].includes(series) ? '?art=clouds1' : ''
+    expect(postcardArtworkUrl(id)).toBe('/assets/postcards/' + id + '.webp' + version)
+    expect(postcardArtworkUrl(id, true)).toBe('/assets/postcards/' + id + '-small.webp' + version)
+  }
 })
 
 test('only an HTTPS event capability can leave the editor as a QR or message link', () => {

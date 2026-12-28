@@ -1,3 +1,4 @@
+export { postcardArtworkUrl } from './artwork'
 export { Postcard } from './Postcard'
 export { PostcardScreen } from './PostcardScreen'
 export { PostcardEditor, PostcardFields, type PostcardEditorProps, type PhotoLibraryProps } from './PostcardEditor'
