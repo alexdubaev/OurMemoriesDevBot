@@ -1,3 +1,4 @@
+import copy from '@/content/ru'
 import { useEffect, useRef, useState } from 'react'
 import { Typography } from '@/components/typography'
 
@@ -93,7 +94,7 @@ export function QuestionAudio({ disabled, attach, onBusy }: Props) {
 
   return <div ref={box} className="little-record">
     {phase === 'idle' ? <button type="button" disabled={disabled} onClick={() => void record()}>
-      <Typography as="span" variant="memoryButton">Записать голос</Typography>
+      <Typography as="span" variant="memoryButton">{copy.recordVoice}</Typography>
     </button> : <>
       <Typography as="p" variant="memoryCaption">{phase === 'asking' ? 'Ждём доступа к микрофону…' : phase === 'stopping' ? 'Готовим запись…' :
         'Идёт запись · ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') + ' из 2:00'}</Typography>
