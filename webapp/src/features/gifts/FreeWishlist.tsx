@@ -195,7 +195,7 @@ function Wishlist() {
           <button className="gift-button" type="button" disabled={busy} onClick={() => setDraft(false)}><Typography as="span" variant="memoryButton">Отмена</Typography></button>
         </div>
       </form>}
-      {owner && <EventBoard creating={draft} canEdit added={added} revision={revision}
+      {owner && <EventBoard creating={draft} createBusy={busy} canEdit added={added} revision={revision}
         onCreate={() => { setDraft(true); window.scrollTo(0, 0) }}
         onDenied={() => { setList(undefined); setNotice('Доступ к управлению закрыт. Откройте список в браузере, где вы его создали.') }}
         onVersion={version => setList(prev => prev ? { ...prev, version } : prev)}
@@ -203,9 +203,8 @@ function Wishlist() {
           <Button kind="danger" disabled={busy} onClick={() => void send({ action: 'remove', id: gift.id, version: gift.version })}>Удалить подарок</Button>
           <Button onClick={() => setConfirm('')}>Оставить</Button></div>
           : <Button kind="link" disabled={busy} onClick={() => setConfirm(gift.id)}>Удалить</Button>}>
-      {!draft && <Button kind="primary" disabled={busy} onClick={() => setDraft(true)}>Добавить подарок</Button>}
-      {list.items.length > 0 && !draft && <details>
-        <summary><Typography variant="memoryButton">Ссылка на весь список</Typography></summary>
+      {list.items.length > 0 && !draft && <details className="wish-share">
+        <summary><Typography variant="memoryButton">Поделиться вишлистом</Typography></summary>
         <div className="gift-form">
         <label className="gift-field"><Typography as="span" variant="memoryMeta">Общая ссылка для близких</Typography>
           <input type="text" readOnly value={link} onFocus={e => e.currentTarget.select()} /></label>

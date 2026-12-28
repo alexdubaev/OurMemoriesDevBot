@@ -84,6 +84,7 @@ export function ImportWishlist({ source, name, refresh }: {
       if (preview && !abort.signal.aborted) { setPreview(undefined); await refresh() }
     }
   }
+  if (!present && !preview && !notice) return null
   return <section className="wish-fields">
     {notice && <Text variant="memoryCaption" role="status">{notice}</Text>}
     {preview ? <>
@@ -95,6 +96,6 @@ export function ImportWishlist({ source, name, refresh }: {
       <Button kind="primary" disabled={busy || !preview.missing.length} onClick={() => void transfer()}>{busy ? 'Добавляем…' : 'Скопировать подарки'}</Button>
       <Button disabled={busy} onClick={() => setPreview(undefined)}>Отмена</Button>
     </> : present && <Button disabled={busy} onClick={() => void transfer()}>Из бесплатного списка</Button>}
-    <a className="wish-enter" href={wishlistPath}><Text variant="memoryButton">{present ? 'Открыть бесплатный список' : 'Создать вишлист без регистрации'}</Text></a>
+    {present && <a className="wish-enter" href={wishlistPath}><Text variant="memoryButton">Открыть бесплатный список</Text></a>}
   </section>
 }

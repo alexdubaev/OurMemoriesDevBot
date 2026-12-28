@@ -70,7 +70,7 @@ function wrap(ctx: Context, text: string, width: number, breakNames = false) {
   return lines
 }
 
-export function titleLines(ctx: Context, title: string, t: Template, width: number) {
+function titleLines(ctx: Context, title: string, t: Template, width: number) {
   ctx.font = faces[t.type].replace('SIZE', String(minTitleSize))
   return wrap(ctx, title, width)
 }

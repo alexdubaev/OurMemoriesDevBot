@@ -17,7 +17,7 @@ export const seriesNames: Record<string, string> = {
   welcome: 'Знакомство', question: 'Маленькие вопросы',
 }
 
-type Layout = 'top' | 'bottom' | 'left' | 'center'
+type Layout = 'top' | 'bottom' | 'invitation'
 type Type = 'round' | 'heavy' | 'serif' | 'italic'
 export interface Template {
   id: string
@@ -34,29 +34,33 @@ function design(id: string, name: string, layout: Layout, type: Type, paper: str
   return { id, series: id.split('-')[0], name, layout, type, paper, ink, accent }
 }
 
+function invitation(id: string, name: string, type: Type, ink: string, accent: string) {
+  return design(id, name, 'invitation', type, '#fff9ee', ink, accent)
+}
+
 export const templates = [
-  design('birthday-1', 'Бумажный театр', 'bottom', 'italic', '#fcebd5', '#542b21', '#8d231a'),
-  design('birthday-2', 'Вишнёвая лента', 'top', 'heavy', '#f7d8c6', '#74172b', '#8b251c'),
-  design('birthday-3', 'Бумажный карнавал', 'bottom', 'heavy', '#ffd565', '#322973', '#7d2314'),
-  design('birthday-4', 'Медвежонок с тортом', 'left', 'serif', '#fff4df', '#513329', '#af2f1e'),
-  design('birthday-5', 'Экспедиция', 'left', 'heavy', '#001332', '#fff1cf', '#ffd390'),
-  design('birthday-6', 'Летняя фотополоска', 'bottom', 'round', '#fdf0dc', '#183b32', '#883b2e'),
-  design('birthday-7', 'Цирковая афиша', 'top', 'serif', '#ffefca', '#172956', '#943525'),
-  design('birthday-8', 'Карта сокровищ', 'top', 'italic', '#f7e6be', '#303c36', '#953825'),
-  design('winter-1', 'Зимнее окно', 'bottom', 'serif', '#e3efec', '#153c39', '#9a3828'),
-  design('winter-2', 'Бумажная деревня', 'top', 'round', '#284971', '#fffbef', '#ffd38f'),
-  design('winter-3', 'Новогодняя почта', 'bottom', 'heavy', '#fff3dd', '#842928', '#305947'),
-  design('winter-4', 'Тёплый вечер', 'top', 'italic', '#612b30', '#fff2de', '#fcd092'),
-  design('birth-1', 'Первая страница', 'top', 'serif', '#fff6e8', '#393747', '#805245'),
-  design('birth-2', 'Вышитый зайчонок', 'bottom', 'round', '#e7edd8', '#304f44', '#7a4737'),
-  design('birth-3', 'Звёздный кит', 'top', 'italic', '#333354', '#fff7de', '#f5cb92'),
-  design('birth-4', 'Ладошка', 'bottom', 'heavy', '#f8ddd4', '#552930', '#87422e'),
-  design('christening-1', 'Белые пионы', 'top', 'italic', '#f5f4dd', '#394737', '#75552f'),
-  design('christening-2', 'Лебединое озеро', 'bottom', 'serif', '#f2eee4', '#293f59', '#795032'),
-  design('custom-1', 'Галерея', 'top', 'round', '#f6f2e9', '#213835', '#7b502b'),
-  design('custom-2', 'Подарок', 'bottom', 'serif', '#e7efdf', '#184337', '#9f402f'),
-  design('custom-3', 'Коллаж', 'bottom', 'heavy', '#e3d8fa', '#352961', '#79366c'),
-  design('custom-4', 'Праздник от руки', 'top', 'round', '#ffe1a0', '#343150', '#9e382a'),
+  invitation('birthday-1', 'Полёт за облака', 'round', '#334362', '#9c3d53'),
+  invitation('birthday-2', 'Сахарная карусель', 'italic', '#62334d', '#a34037'),
+  invitation('birthday-3', 'Сладкий пилот', 'heavy', '#214563', '#a6412b'),
+  invitation('birthday-4', 'Чаепитие в облаках', 'serif', '#573845', '#805126'),
+  invitation('birthday-5', 'До Луны и обратно', 'round', '#323970', '#69428a'),
+  invitation('birthday-6', 'Зефирный замок', 'italic', '#623564', '#a63460'),
+  invitation('birthday-7', 'Парад динозавров', 'heavy', '#234d42', '#984224'),
+  invitation('birthday-8', 'Кораблик мечты', 'round', '#2a4366', '#1d666d'),
+  invitation('winter-1', 'Снежный экспресс', 'heavy', '#18465a', '#a12f36'),
+  invitation('winter-2', 'Снежный шар', 'italic', '#3d4377', '#326679'),
+  invitation('winter-3', 'Почта Деда Мороза', 'serif', '#2b4947', '#9d3437'),
+  invitation('winter-4', 'Пряничная ёлка', 'round', '#603829', '#21644c'),
+  invitation('birth-1', 'Колыбельная', 'italic', '#483d6e', '#905071'),
+  invitation('birth-2', 'Первая улыбка', 'round', '#624253', '#9f3c51'),
+  invitation('birth-3', 'Китёнок', 'heavy', '#274767', '#256271'),
+  invitation('birth-4', 'Аист с подарком', 'serif', '#354c59', '#92522a'),
+  invitation('christening-1', 'Белое крыло', 'serif', '#345266', '#7b592d'),
+  invitation('christening-2', 'Светлый день', 'italic', '#60414b', '#85562c'),
+  invitation('custom-1', 'Облако сладкой ваты', 'round', '#543b65', '#a23c57'),
+  invitation('custom-2', 'Сюрприз', 'heavy', '#2c4951', '#9c3a3b'),
+  invitation('custom-3', 'Воздушный змей', 'round', '#20536a', '#954621'),
+  invitation('custom-4', 'Мороженое с собой', 'heavy', '#604339', '#a1395c'),
   design('family-1', 'Семейное письмо', 'bottom', 'italic', '#fff4df', '#3d443d', '#98452f'),
   design('family-2', 'Раскрытый альбом', 'top', 'serif', '#493b34', '#fff2d6', '#ffd097'),
   design('family-3', 'Семейная яблоня', 'bottom', 'round', '#e2efe9', '#21483b', '#825526'),

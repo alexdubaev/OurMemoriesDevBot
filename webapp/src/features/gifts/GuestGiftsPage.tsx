@@ -94,23 +94,22 @@ export function GuestGiftsPage({ hostBridge, style, token, transport }: GuestGif
   return <main className="gifts-page wish-guest" style={style}>
     <header className="gifts-header">
       <Typography as="h1" className="gifts-title" variant="memoryScreen">Вишлист</Typography>
-      <Typography as="p" tone="muted" variant="memoryMeta">Гостевой доступ</Typography>
+      {gifts && !unavailable && <button className="gift-link-button" disabled={busy} onClick={() => void open()} type="button">
+        <Typography as="span" variant="memoryButton">{busy ? 'Обновляем…' : 'Обновить список'}</Typography>
+      </button>}
     </header>
     {notice ? <Typography as="p" className="gifts-notice" role="status" variant="memoryCaption">{notice}</Typography> : null}
     {!token || unavailable ? (
       <Typography as="p" role="alert" variant="memoryBody">Ссылка недоступна для этого профиля. Откройте её в MAX с нужного аккаунта или попросите новую.</Typography>
     ) : gifts === null ? (
       <section className="gift-card">
-        <Typography as="p" variant="memoryBody">Выберите подарок и забронируйте его. Другие гости увидят, что он занят. Бронь связана с вашим профилем MAX. По личной ссылке владелец увидит ваше имя.</Typography>
-        <Typography as="p" tone="muted" variant="memoryCaption">Сохраните ссылку, чтобы вернуться к своим броням.</Typography>
+        <Typography as="p" variant="memoryBody">Выберите подарок и забронируйте его. Другие гости увидят, что он занят. Бронь привязана к профилю MAX.</Typography>
+        <Typography as="p" tone="muted" variant="memoryCaption">Сохраните ссылку, чтобы вернуться к своим броням. Если приглашение именное, владелец увидит ваше имя.</Typography>
         <button className="gift-button gift-button--primary" disabled={busy} onClick={() => void open()} type="button">
           <Typography as="span" variant="memoryButton">{busy ? 'Открываем…' : 'Открыть вишлист'}</Typography>
         </button>
       </section>
     ) : <>
-      <button className="gift-button" disabled={busy} onClick={() => void open()} type="button">
-        <Typography as="span" variant="memoryButton">{busy ? 'Обновляем…' : 'Обновить список'}</Typography>
-      </button>
       {gifts.length === 0 ? <Typography as="p" className="gifts-state-text" variant="memoryBody">Пока нет подарков.</Typography> : null}
       {gifts.length ? <div className="gifts-children" role="group" aria-label="Показать подарки">
         {['Все', 'Свободные', 'Мои брони'].map(name => <button key={name} type="button" aria-pressed={name === filter} onClick={() => setFilter(name)}><Typography as="span" variant="memoryButton">{name}</Typography></button>)}

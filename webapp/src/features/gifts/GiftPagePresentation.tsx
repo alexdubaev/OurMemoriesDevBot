@@ -22,7 +22,7 @@ export function GiftPagePresentation({ afterNavigation, childName, children, onA
     <header className="gifts-header">
       <div>
         <Typography as="h1" className="gifts-title" variant="memoryScreen">Вишлист</Typography>
-        <Typography as="p" tone="muted" variant="memoryMeta">{childName}</Typography>
+        {childName && <Typography as="p" tone="muted" variant="memoryMeta">{childName}</Typography>}
       </div>
       {role === 'full' && showAddButton ? <button className="gift-button gift-button--primary" onClick={onCreate} type="button">
         <Typography as="span" variant="memoryButton">Добавить подарок</Typography>

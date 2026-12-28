@@ -220,7 +220,7 @@ export function GiftsPage({
   const create = () => setForm({ mode: 'create', priority: isMemoLyApp ? 'normal' : undefined })
 
   return (
-    <GiftPagePresentation childName={child.name} onAdd={onAdd} onAlbums={onAlbums} onCreate={create} onFamily={onFamily} onFeed={onFeed} role={role} showAddButton={isMemoLyApp || Boolean(gifts?.length)} afterNavigation={<>
+    <GiftPagePresentation childName={profiles && profiles.length > 1 ? '' : child.name} onAdd={onAdd} onAlbums={onAlbums} onCreate={create} onFamily={onFamily} onFeed={onFeed} role={role} showAddButton={!isMemoLyApp && Boolean(gifts?.length)} afterNavigation={<>
       <GiftFormSheet
         childId={child.id}
         key={child.id}
@@ -274,8 +274,8 @@ export function GiftsPage({
         source={{ accountId: currentUserId, familyId, childId: child.id, scopeKey, transport }}
         renderFamily={(item, details, eventBusy) => item.familyGift && renderCard(item.familyGift,
           item.status === 'gifted' ? 'bought' : 'open', item, details, eventBusy)}>
-        {active && role === 'full' && <ImportWishlist source={{ accountId: currentUserId, familyId, childId: child.id, scopeKey, transport }} name={child.name} refresh={refresh}/>}
         {active && isOwner && <GiftSharing childId={child.id} familyId={familyId} onRevoke={() => void refresh()} transport={transport}/>}
+        {active && role === 'full' && <ImportWishlist source={{ accountId: currentUserId, familyId, childId: child.id, scopeKey, transport }} name={child.name} refresh={refresh}/>}
       </EventBoard> : <>
       {active && isOwner && gifts ? <GiftSharing childId={child.id} familyId={familyId} key={scopeKey + child.id} onRevoke={() => void refresh()} transport={transport} /> : null}
       {query.isError && gifts ? (

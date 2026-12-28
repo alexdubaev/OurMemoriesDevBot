@@ -22,7 +22,7 @@
 .wish-check input { flex: 0 0 20px; width: 20px; height: 20px; margin: 0; }
 .gift-field select {
   min-height: 46px; padding: 8px 10px; font: inherit; font-size: 16px;
-  border: 1px solid var(--gift-line); border-radius: 14px; color: var(--gift-text); background: var(--gift-field);
+  border: 1px solid var(--gift-line); border-radius: var(--astryx-radius-control); color: var(--gift-text); background: var(--gift-field);
 }
 .wish-shop { color: var(--gift-accent); text-decoration: underline; }
 .wish-priority { display: inline-flex; gap: 5px; align-items: center; color: var(--gift-muted); }
@@ -34,7 +34,6 @@
 .wish-progress progress::-moz-progress-bar { background: var(--gift-accent); }
 .wish-invitation .pc-print { max-width: min(360px, 42dvh); margin-inline: auto; }
 .wish-invitation .gift-card-body { gap: 3px; }
-.wish-invitation .gift-card-title { -webkit-line-clamp: unset; }
 .wish-standalone .gifts-header p { margin: 0; color: var(--gift-muted); }
 
 .wish-fields .wish-choice { display: grid; gap: 5px; padding-block: 8px 14px; border-bottom: 1px solid var(--gift-line); }
@@ -42,8 +41,6 @@
 .wish-photos { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
 .wish-photos button { display: grid; aspect-ratio: 1; place-items: center; padding: 0; overflow: hidden; border-radius: 12px; }
 .wish-photos img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.wish-fields .gift-card-title { display: block; overflow: visible; }
-.wish-fields .gift-card-meta { white-space: normal; overflow-wrap: anywhere; }
 .wish-fields summary { min-height: 44px; padding: 10px 0; cursor: pointer; }
 .wish-fields :is(.pc-editor,.pc-actions) { max-width: 100%; }
 .wish-fields .gift-field [data-slot="typography"], .wish-standalone .gift-field [data-slot="typography"] { font-size: .875rem; line-height: 1.4; }
@@ -63,12 +60,15 @@
 .wish-compose > .pc-scroll, .wish-library, .wish-library-menu:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; }
 .wish-compose > .pc-scroll > .pc-editor .pc-stage { max-width: min(360px, 43dvh); }
 .wish-compose > .pc-scroll > :last-child, .wish-compose > footer > [role=status] { color: var(--gift-muted); }
-.wish-save { display: flex; gap: 8px; }
-.wish-save button, .wish-details .gift-card-actions button { flex: 1 1 auto; }
+.wish-save { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 8px; }
+.gifts-page .wish-save button.gift-button { padding-inline: 6px; }
+.wish-details .gift-card-actions button { flex: 1 1 auto; }
 .wish-details > .pc-scroll { display: grid; grid-template-rows: auto minmax(0,1fr); gap: 10px; overflow: hidden; }
 .wish-details .pc-print { width: min(46%, 17dvh); margin-inline: auto; }
-.wish-details > .pc-scroll > .wish-fields { overflow: auto; overscroll-behavior: contain; padding: 4px; }
-.wish-library .wish-album { display: grid; grid-template-columns: 58px 1fr 24px; align-items: center; gap: 12px; text-align: left; padding: 8px; }
+.wish-details > .pc-scroll > .wish-fields { overflow: auto; overscroll-behavior: contain; scroll-padding-block: 8px; padding: 4px; }
+.wish-details[data-compact] > .pc-scroll { grid-template-rows: minmax(0,1fr); }
+.wish-details[data-compact] .pc-print { display: none; }
+.wish-library .wish-album { display: grid; grid-template-columns: 58px minmax(0,1fr) 24px; align-items: center; gap: 12px; text-align: left; padding: 8px; }
 .wish-album > :first-child { justify-self: center; }
 .wish-album img { width: 58px; height: 58px; object-fit: cover; border-radius: var(--astryx-radius-control); }
 .wish-library h3 { margin: 4px 0 0; }
@@ -81,31 +81,17 @@
 @media (hover: hover) {
   .wish-fields :is(button,a):not(:disabled):hover { filter: brightness(.92); }
 }
-@media (prefers-color-scheme: dark) {
-  :root:has(.wish-standalone), .memoly-app-root:has(.wish-standalone), .gifts-page:has(.wish-fields) {
-    color-scheme: dark;
-    --astryx-canvas: #171717;
-    --astryx-surface: #252525;
-    --astryx-neutral: #353535;
-    --astryx-text: #f5f5f5;
-    --astryx-muted: #c6c6c6;
-    --astryx-line: #535353;
-    --astryx-accent: #f5f5f5;
-    --astryx-accent-soft: #383838;
-    --astryx-on-accent: #171717;
-    --astryx-danger: #ffb6b5;
-    --astryx-focus: var(--astryx-accent);
-    --ui-v2-color-text: var(--astryx-text);
-    --ui-v2-color-muted: var(--astryx-muted);
-    --ui-v2-color-line: var(--astryx-line);
-    --ui-v2-color-field: var(--astryx-surface);
-    --ui-v2-color-surface: var(--astryx-surface);
-    --ui-v2-color-accent: var(--astryx-accent);
-    --ui-v2-color-accent-soft: var(--astryx-accent-soft);
-    --ui-v2-color-danger: var(--astryx-danger);
-    background-color: var(--astryx-canvas);
-    color: var(--astryx-text);
-  }
-  body:has(.wish-standalone) { background: var(--astryx-canvas); }
-  .gifts-page:has(.wish-fields) .text-muted-foreground { color: var(--astryx-muted); }
+.wish-occasions > .pc-scroll { display: grid; align-content: start; gap: 8px; }
+.wish-occasions .wish-occasion {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px 8px 8px;
+  text-align: left;
 }
+.wish-occasion img { width: clamp(44px, 8.5dvh, 68px); height: auto; border-radius: 6px; }
+.wish-occasion[aria-pressed=true] { border-color: var(--astryx-accent); }
+.pc-screen.wish-compose > header { grid-template-columns: 44px minmax(0,1fr); }
+.pc-screen.wish-compose > header .wish-switch { display: flex; justify-content: space-between; gap: 6px; padding: 6px 10px; text-align: left; }
+.wish-switch > :last-child { text-decoration: underline; text-underline-offset: .2em; }
