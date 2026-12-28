@@ -31,7 +31,7 @@ test('content path accepts only plain strings of the same shape', () => {
   expect(()=>validateCopy(q,s,s.replace('nickname','newid'))).toThrow()
 })
 test('a verification result is bound to the exact candidate, policy, environment and TEST pair', () => {
-  const p={profile:'full',tree:'t',source:'s',api:'a',web:'b',backend:true,paths:['a'],main:'m',instance:'i',policy:'p'}
+  const p={profile:'full',tree:'t',source:'s',api:'a',web:'b',backend:true,paths:['a'],main:'m',instance:'i',policy:'p',migration:true,schema:72}
   expect(matches(p,p)).toBe(true)
   for(const k of Object.keys(p)) expect(matches(p,{...p,[k]:'changed'})).toBe(false)
 })
@@ -61,7 +61,14 @@ test('TEST uses live components independently and rejects code in a content bran
     change('backend/src/app.ts','// changed\n')
     expect(()=>get(api,web)).toThrow()
     git('switch','-c','feature')
-    expect(get(api,web)).toMatchObject({profile:'full',backend:true})
+    expect(get(api,web)).toMatchObject({profile:'full',backend:true,migration:false,schema:70})
+    change('backend/prisma/migrations/20261228120000_gift_events/migration.sql','SELECT 1;\n')
+    expect(()=>get(api,web)).toThrow()
+    change('backend/prisma/migrations/20261228180000_max_introduction/migration.sql','SELECT 1;\n')
+    change('backend/prisma/schema.prisma','bad\n')
+    change('webapp/package.json','{}\n')
+    change('bun.lock','bad\n')
+    expect(()=>get(api,web)).toThrow()
     writeFileSync(join(temp,'dirty'),'dirty')
     expect(()=>get(api,web)).toThrow()
   } finally {rmSync(temp,{recursive:true,force:true})}
