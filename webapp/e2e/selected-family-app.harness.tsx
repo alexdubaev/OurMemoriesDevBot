@@ -11,7 +11,7 @@ import { activatePrivateCacheIdentity, allowPrivateFamilyCache, cachePrivateImag
 import { syncPrivateMediaAccessToken } from '@/platform/media/private-media-access'
 import { ApiRequestError, type AuthenticatedTransport } from '@/platform/api'
 import { giftsQueryKeys } from '@/features/gifts/queries'
-import { resolveWebpIconSource } from '@/components/webp-icon-manifest'
+import { astryxGiftCover } from '@/components/astryx-icon-manifest'
 import { memolyV4ReferenceImages } from './fixtures/memoly-v4-reference-images'
 import { albumFixture } from './fixtures/albums'
 import type { HttpRequestOptions } from '../src/platform/api/http-client'
@@ -149,7 +149,7 @@ const transport = {
       const state = params.get('giftMetadata') ?? 'ready'
       if (state === 'unavailable' || state === 'unsupported') return schema.parse({ status: state, title: null, price: null, photo: null })
       if (state === 'partial') return schema.parse({ status: 'partial', title: 'Кукла для игры', price: null, photo: null })
-      const bytes = new Uint8Array(await (await nativeFetch(resolveWebpIconSource('gift', 'default', 3).src)).arrayBuffer())
+      const bytes = new Uint8Array(await (await nativeFetch(astryxGiftCover.url)).arrayBuffer())
       let binary = ''
       for (const byte of bytes) binary += String.fromCharCode(byte)
       return schema.parse({ status: 'ready', title: 'Игрушка из магазина', price: '3490 ₽', photo: { contentType: 'image/webp', dataBase64: btoa(binary) } })

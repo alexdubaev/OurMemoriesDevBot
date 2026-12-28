@@ -12,7 +12,7 @@ test('production feed carousel selects attachments through drags and opens the s
   const card = page.locator('.memory-card').first()
   const viewport = card.locator('.memoly-mixed-viewport')
   await expect(viewport).toBeVisible()
-  await expect(page.locator('.memoly-app-root[data-ui-version="v2"]')).toBeVisible()
+  await expect(page.locator('.memoly-app-root')).toBeVisible()
   await expect(card.locator('[data-carousel-position="1"] .memoly-private-video-v2-play')).toBeVisible()
   await expect(card.locator('[data-carousel-dot]')).toHaveCount(4)
 

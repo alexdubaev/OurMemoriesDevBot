@@ -29,7 +29,7 @@ export function FamilyHeaderV2({ familyName, childList, renderChildAvatar, onSel
   const renderAvatar = (child: ChildDto) => renderChildAvatar?.(child) ?? <ChildAvatar avatarCrop={child.avatarCrop} avatarUrl={null} name={child.name} size="feed-header" />
   return (
     <div className="memoly-child-header-frame ui-v2-child-header-frame">
-      <section aria-label="Семья" className="ui-v2-child-header ui-v2-family-header" data-child-header-mode={mode} data-family-header="true" data-theme={theme} data-ui-version="v2">
+      <section aria-label="Семья" className="ui-v2-child-header ui-v2-family-header" data-child-header-mode={mode} data-family-header="true" data-theme={theme}>
         <div className="ui-v2-header-actions">
           <Typography as="span" className="astryx-header-brand" variant="memoryScreen">memoLy</Typography>
           {onAllFamilies ? <button aria-label="Мои семьи" className="ui-v2-families-action" onClick={onAllFamilies} type="button"><Typography as="span" className="ui-v2-families-label" variant="memoryButton">Мои семьи</Typography></button> : <span aria-hidden="true" />}

@@ -30,7 +30,7 @@
 
 .month-photo-add progress {
   width: 100%;
-  accent-color: var(--albums-accent, #416d58);
+  accent-color: var(--albums-accent, var(--astryx-accent));
 }
 
 .month-photo-add li + li {

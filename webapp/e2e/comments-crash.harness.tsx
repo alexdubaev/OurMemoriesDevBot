@@ -10,7 +10,6 @@ import { syncPrivateMediaAccessToken } from '@/platform/media/private-media-acce
 import type { AuthenticatedTransport } from '@/platform/api'
 import { StartupBoundary } from '@/features/app/StartupBoundary'
 
-document.documentElement.dataset.uiVersion = 'v2'
 document.documentElement.dataset.memolyTheme = 'sand'
 
 type Variant = 'A' | 'B' | 'C' | 'D'
@@ -122,7 +121,7 @@ export function App() {
       feedMemoryCount: () => queryClient.getQueriesData<{ pages: Array<{ items: unknown[] }> }>({ queryKey: ['session', 'feed', scope.familyId] }).reduce((total, [, data]) => total + (data?.pages.reduce((count, page) => count + page.items.length, 0) ?? 0), 0),
     } })
   }, [scope])
-  return <div className="memoly-app-root" data-ui-version="v2"><AuthContext.Provider value={{ ...auth, user: { id: scope.accountId } } as never}><QueryClientProvider client={queryClient}><FeedPage active={active} accountId={scope.accountId} childId="55555555-5555-4555-8555-555555555555" childName="Synthetic child" childSubtitle="" childAvatarMediaId={null} childAvatarCrop={null} familyId={scope.familyId} familyName="Synthetic family" familyTimezone="UTC" filter="all" hostBridge={createBrowserDevHostBridge()} insets={{ top: 0, right: 0, bottom: 0, left: 0 }} isAppBootstrapped membershipEpoch={scope.membershipEpoch} onAccessLost={() => undefined} onAllFamilies={() => undefined} onFamily={() => undefined} onFilterChange={() => undefined} role="full" transport={transport} /></QueryClientProvider></AuthContext.Provider></div>
+  return <div className="memoly-app-root"><AuthContext.Provider value={{ ...auth, user: { id: scope.accountId } } as never}><QueryClientProvider client={queryClient}><FeedPage active={active} accountId={scope.accountId} childId="55555555-5555-4555-8555-555555555555" childName="Synthetic child" childSubtitle="" childAvatarMediaId={null} childAvatarCrop={null} familyId={scope.familyId} familyName="Synthetic family" familyTimezone="UTC" filter="all" hostBridge={createBrowserDevHostBridge()} insets={{ top: 0, right: 0, bottom: 0, left: 0 }} isAppBootstrapped membershipEpoch={scope.membershipEpoch} onAccessLost={() => undefined} onAllFamilies={() => undefined} onFamily={() => undefined} onFilterChange={() => undefined} role="full" transport={transport} /></QueryClientProvider></AuthContext.Provider></div>
 }
 function ThrowingProbe(): never {
   const error = new TypeError('PRIVATE_REACT_FAILURE private-comment-canary')

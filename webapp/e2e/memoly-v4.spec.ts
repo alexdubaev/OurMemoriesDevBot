@@ -1,6 +1,17 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 
+test('Astryx controls and canvas work without a theme provider despite a saved color', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() => localStorage.setItem('memoly-theme', 'rose'))
+  await page.goto('/e2e/fixed-carousel.harness.html')
+  const nav = page.getByRole('navigation', { name: 'Основная навигация' })
+  await expect(nav).toBeVisible()
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(241, 241, 241)')
+  await expect(nav.getByRole('button', { name: 'Вишлист' }).locator('[data-astryx-icon="gift"]')).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('astryx-direct.png'), animations: 'disabled' })
+})
+
 test('selected child avatar and header stay stable across feed and family', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/e2e/memoly-v4.harness.html?avatarDelay=300')
@@ -38,7 +49,9 @@ test('gift form handles marketplace clipboard shares before the single-line URL 
   if (await welcome.isVisible()) await welcome.click()
   await expect(feed).toBeVisible()
   await page.getByRole('button', { name: 'Вишлист', exact: true }).click()
-  await page.getByRole('button', { name: 'Добавить подарок' }).click()
+  const addGift = page.getByRole('button', { name: 'Добавить подарок' })
+  await expect(addGift).toHaveCSS('background-color', 'rgb(27, 27, 27)')
+  await addGift.click()
 
   const form = page.locator('[data-slot="gift-form"]')
   const urlField = form.getByLabel('Ссылка на товар')
