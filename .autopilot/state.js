@@ -13,7 +13,7 @@ window.STATE =
   "skillDir": "C:\\Users\\Alexandr/.codex/skills/autopilot",
   "baseCommit": "232dcfaa",
   "startedAt": "2026-12-28T19:06:22+03:00",
-  "updatedAt": "2026-12-28T19:14:34+03:00",
+  "updatedAt": "2026-12-28T19:21:18+03:00",
   "finishedAt": null,
   "stages": [
     {
@@ -61,9 +61,9 @@ window.STATE =
     }
   ],
   "requirements": {
-    "total": 141,
+    "total": 142,
     "done": 0,
-    "inTicket": 141,
+    "inTicket": 142,
     "inSpec": 0,
     "placeholder": 0,
     "deferred": 0,
@@ -305,7 +305,8 @@ window.STATE =
       ],
       "review": "да — данные",
       "model": "сильная",
-      "status": "pending",
+      "status": "in-progress",
+      "startedAt": "2026-12-28T19:14:53+03:00",
       "retries": 0,
       "repairs": 0
     },
@@ -433,6 +434,23 @@ window.STATE =
       "status": "pending",
       "retries": 0,
       "repairs": 0
+    },
+    {
+      "id": "05",
+      "title": "Защищённое обновление TEST для новой схемы",
+      "requirements": [
+        "G02"
+      ],
+      "blockedBy": [],
+      "wave": 1,
+      "zone": [
+        "deploy/test/release.mjs, deploy/test/policy.mjs, deploy/test/receiver.py, локальная и серверная установка, тесты контроллера"
+      ],
+      "review": "да — выпуск",
+      "model": "сильная",
+      "status": "pending",
+      "retries": 0,
+      "repairs": 0
     }
   ],
   "tests": null,
@@ -469,9 +487,12 @@ window.STATE =
     "2026-12-28T19:12:24+03:00",
     "2026-12-28T19:13:20+03:00",
     "2026-12-28T19:14:29+03:00",
-    "2026-12-28T19:14:34+03:00"
+    "2026-12-28T19:14:34+03:00",
+    "2026-12-28T19:14:53+03:00",
+    "2026-12-28T19:21:16+03:00",
+    "2026-12-28T19:21:18+03:00"
   ],
-  "rev": 20,
+  "rev": 23,
   "waiting": null,
   "waits": [
     {
@@ -604,6 +625,26 @@ window.STATE =
     },
     {
       "t": "2026-12-28T19:14:34+03:00",
+      "k": "gate",
+      "g": "G3",
+      "ok": true,
+      "problems": 0
+    },
+    {
+      "t": "2026-12-28T19:14:53+03:00",
+      "k": "ticket",
+      "ids": [
+        "03"
+      ],
+      "act": "start"
+    },
+    {
+      "t": "2026-12-28T19:21:16+03:00",
+      "k": "tickets",
+      "n": 5
+    },
+    {
+      "t": "2026-12-28T19:21:18+03:00",
       "k": "gate",
       "g": "G3",
       "ok": true,
@@ -1315,6 +1356,11 @@ window.STATE =
       "id": "G01",
       "text": "«С устройства и из доступных семейных фото»",
       "status": "in-ticket"
+    },
+    {
+      "id": "G02",
+      "text": "«Да, подготовить и обновить отдельно»",
+      "status": "in-ticket"
     }
   ],
   "gates": {
@@ -1333,7 +1379,7 @@ window.STATE =
     },
     "G3": {
       "ok": true,
-      "at": "2026-12-28T19:14:34+03:00",
+      "at": "2026-12-28T19:21:18+03:00",
       "problems": 0
     }
   },
