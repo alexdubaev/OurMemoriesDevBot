@@ -18,6 +18,29 @@ def record():
 
 
 class ReceiverTests(unittest.TestCase):
+    def test_real_entry_preserves_subprocess_limits_before_and_after_unpack(self):
+        before=r.resource.getrlimit(r.resource.RLIMIT_AS)
+        limit=192*1024**2
+        expected=limit if before[0]==r.resource.RLIM_INFINITY else min(limit,before[0])
+        observed=[]
+        def inspect(*args):
+            observed.append(r.resource.getrlimit(r.resource.RLIMIT_AS))
+            if len(observed)==2:
+                raise ValueError('bad archive')
+        with patch.object(r,'unpack_bounded',side_effect=inspect):
+            r.unpack('site',None)
+            self.assertEqual(r.resource.getrlimit(r.resource.RLIMIT_AS),before)
+            with self.assertRaisesRegex(ValueError,'bad archive'):
+                r.unpack('api',None,True)
+        self.assertEqual(observed,[(expected,before[1])]*2)
+        self.assertEqual(r.resource.getrlimit(r.resource.RLIMIT_AS),before)
+        with patch.object(r.os,'getuid',return_value=0),patch.object(r,'ROOT',Path.cwd()), \
+             patch.object(r.tempfile,'TemporaryDirectory',side_effect=RuntimeError('before preflight')), \
+             patch.object(r.os,'umask'),patch.object(r.resource,'setrlimit') as set_limit:
+            with self.assertRaisesRegex(RuntimeError,'before preflight'):
+                r.main()
+            set_limit.assert_not_called()
+
     def test_expired_wrong_mode_and_malformed(self):
         m=record()
         r.validate(m,m['issued'])
