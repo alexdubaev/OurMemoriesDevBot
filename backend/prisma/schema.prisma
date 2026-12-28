@@ -1780,6 +1780,8 @@ model LittleQuestion {
   childId String @map("child_id") @db.Uuid
   epoch Int
   intervalDays Int @map("interval_days")
+  promptId String? @map("prompt_id")
+  seenIds String[] @default([]) @map("seen_ids")
   position Int
   turn String @db.Uuid
   dueAt DateTime? @map("due_at") @db.Timestamptz(3)

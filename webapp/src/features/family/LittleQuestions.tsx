@@ -7,17 +7,18 @@ import './questions.css'
 
 type Props = { familyId: string; profiles: ReadonlyArray<{ id: string; name: string }>; transport: AuthenticatedTransport }
 export function LittleQuestions({ familyId, profiles, transport }: Props) {
+  const [opened, setOpened] = useState(false)
   const [selected, setSelected] = useState(profiles[0]?.id)
   const child = profiles.find(p => p.id === selected) ?? profiles[0]
   if (!child) return null
-  return <details className="little-chat">
+  return <details className="little-chat" onToggle={event => { if (event.currentTarget.open) setOpened(true) }}>
     <summary><Typography as="span" variant="memoryBodyMedium">Маленькие вопросы</Typography></summary>
-    <Typography as="p" variant="memoryCaption">Пробная переписка с ботом MAX. Сообщения в MAX не отправляются. Ответ увидят в семейной ленте.</Typography>
+    <Typography as="p" variant="memoryCaption">Пробный чат MAX без отправки сообщений. Ответ увидит семья. Если отвечаете вместе, спросите ребёнка, чем он хочет поделиться.</Typography>
     {profiles.length > 1 && <label><Typography as="span" variant="memoryMeta">О ком спрашивать</Typography>
       <select value={child.id} onChange={event => setSelected(event.target.value)}>
         {profiles.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
       </select></label>}
-    <Dialogue key={child.id} familyId={familyId} childId={child.id} transport={transport} />
+    {opened && <Dialogue key={child.id} familyId={familyId} childId={child.id} transport={transport} />}
   </details>
 }
 
@@ -73,6 +74,7 @@ function Dialogue({ familyId, childId, transport }: Omit<Props, 'profiles'> & { 
     finally { setBusy(false) }
   }
   return <div className="little-dialog">
+    {turn?.needsBirthDate && <Typography as="p" variant="memoryCaption">Пока доступны общие вопросы. Укажите дату рождения в профиле ребёнка, чтобы появились вопросы по возрасту.</Typography>}
     {turn && <label><Typography as="span" variant="memoryMeta">Как часто задавать вопрос</Typography>
       <select value={turn.days} disabled={busy || Boolean(file || text)} onChange={e => void send({ action: 'schedule', days: Number(e.target.value) as 0 | 1 | 3 | 7 })}>
         <option value="0">Только по запросу</option><option value="1">Каждый день</option>
@@ -88,7 +90,9 @@ function Dialogue({ familyId, childId, transport }: Omit<Props, 'profiles'> & { 
       {file && <button disabled={busy} onClick={() => setFile(undefined)}><Typography as="span" variant="memoryButton">Убрать вложение</Typography></button>}
       <button className="little-submit" disabled={busy || (!text.trim() && !file)} onClick={() => void send({ action: 'answer', turn: turn.turn, text })}><Typography as="span" variant="memoryButton">{busy ? 'Сохраняем…' : 'Ответить и сохранить'}</Typography></button>
       <button disabled={busy || Boolean(file || text)} onClick={() => void send({ action: 'skip', turn: turn.turn })}><Typography as="span" variant="memoryButton">Пропустить вопрос</Typography></button>
-    </> : turn ? <>
+    </> : turn?.exhausted ? (
+      <Typography as="p" role="status" variant="memoryBody">Вы посмотрели все подходящие вопросы. Загляните снова, когда сменится сезон или ребёнок подрастёт.</Typography>
+    ) : turn ? <>
       {turn.dueAt && <Typography as="p" variant="memoryCaption">Следующий вопрос появится здесь {new Date(turn.dueAt).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</Typography>}
       <button className="little-submit" disabled={busy} onClick={() => void send({ action: 'ask', turn: turn.turn })}><Typography as="span" variant="memoryButton">Задать вопрос сейчас</Typography></button>
     </> : null}

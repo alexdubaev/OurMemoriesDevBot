@@ -155,5 +155,6 @@ export const littleQuestionActionSchema = z.discriminatedUnion('action', [
 ])
 export const littleQuestionSchema = z.object({
   turn: z.uuid(), days: z.number(), dueAt: isoSchema.nullable(), question: z.string().nullable(),
+  exhausted: z.boolean().optional(), needsBirthDate: z.boolean().optional(),
 }).strict()
 export type LittleQuestionAction = z.infer<typeof littleQuestionActionSchema>

@@ -1236,11 +1236,12 @@ try {
  const collectionSuffix={name:'20261107100000_all_album_photo_collections',lf:'d0213506ff9bd58684d0f1a5703c4a2b563e3eceaeedb525150da896ac046e5d',crlf:'b39ace95a6500768fe9f7fabea5f9f7d7174bce6c7e25d216e520816c76786e2'};
  const guestSuffix={name:'20261212120000_gift_shares',lf:'2b83e112b7c1bc6c30c08dfa8307d059e2761d0595ee8d107758318c6b43bc6d',crlf:'9cb4b356db88d7e5eece55a98a6dd321e62094ef03e6cd4cc11d2133e09c26ca'};
  const wishSuffix={name:'20261227235500_wishlists_questions',lf:'cb874d020486a73bbda7cf5ddd9157d23be7a849a04dc37a54d7a5ac5a7a192a',crlf:'25a7d513c1e23b710cc5a01a6fbdbe9eb43e3fc99266464c3e4ef14a26691651'};
- if(!['pre-sql','complete'].includes(phase)||base.length!==65||![66,67,68,69].includes(candidate.length)||base.some((r,i)=>r.name!==candidate[i]?.name||r.lf!==candidate[i]?.lf||r.crlf!==candidate[i]?.crlf)||JSON.stringify(candidate[65])!==JSON.stringify(suffix)||(candidate.length>=67&&JSON.stringify(candidate[66])!==JSON.stringify(collectionSuffix))||(candidate.length>=68&&JSON.stringify(candidate[67])!==JSON.stringify(guestSuffix))||(candidate.length===69&&JSON.stringify(candidate[68])!==JSON.stringify(wishSuffix))) throw Error('unmeasured catalog');
+ const historySuffix={name:'20261228094000_question_history',lf:'94d8cf73c07c50877623934704272b9ea780a8ea9bd4e638528a145d80ae25e0',crlf:'c541f74ab5263d160138102ed1557e1c49ee3d8aee25a3b6ab803e23f66024bc'};
+ if(!['pre-sql','complete'].includes(phase)||base.length!==65||![66,67,68,69,70].includes(candidate.length)||base.some((r,i)=>r.name!==candidate[i]?.name||r.lf!==candidate[i]?.lf||r.crlf!==candidate[i]?.crlf)||JSON.stringify(candidate[65])!==JSON.stringify(suffix)||(candidate.length>=67&&JSON.stringify(candidate[66])!==JSON.stringify(collectionSuffix))||(candidate.length>=68&&JSON.stringify(candidate[67])!==JSON.stringify(guestSuffix))||(candidate.length>=69&&JSON.stringify(candidate[68])!==JSON.stringify(wishSuffix))||(candidate.length===70&&JSON.stringify(candidate[69])!==JSON.stringify(historySuffix))) throw Error('unmeasured catalog');
  await db.connect(); await db.query('BEGIN READ ONLY');
  const {rows}=await db.query('SELECT migration_name,checksum,finished_at,rolled_back_at FROM _prisma_migrations ORDER BY migration_name');
  const count=phase==='complete'?candidate.length:rows.length;
- if(![65,66,67,68,69].includes(count)||count>candidate.length||rows.length!==count||rows.some((r,i)=>!r.finished_at||r.rolled_back_at||r.migration_name!==candidate[i]?.name||![candidate[i]?.lf,candidate[i]?.crlf].includes(r.checksum))) throw Error('ledger');
+ if(![65,66,67,68,69,70].includes(count)||count>candidate.length||rows.length!==count||rows.some((r,i)=>!r.finished_at||r.rolled_back_at||r.migration_name!==candidate[i]?.name||![candidate[i]?.lf,candidate[i]?.crlf].includes(r.checksum))) throw Error('ledger');
  const {rows:s}=await db.query(`SELECT
   to_regclass('public.album_entry_comments') IS NOT NULL comments,
   to_regclass('public.album_entry_reactions') IS NOT NULL reactions,
@@ -1309,7 +1310,8 @@ try {
     FROM target r JOIN pg_index i ON i.indrelid=r.oid
     WHERE r.relname<>'gift_shares' OR i.indexrelid=to_regclass('public.gift_shares_circle_id_identity_id_key')
   ) SELECT encode(sha256(convert_to(string_agg(item,E'\\n' ORDER BY item COLLATE "C"),'UTF8')),'hex') AS fingerprint FROM parts`);
- if(wish.fingerprint!==(count===69?'2d34f4f93fd936cfa5cd81b8b3c09e5094dc1fb0e9dd820355115d663f7d1590':null)) throw Error('wishlist schema');
+ const questionSchema='53a6ed21b067efb2ce385137f347144c87b8096b52390713831b0ac92e4c92f4';
+ if(wish.fingerprint!==(count===70?questionSchema:count===69?'2d34f4f93fd936cfa5cd81b8b3c09e5094dc1fb0e9dd820355115d663f7d1590':null)) throw Error('wishlist schema');
  if(count<69&&(await db.query("SELECT 1 FROM pg_class WHERE relnamespace='public'::regnamespace AND relname IN ('gift_circles','free_wishlists','little_questions','gift_shares_circle_id_identity_id_key')")).rowCount) throw Error('unexpected wishlist objects');
  await db.query('COMMIT');
 } catch { process.exitCode=1; } finally { await db.end().catch(()=>{}); }
