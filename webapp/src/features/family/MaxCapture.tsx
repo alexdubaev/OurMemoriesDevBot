@@ -22,6 +22,8 @@ export function MaxCapture({ state, send, transport, lock }: Props) {
   const [text, setText] = useState(state.text ?? '')
   const [date, setDate] = useState(state.date ?? familyCalendarDate(family.timezone))
   const [file, setFile] = useState<File>()
+  const [preview, setPreview] = useState('')
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
   const [recording, setRecording] = useState(false)
   const [error, setError] = useState('')
   const [media, setMedia] = useState('')
@@ -30,7 +32,8 @@ export function MaxCapture({ state, send, transport, lock }: Props) {
   const card = state.phase === 'card'
   const review = state.phase === 'review'
   const attachment = state.attachment
-  const showing = useRef(false)
+  const postcard = useRef<HTMLDivElement>(null)
+  const shown = useRef<string | null>(null)
   const age = child.birth && formatChildAge(child.birth, family.timezone)
   const turn = state.turn
   useEffect(() => {
@@ -52,11 +55,33 @@ export function MaxCapture({ state, send, transport, lock }: Props) {
     return () => { controller.abort(); if (url) URL.revokeObjectURL(url) }
   }, [attachment, card, family.id, review, transport, turn, reload])
   useEffect(() => {
-    if (card && (!attachment || media) && !showing.current) {
-      showing.current = true
+    const host = postcard.current
+    if (!host || !card || !state.first || shown.current === turn) return
+    // Postcard inserts its canvas asynchronously, after photo decoding and font loading.
+    const visibility = new IntersectionObserver(entries => {
+      if (shown.current === turn || document.visibilityState !== 'visible' ||
+        !entries.some(entry => entry.isIntersecting && entry.intersectionRatio >= 0.5 &&
+          entry.target.isConnected && host.contains(entry.target))) return
+      shown.current = turn
+      disconnect()
       recordIntro(transport, { action: 'shown', turn })
+    }, { threshold: 0.5 })
+    const observe = () => {
+      visibility.disconnect()
+      const canvas = host.querySelector('canvas')
+      if (canvas && document.visibilityState === 'visible') visibility.observe(canvas)
     }
-  }, [card, media, attachment, transport, turn])
+    const rendering = new MutationObserver(observe)
+    function disconnect() {
+      rendering.disconnect()
+      visibility.disconnect()
+      document.removeEventListener('visibilitychange', observe)
+    }
+    rendering.observe(host, { childList: true, subtree: true })
+    document.addEventListener('visibilitychange', observe)
+    observe()
+    return disconnect
+  }, [card, state.first, media, transport, turn])
 
   async function prepare() {
     lock(true)
@@ -83,10 +108,21 @@ export function MaxCapture({ state, send, transport, lock }: Props) {
     {kind === 'voice' && <QuestionAudio disabled={false} attach={setFile} onBusy={setRecording} />}
     {kind !== 'note' && !recording && <label className="max-file">
       <Typography as="span" variant="memoryButton">{file?.name ?? (attachment ? 'Заменить файл' : 'Выбрать файл')}</Typography>
-      <input type="file" accept={kind === 'photo' ? 'image/png,image/webp,image/jpeg' : 'audio/ogg,audio/webm,audio/opus,audio/mp4'} onChange={e => setFile(e.target.files?.[0])} />
+      <input type="file" accept={kind === 'photo' ? 'image/png,image/webp,image/jpeg' : 'audio/ogg,audio/webm,audio/opus,audio/mp4'} onChange={e => {
+          const selected = e.target.files?.[0]
+          const invalid = selected && kind === 'photo' && !['image/jpeg', 'image/png', 'image/webp'].includes(selected.type)
+          setFile(invalid ? undefined : selected)
+          setError(invalid ? 'Выберите фотографию JPEG, PNG или WebP.' : '')
+          setPreview(selected && !invalid && kind === 'photo' ? URL.createObjectURL(selected) : '')
+        }} />
     </label>}
     {file && kind === 'voice' && <AudioReview file={file} />}
-    {file && kind === 'photo' && <LocalPhoto file={file} />}
+    {preview && kind === 'photo' && <img src={preview} width="720" height="480" style={{ height: 'auto' }}
+      decoding="async" alt="Выбранная фотография" onError={() => {
+        setPreview('')
+        setFile(undefined)
+        setError('Не удалось прочитать фотографию. Выберите другой снимок.')
+      }} />}
     {kind === 'photo' && !text && <Typography as="p" variant="memoryBody">Что происходило в этот момент? Добавьте пару слов, чтобы через несколько лет вспомнить, что осталось за кадром.</Typography>}
     <label><Typography as="span" variant="memoryCaption">{kind === 'note' ? 'История' : 'Подпись, если хотите'}</Typography>
       <textarea rows={4} maxLength={3000} value={text} onChange={e => setText(e.target.value)} />
@@ -97,7 +133,7 @@ export function MaxCapture({ state, send, transport, lock }: Props) {
     <button className="primary" disabled={recording || !date || (kind === 'note' ? !text.trim() : !file && !(attachment))} onClick={() => void prepare()}>
       <Typography as="span" variant="memoryBodyMedium">{kind === 'photo' && !text.trim() ? 'Сохранить без описания' : 'Предпросмотр'}</Typography>
     </button>
-    <button disabled={recording} onClick={() => { setKind(null); setFile(undefined); setError('') }}>
+    <button disabled={recording} onClick={() => { setKind(null); setFile(undefined); setPreview(''); setError('') }}>
       <Typography as="span" variant="memoryButton">Назад</Typography>
     </button>
   </>
@@ -116,11 +152,11 @@ export function MaxCapture({ state, send, transport, lock }: Props) {
     <Typography as="p" variant="memoryCaption">Запись видят только участники семьи «{family.name}».</Typography>
     {error && <><Typography as="p" role="alert" variant="memoryBody">{error}</Typography>
       <button onClick={() => setReload(n => n + 1)}><Typography as="span" variant="memoryButton">Загрузить ещё раз</Typography></button></>}
-    {(!attachment || media) && <Postcard data={{
+    {(!attachment || media) && <div ref={postcard} style={{ display: 'grid' }}><Postcard data={{
       templateId: attachment?.kind === 'photo' ? 'memory-1' : attachment ? 'memory-2' : 'memory-3',
       title: child.name, date: state.date, photo: attachment?.kind === 'photo' ? media : undefined,
       duration: duration || undefined, message: state.text && state.text.length <= 280 ? state.text : undefined,
-    }} />}
+    }} /></div>}
     {attachment?.kind === 'voice' && media && <audio controls src={media} aria-label="Прослушать воспоминание" onLoadedMetadata={event => {
       const seconds = Math.round(event.currentTarget.duration)
       if (Number.isFinite(seconds)) setDuration(Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0'))
@@ -132,14 +168,4 @@ export function MaxCapture({ state, send, transport, lock }: Props) {
       <button onClick={() => send({ action: 'cancel', turn })}><Typography as="span" variant="memoryButton">Отменить</Typography></button>
     </>}
   </>
-}
-
-function LocalPhoto({ file }: { file: File }) {
-  const node = useRef<HTMLImageElement>(null)
-  useEffect(() => {
-    const url = URL.createObjectURL(file)
-    if (node.current) node.current.src = url
-    return () => URL.revokeObjectURL(url)
-  }, [file])
-  return <img ref={node} alt="Выбранная фотография" />
 }
