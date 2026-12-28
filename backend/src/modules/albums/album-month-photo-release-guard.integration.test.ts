@@ -8,6 +8,12 @@ import { requireIntegrationDatabaseUrl } from '../../test-support/integration-da
 
 const root = resolve(import.meta.dir, '../../../..')
 const baseline = 'a18469ab8a54464d491659d849fcf286973fa9e4'
+const approved = '29a4b9bc2e0ba3ab8365e51f14f09706d6537407'
+// These two TEST-only migrations must not extend the production allowlist.
+const testMigrations = [
+  '20261228120000_gift_events:c11e0bffb13e3b2b842589e8673a7f3bef31ed1a9cdc45e867d59902b6dc0d75:4cb54e86ffb91b1cd61ab3e2608e7a7ddc38d18ae74cef121071cd5f068bcc00',
+  '20261228180000_max_introduction:ecb39139e0629a4d72f2b6c9dbada31b9cbcfb18810636206c3f7e927b2fe9d1:a4fcfd71b5bbb88e95e97f6d69edcb8534731f8274245f9b0297c654156b5c10',
+]
 const migrationName = '20261105110000_album_month_photos'
 
 test('S3 photo guard accepts only the exact 65/66/67/68/69/70 ledger and matching schema', async () => {
@@ -19,7 +25,7 @@ test('S3 photo guard accepts only the exact 65/66/67/68/69/70 ledger and matchin
   const git = (...args: string[]) => { const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' }); if (r.status !== 0) throw Error(r.stderr); return r.stdout }
   const paths = (rev: string) => git('ls-tree', '-r', '--name-only', rev, '--', 'backend/prisma/migrations/').trim().split('\n').filter(p => p.endsWith('/migration.sql')).sort()
   const catalog = (rev: string) => paths(rev).map(path => { const sql = git('show', `${rev}:${path}`).replaceAll('\r\n', '\n'); return `${path.split('/').at(-2)}:${createHash('sha256').update(sql).digest('hex')}:${createHash('sha256').update(sql.replaceAll('\n', '\r\n')).digest('hex')}` }).join('\n')
-  const current = git('rev-parse', 'HEAD').trim(), oldCatalog = catalog(baseline), newCatalog = catalog(current)
+  const current = git('rev-parse', 'HEAD').trim(), oldCatalog = catalog(baseline), newCatalog = catalog(approved)
   const program = readFileSync(resolve(root, 'deploy/selectel/redeploy.sh'), 'utf8').replaceAll('\r\n', '\n').match(/MEMOLY_S3_MONTH_HISTORY_JS'\n([\s\S]*?)\nMEMOLY_S3_MONTH_HISTORY_JS/)?.[1]
   if (!program) throw Error('Actual month-photo release validator is missing')
   let cases = 0
@@ -27,7 +33,10 @@ test('S3 photo guard accepts only the exact 65/66/67/68/69/70 ledger and matchin
     const r = spawnSync('bun', ['-e', program], { cwd: root, env: { ...process.env, DATABASE_URL: url.toString(), MEMOLY_S3_MONTH_BASELINE: oldCatalog, MEMOLY_S3_MONTH_CANDIDATE: candidate, MEMOLY_S3_MONTH_PHASE: phase }, encoding: 'utf8', timeout: 20_000 })
     expect(r.error).toBeUndefined()
     if (accepted && r.status !== 0) throw Error(`guard rejected ${phase}: ${r.stdout}\n${r.stderr}`)
-    accepted ? expect(r.status).toBe(0) : expect(r.status).not.toBe(0); cases++
+    expect(r.signal).toBeNull()
+    expect(r.status).toBe(accepted ? 0 : 1)
+    if (!accepted) expect(r.stderr).toBe('')
+    cases++
   }
   const apply = async (rev: string, index: number) => {
     const path = paths(rev)[index]!, sql = git('show', `${rev}:${path}`).replaceAll('\r\n', '\n')
@@ -35,7 +44,14 @@ test('S3 photo guard accepts only the exact 65/66/67/68/69/70 ledger and matchin
     await db.query('INSERT INTO _prisma_migrations (id,checksum,migration_name,finished_at,applied_steps_count) VALUES ($1,$2,$3,now(),1)', [randomUUID(), createHash('sha256').update(index % 2 ? sql.replaceAll('\n', '\r\n') : sql).digest('hex'), path.split('/').at(-2)])
   }
   try {
-    expect(paths(baseline)).toHaveLength(65); expect(paths(current)).toHaveLength(70)
+    expect(paths(baseline)).toHaveLength(65); expect(paths(approved)).toHaveLength(70)
+    const candidate = catalog(current).split('\n')
+    expect(paths(current)).toEqual([
+      ...paths(approved),
+      ...testMigrations.map(line => `backend/prisma/migrations/${line.split(':')[0]}/migration.sql`),
+    ])
+    expect(candidate).toHaveLength(72)
+    expect(candidate).toEqual([...newCatalog.split('\n'), ...testMigrations])
     expect(paths(current)[65]!.split('/').at(-2)).toBe(migrationName)
     await db.query('CREATE TABLE _prisma_migrations (id varchar(36) PRIMARY KEY, checksum varchar(64) NOT NULL, finished_at timestamptz, migration_name varchar(255) NOT NULL, logs text, rolled_back_at timestamptz, started_at timestamptz NOT NULL DEFAULT now(), applied_steps_count integer NOT NULL DEFAULT 0)')
     for (let i = 0; i < 65; i++) await apply(baseline, i)
@@ -119,6 +135,28 @@ test('S3 photo guard accepts only the exact 65/66/67/68/69/70 ledger and matchin
     check('complete', newCatalog, false)
     await db.query('CREATE INDEX album_entry_sources_month_page_idx ON album_entry_sources(entry_id, kind, position, id)')
     check('complete', oldCatalog, false)
-    console.log(`S3 photo release guard: ${cases} real PostgreSQL assertions across exact 65/66/67/68/69/70 states`)
+    // Both phases must accept the restored schema before exercising TEST-only SQL.
+    check('pre-sql', newCatalog, true); check('complete', newCatalog, true)
+    for (const index of [70, 71]) {
+      const unsupported = candidate.slice(0, index + 1).join('\n')
+      check('pre-sql', unsupported, false)
+      await apply(current, index)
+      const { rows } = await db.query('SELECT migration_name, checksum FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name')
+      expect(rows).toHaveLength(index + 1)
+      for (const [i, row] of rows.entries()) {
+        const [name, lf, crlf] = candidate[i]!.split(':')
+        expect(row.migration_name).toBe(name)
+        expect([lf, crlf]).toContain(row.checksum)
+      }
+      const schema = await db.query(`SELECT to_regclass('public.gift_events') IS NOT NULL AS gifts,
+        to_regclass('public.max_introductions') IS NOT NULL AS introductions,
+        to_regclass('public.max_metrics') IS NOT NULL AS metrics`)
+      expect(schema.rows[0]).toEqual({ gifts: true, introductions: index === 71, metrics: index === 71 })
+      for (const phase of ['pre-sql', 'complete']) {
+        check(phase, unsupported, false)
+        check(phase, newCatalog, false)
+      }
+    }
+    console.log(`S3 photo release guard: ${cases} real PostgreSQL assertions across exact 65/66/67/68/69/70 states and rejected 71/72`)
   } finally { await db.end(); await admin.query(`DROP DATABASE "${name}" WITH (FORCE)`); await admin.end() }
 }, 300_000)
