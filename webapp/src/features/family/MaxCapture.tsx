@@ -5,7 +5,7 @@ import type { AuthenticatedTransport } from '@/platform/api'
 import { Postcard } from '@/features/postcards'
 import { uploadAnswerVoice, uploadFamilyPhoto } from './api'
 import { AudioReview, QuestionAudio } from './QuestionAudio'
-import { familyCalendarDate, formatChildAge } from './model'
+import { familyCalendarDate, formatMaxIntroAge } from './model'
 import { dateLabel, recordIntro } from './max-metrics'
 
 type Props = {
@@ -34,7 +34,7 @@ export function MaxCapture({ state, send, transport, lock }: Props) {
   const attachment = state.attachment
   const postcard = useRef<HTMLDivElement>(null)
   const shown = useRef<string | null>(null)
-  const age = child.birth && formatChildAge(child.birth, family.timezone)
+  const age = child.birth && formatMaxIntroAge(child.birth, family.timezone)
   const turn = state.turn
   useEffect(() => {
     if (!attachment || (!review && !card)) return

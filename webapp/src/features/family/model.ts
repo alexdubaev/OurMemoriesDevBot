@@ -84,6 +84,29 @@ export function formatChildAge(birthDate: string, timezone: string, now = new Da
   return rest === 0 ? `${years} ${plural(years, 'год', 'года', 'лет')}` : `${years} ${plural(years, 'год', 'года', 'лет')} ${rest} ${plural(rest, 'месяц', 'месяца', 'месяцев')}`
 }
 
+export function formatMaxIntroAge(birthDate: string, timezone: string, now = new Date()) {
+  const birth = parseDateOnly(birthDate)
+  if (!birth) return null
+  const today = dateParts(now, timezone)
+  const date = Date.UTC(today.year, today.month - 1, today.day)
+  // Clamp each anniversary independently so a short February never shifts March.
+  const anniversary = (month: number) => {
+    const lastDay = new Date(Date.UTC(today.year, month + 1, 0)).getUTCDate()
+    return Date.UTC(today.year, month, Math.min(birth.day, lastDay))
+  }
+  const current = anniversary(today.month - 1)
+  const months = (today.year - birth.year) * 12 + today.month - birth.month - (date < current ? 1 : 0)
+  if (months < 0) return null
+  const days = (date - (date < current ? anniversary(today.month - 2) : current)) / 86_400_000
+  const years = Math.floor(months / 12)
+  const rest = months % 12
+  const parts = []
+  if (years) parts.push(`${years} ${plural(years, 'год', 'года', 'лет')}`)
+  if (rest) parts.push(`${rest} ${plural(rest, 'месяц', 'месяца', 'месяцев')}`)
+  if (days || !months) parts.push(`${days} ${plural(days, 'день', 'дня', 'дней')}`)
+  return new Intl.ListFormat('ru-RU').format(parts)
+}
+
 export function feedChildSubtitle(birthDate: string | null | undefined, timezone: string, now = new Date()) {
   return birthDate ? formatChildAge(birthDate, timezone, now) ?? 'Профиль ребёнка' : 'Профиль ребёнка'
 }
