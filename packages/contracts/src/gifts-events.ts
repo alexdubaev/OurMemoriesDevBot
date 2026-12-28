@@ -13,6 +13,7 @@ const photo = z.string().max(614_423).regex(/^data:image\/jpeg;base64,[A-Za-z0-9
 const card = z.object({
   title: z.string().trim().min(1).max(100), date: z.iso.date(), age: z.number().int().min(0).max(150).nullable(),
   message: z.string().trim().max(480), templateId: z.string().trim().min(1).max(64),
+  occasionLabel: z.string().trim().max(48).optional(),
   occasion: z.enum(['birthday', 'newYear', 'birth', 'christening', 'other']), photo,
 }).strict()
 const selection = z.object({ giftId: id, priority: giftPrioritySchema.nullable() }).strict()

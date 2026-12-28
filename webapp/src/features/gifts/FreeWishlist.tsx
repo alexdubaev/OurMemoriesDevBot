@@ -1,14 +1,20 @@
 import { useEffect, useState } from 'react'
-import { giftMetadataResponseSchema, giftUrlSchema, type FreeList, type FreeWishlistAction } from '@web-app-demo/contracts'
+import { giftMetadataResponseSchema, giftUrlSchema, type FreeList, type GiftPriority, type FreeWishlistAction } from '@web-app-demo/contracts'
 import { Typography } from '@/components/typography'
 import { WebpIcon } from '@/components/WebpIcon'
 import { isSafeExternalLink } from '@/platform/external-link'
 import { freeList } from './free-list-api'
 import { shopName } from './model'
+import { trackWishlist } from '@/features/family/max-metrics'
+import { EventBoard } from './EventBoard'
+import { Button, Priority, PriorityPicker } from './EventControls'
+import { Invitation } from './Invitation'
 import './gifts.css'
 
 const entry = '/api/v1/auth/preview?wishlist'
-const shared = location.hash.slice(1)
+const fragment = location.hash.slice(1)
+const shared = fragment.startsWith('product=') ? '' : fragment
+const requested = giftUrlSchema.safeParse(new URLSearchParams(fragment).get('product'))
 const primary = 'gift-button gift-button--primary'
 
 async function reducePhoto(file: File) {
@@ -25,26 +31,50 @@ async function reducePhoto(file: File) {
 }
 
 export function FreeWishlist() {
+  useEffect(() => {
+    const reload = () => location.reload()
+    window.addEventListener('hashchange', reload)
+    return () => window.removeEventListener('hashchange', reload)
+  }, [])
+  return fragment.startsWith('event=') ? <Invitation token={fragment.slice(6)}/> : <Wishlist />
+}
+
+function Wishlist() {
   const [list, setList] = useState<FreeList | null>()
   const [busy, setBusy] = useState(true)
   const [notice, setNotice] = useState('')
-  const [draft, setDraft] = useState(false)
+  const [draft, setDraft] = useState(requested.success)
+  const [priority, setPriority] = useState<GiftPriority>('normal')
+  const [revision, setRevision] = useState(0)
+  const [added, setAdded] = useState<string>()
   const [title, setTitle] = useState('')
   const [price, setPrice] = useState('')
-  const [url, setUrl] = useState('')
+  const [url, setUrl] = useState(requested.data ?? '')
   const [photo, setPhoto] = useState<string | null>(null)
   const [confirm, setConfirm] = useState('')
   const [name, setName] = useState('Мой вишлист')
   const link = list?.link ? location.origin + entry + '#' + list.link : ''
-  const owner = Boolean(link)
-  const open = () => ({ action: 'open' as const, ...(shared ? { link: shared } : {}) })
+  const owner = !shared && Boolean(link)
+  const open = () => ({ action: 'open' as const, limit: 30, ...(shared ? { link: shared } : {}) })
 
   async function send(action: FreeWishlistAction) {
     setBusy(true)
     setNotice('')
     try {
       const updated = await freeList(action)
-      setList(updated)
+      if (action.action === 'open' && action.cursor && updated && list && updated.version === list.version) {
+        setList({ ...updated, items: [...list.items, ...updated.items] })
+      } else if (action.action === 'open' && action.cursor) {
+        setList(await freeList(open()))
+        setNotice('Список изменился. Открыта первая страница.')
+      } else setList(updated)
+      if (action.action === 'create') trackWishlist('create', 'free')
+      if (action.action === 'reserve') trackWishlist('reserve')
+      if (action.action === 'add') {
+        setAdded(updated?.items.find(i => i.url === action.item.url)?.id)
+        setPriority('normal')
+      }
+      setRevision(value => value + 1)
       setConfirm('')
       if (action.action === 'add' || action.action === 'close') {
         setDraft(false)
@@ -59,18 +89,12 @@ export function FreeWishlist() {
   }
   useEffect(() => {
     let live = true
-    void freeList({ action: 'open', ...(shared ? { link: shared } : {}) })
+    void freeList(open())
       .then(data => { if (live) setList(data) })
       .catch(() => { if (live) setNotice('Список недоступен. Проверьте ссылку или войдите в TEST заново.') })
       .finally(() => { if (live) setBusy(false) })
     return () => { live = false }
   }, [])
-  useEffect(() => {
-    const reload = () => location.reload()
-    window.addEventListener('hashchange', reload)
-    return () => window.removeEventListener('hashchange', reload)
-  }, [])
-
   async function lookup() {
     setBusy(true)
     setNotice('')
@@ -105,13 +129,12 @@ export function FreeWishlist() {
       <label className="gift-field"><Typography as="span" variant="memoryMeta">Название списка</Typography>
         <input type="text" maxLength={64} value={name} onChange={e => setName(e.target.value)} placeholder="Например, первый день рождения" /></label>
       <button className={primary} disabled={busy || !name.trim()}><Typography as="span" variant="memoryButton">Создать без регистрации</Typography></button>
-      <Typography as="p" variant="memoryCaption" tone="muted">Список доступен 30 дней. Не указывайте адрес и другие личные данные. Ссылку сможет открыть каждый, у кого есть пароль TEST.</Typography>
+      <Typography as="p" variant="memoryCaption" tone="muted">Список бессрочный. Управлять им можно в этом браузере. Не указывайте адрес и другие личные данные. Ссылку сможет открыть каждый, у кого есть пароль TEST.</Typography>
     </form>}
     {list && <>
-      {owner && !draft && list.items.length < 20 && <button className={primary} disabled={busy} onClick={() => setDraft(true)}><Typography as="span" variant="memoryButton">Добавить подарок</Typography></button>}
       {owner && draft && <form className="gift-form wish-editor" onSubmit={e => {
         e.preventDefault()
-        void send({ action: 'add', version: list.version, item: { title: title.trim() || shopName(url), price: price.trim() || null, url, photo } })
+        void send({ action: 'add', version: list.version, item: { title: title.trim() || shopName(url), price: price.trim() || null, url, photo, priority } })
       }}>
         <label className="gift-field"><Typography as="span" variant="memoryMeta">Ссылка на товар</Typography>
           <input type="text" inputMode="url" required maxLength={2048} disabled={busy} value={url} placeholder="https://…" onChange={e => {
@@ -128,6 +151,7 @@ export function FreeWishlist() {
           <input type="text" maxLength={120} value={title} disabled={busy} onChange={e => setTitle(e.target.value)} placeholder={shopName(url) || 'Например, беговел'} /></label>
         <label className="gift-field"><Typography as="span" variant="memoryMeta">Цена, по желанию</Typography>
           <input type="text" maxLength={30} value={price} disabled={busy} onChange={e => setPrice(e.target.value)} placeholder="2 500 ₽" /></label>
+        <PriorityPicker value={priority} onChange={setPriority} disabled={busy}/>
         <div className="gift-photo-picker">
           {photo && <span className="gift-card-photo"><img alt="Фото товара" src={'data:image/webp;base64,' + photo} /></span>}
           <label className="gift-button"><Typography as="span" variant="memoryButton">{photo ? 'Заменить фото' : 'Выбрать фото'}</Typography>
@@ -138,11 +162,24 @@ export function FreeWishlist() {
           <button className="gift-button" type="button" disabled={busy} onClick={() => setDraft(false)}><Typography as="span" variant="memoryButton">Отмена</Typography></button>
         </div>
       </form>}
-      {owner && list.items.length > 0 && !draft && <div className="gift-form">
+      {owner && <EventBoard canEdit added={added} revision={revision}
+        onCreate={() => { setDraft(true); window.scrollTo(0, 0) }}
+        onDenied={() => { setList(undefined); setNotice('Доступ к управлению закрыт. Повторите вход в TEST.') }}
+        onVersion={version => setList(prev => prev ? { ...prev, version } : prev)}
+        renderRemove={gift => confirm === gift.id ? <div className="gift-card-actions">
+          <Button kind="danger" disabled={busy} onClick={() => void send({ action: 'remove', id: gift.id, version: gift.version })}>Удалить подарок</Button>
+          <Button onClick={() => setConfirm('')}>Оставить</Button></div>
+          : <Button kind="link" disabled={busy} onClick={() => setConfirm(gift.id)}>Удалить</Button>}>
+      {!draft && <Button kind="primary" disabled={busy} onClick={() => setDraft(true)}>Добавить подарок</Button>}
+      {list.items.length > 0 && !draft && <details>
+        <summary><Typography variant="memoryButton">Ссылка на весь список</Typography></summary>
+        <div className="gift-form">
         <label className="gift-field"><Typography as="span" variant="memoryMeta">Общая ссылка для близких</Typography>
           <input type="text" readOnly value={link} onFocus={e => e.currentTarget.select()} /></label>
         <button className="gift-button" onClick={() => void navigator.clipboard.writeText(link).then(() => setNotice('Ссылка скопирована.')).catch(() => setNotice('Скопируйте ссылку из поля выше.'))}><Typography as="span" variant="memoryButton">Скопировать ссылку</Typography></button>
-      </div>}
+      </div></details>}
+      </EventBoard>}
+      {!owner && <>
       <div className="gift-card-actions">
         <Typography as="span" variant="memoryBodyMedium">Свободно {list.items.filter(i => i.status === 'free').length} из {list.items.length}</Typography>
         <button className="gift-link-button" disabled={busy} onClick={() => void send(open())}><Typography as="span" variant="memoryButton">Обновить</Typography></button>
@@ -151,7 +188,7 @@ export function FreeWishlist() {
       <ul className="gifts-list">{list.items.map(item => <li key={item.id} className="gift-card">
         <a className="wish-product" href={isSafeExternalLink(item.url) ? item.url : undefined} target="_blank" rel="noopener noreferrer">
           <span className="gift-card-photo">{item.photo ? <img alt="" src={'data:image/webp;base64,' + item.photo} /> : <WebpIcon name="gift" size={40} decorative />}</span>
-          <span className="gift-card-body"><Typography as="span" variant="memoryBodyMedium" className="gift-card-title">{item.title}</Typography>
+          <span className="gift-card-body"><Priority value={item.priority ?? 'normal'}/><Typography as="span" variant="memoryBodyMedium" className="gift-card-title">{item.title}</Typography>
             <Typography as="span" variant="memoryCaption" className="gift-card-meta">{[item.price, shopName(item.url)].filter(Boolean).join(' · ')}</Typography>
             <Typography as="span" variant="memoryButton">В магазин</Typography></span>
         </a>
@@ -159,15 +196,12 @@ export function FreeWishlist() {
         {!owner && item.status !== 'taken' && <button className={item.status === 'mine' ? 'gift-button' : primary} disabled={busy}
           onClick={() => void send({ action: item.status === 'mine' ? 'cancel' : 'reserve', id: item.id, version: list.version, link: shared })}>
           <Typography as="span" variant="memoryButton">{item.status === 'mine' ? 'Снять бронь' : 'Забронировать'}</Typography></button>}
-        {owner && (confirm === item.id ? <div className="gift-card-actions">
-          <button className="gift-button gift-button--danger" disabled={busy} onClick={() => void send({ action: 'remove', id: item.id, version: list.version })}><Typography as="span" variant="memoryButton">Удалить подарок</Typography></button>
-          <button className="gift-button" onClick={() => setConfirm('')}><Typography as="span" variant="memoryButton">Оставить</Typography></button></div>
-          : <button className="gift-link-button" disabled={busy} onClick={() => setConfirm(item.id)}><Typography as="span" variant="memoryButton">Удалить</Typography></button>)}
       </li>)}</ul>
-      <Typography as="p" variant="memoryCaption" tone="muted">Список доступен до {new Date(list.expiresAt).toLocaleDateString('ru-RU')}.</Typography>
+      {list.nextCursor && <Button disabled={busy} onClick={() => void send({ ...open(), cursor: list.nextCursor ?? undefined })}>Показать ещё</Button>}
+      </>}
       {owner && <>
         <a className="wish-enter" href="/api/v1/auth/preview"><Typography as="span" variant="memoryButton">Сохранить в memoLy</Typography></a>
-        <Typography as="p" variant="memoryCaption">После входа откройте «Вишлист», выберите ребёнка и нажмите «Из бесплатного списка». Брони останутся здесь.</Typography>
+        <Typography as="p" variant="memoryCaption">После входа откройте «Вишлист», выберите ребёнка и нажмите «Из бесплатного списка». Брони и обещанные доли останутся здесь.</Typography>
         {confirm === 'close' ? <div className="gift-card-actions">
           <button className="gift-button gift-button--danger" disabled={busy} onClick={() => void send({ action: 'close', version: list.version })}><Typography as="span" variant="memoryButton">Удалить список и все брони</Typography></button>
           <button className="gift-button" onClick={() => setConfirm('')}><Typography as="span" variant="memoryButton">Оставить</Typography></button></div>

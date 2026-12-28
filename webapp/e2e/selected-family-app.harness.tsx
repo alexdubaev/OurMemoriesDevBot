@@ -175,6 +175,16 @@ const transport = {
       createdGifts.unshift(created)
       return schema.parse({ gift: created })
     }
+    if (path === `/api/v1/gift-events/${familyId}`) {
+      const body = options?.body as { childId: string }
+      const familyGift = body.childId === secondChild.id
+        ? { ...giftFixture, id: '87555555-5555-4555-8555-555555555555', childId: secondChild.id, title: 'Паровоз' } : currentGift
+      const { id, title, url, price, version } = familyGift
+      return schema.parse({ event: null, events: [], nextCursor: null, gifts: [{
+        id, title, url, price, version, status: 'free', plan: null, priority: 'normal', basePriority: 'normal',
+        familyGift, freePhoto: null, pledges: [], mine: null,
+      }] })
+    }
     if (path === `/api/v1/families/${familyId}/gifts`) {
       if (params.has('giftAccessDenied')) throw new ApiRequestError(404, 'NOT_FOUND', 'Family membership revoked')
       const siblingGifts = params.has('giftSiblings')

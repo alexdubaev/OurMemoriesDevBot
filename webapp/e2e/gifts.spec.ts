@@ -188,3 +188,168 @@ async function startProductionFeed(page: import('@playwright/test').Page) {
   if (await welcome.isVisible()) await welcome.click()
   await expect(feed).toBeVisible()
 }
+
+test('event guests keep their input on a competing pledge and lose access on revocation', async ({ page }) => {
+  const token = 'A'.repeat(43)
+  const id = '99999999-9999-4999-8999-999999999999'
+  let stage = 0
+  const requests: string[] = []
+  await page.route('**/free-wishlist/invitation', async route => {
+    const body = route.request().postDataJSON()
+    expect(body.token).toBe(token)
+    if (stage === 4) return route.fulfill({ status: 404 })
+    if (body.action === 'pledge') {
+      requests.push(body.requestId)
+      expect(body.amount).toBe(stage === 0 ? 400000 : 300000)
+      if (stage === 0) { stage = 1; return route.fulfill({ status: 409 }) }
+      if (stage === 1) { stage = 2; return route.abort() }
+      stage = 3
+    }
+    const pledged = stage === 3 ? 1200000 : stage ? 900000 : 800000
+    return route.fulfill({ json: {
+      card: { title: 'Праздник', templateId: 'birthday-1', occasion: 'birthday', photo: null, age: null, message: '', date: '2027-01-19' },
+      gifts: [{ id, title: 'Велосипед', url: 'https://shop.example/gift', price: null, priority: 'high',
+        status: stage === 3 ? 'taken' : 'sharing', version: stage ? 2 : 1,
+        mine: stage === 3 ? { id, name: 'Юля', amount: 300000 } : null,
+        plan: { target: 1200000, remaining: 1200000 - pledged, pledged, participants: stage === 3 ? 4 : 2, organizer: 'Анна', contact: null } }],
+      nextCursor: null,
+    } })
+  })
+  await page.goto('/e2e/gift-free.harness.html#event=' + token)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await button('Участвовать').click({ timeout: 5000 })
+  await page.getByLabel('Имя для организатора').fill('Юля')
+  await button('Взять остаток').click()
+  await button('Подтвердить долю').click()
+  await expect(page.getByRole('alert')).toContainText('изменил')
+  await expect(page.getByLabel('Ваша доля, ₽')).toHaveValue('4000')
+  await button('Взять остаток').click()
+  await button('Подтвердить долю').click()
+  await expect(page.getByRole('alert')).toContainText('соединение')
+  await button('Подтвердить долю').click()
+  await expect(page.getByText('Сумма набрана. Покупку организует Анна')).toBeVisible()
+  expect(requests[0]).not.toBe(requests[1])
+  expect(requests[1]).toBe(requests[2])
+  stage = 4
+  await button('Обновить').click()
+  await expect(page.getByText('Приглашение больше не действует. Попросите организатора прислать новое')).toBeVisible()
+  await expect(page.getByText('Велосипед')).toHaveCount(0)
+  await expect(page.locator('canvas')).toHaveCount(0)
+})
+
+test('free organizer chooses gifts across pages and shares only the published invitation', async ({ page }) => {
+  const token = 'B'.repeat(43)
+  const giftId = '77777777-7777-4777-8777-777777777777'
+  const otherId = '88888888-8888-4888-8888-888888888888'
+  const gift = { id: giftId, title: 'Паровоз', price: null, status: 'free', priority: 'normal', url: 'https://shop.example/gift' }
+  const eventGift = { ...gift, version: 1, mine: null, plan: null, pledges: [], familyGift: null, freePhoto: null, basePriority: 'normal' }
+  const other = { ...eventGift, id: otherId, title: 'Конструктор' }
+  let published = false
+  await page.route('**/free-wishlist/list', route => route.fulfill({ json: {
+    title: 'Подарки', version: 1, expiresAt: '9026-12-28T00:00:00.000Z', link: 'C'.repeat(43),
+    items: [{ ...gift, photo: null }], nextCursor: null,
+  } }))
+  await page.route('**/free-wishlist/events', route => {
+    const body = route.request().postDataJSON()
+    if (body.action === 'save') {
+      expect(body.items).toEqual([{ giftId: otherId, priority: 'high' }])
+      expect(body.card.occasionLabel).toBe('Наш праздник')
+      expect(body.photoConsent).toBe(false)
+      expect(body.timezone).toBeTruthy()
+      published = body.publish
+      const summary = { id: giftId, title: body.card.title, date: body.card.date, version: 1, state: 'published', active: true, count: 1 }
+      return route.fulfill({ json: {
+        events: [summary], event: { ...summary, card: body.card, items: body.items, token, photoConsent: false, timezone: body.timezone },
+        gifts: [{ ...other, priority: 'high' }], nextCursor: null,
+      } })
+    }
+    return route.fulfill({ json: { events: [], event: null, gifts: [body.cursor ? other : eventGift], nextCursor: body.cursor ? null : giftId } })
+  })
+  await page.goto('/e2e/gift-free.harness.html')
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await button('＋ Событие').click({ timeout: 5000 })
+  await page.getByLabel('Заголовок').fill('Саша')
+  await page.getByLabel('Повод', { exact: true }).fill('Наш праздник')
+  await page.getByLabel('Дата', { exact: true }).fill('2027-01-19')
+  await page.getByLabel('Подтверждаю часовой пояс').check()
+  await expect(button('Опубликовать')).toBeDisabled()
+  await button('Показать ещё').click()
+  await page.getByLabel('Конструктор', { exact: true }).check()
+  await page.getByLabel('Приоритет на праздник').selectOption('high')
+  await button('Опубликовать').click()
+  await expect(button('Скачать QR-код · PNG')).toBeVisible()
+  expect(published).toBe(true)
+  await expect(page.locator('.pc-copy')).toContainText('#event=' + token)
+  await expect(page.locator('.pc-copy')).not.toContainText('C'.repeat(43))
+  await expect(page.getByText('Паровоз', { exact: true })).toHaveCount(0)
+})
+
+async function openTestFamily(page: import('@playwright/test').Page, baseURL: string, free = false) {
+  // Serve the selected-family harness from local Vite with the real TEST hostname gate.
+  // Never connect this synthetic browser to TEST.
+  const target = new URL(baseURL!)
+  await page.route('**/*', async route => {
+    const url = new URL(route.request().url())
+    if (url.hostname !== 'test.memoly.ru') return route.abort()
+    if (url.pathname === '/api/v1/free-wishlist/list') return route.fulfill({ json: !free ? null : {
+      title: 'К празднику', link: 'F'.repeat(43), expiresAt: '9026-12-28T00:00:00.000Z', version: 3,
+      items: [{ id: '00000000-0000-4000-8000-000000000001', title: 'Лодка', price: null, status: 'free', photo: null, url: 'https://shop.example/1' }],
+    } })
+    if (url.pathname === '/api/v1/free-wishlist/events') {
+      const cursor = route.request().postDataJSON().cursor
+      const id = '00000000-0000-4000-8000-00000000000' + (cursor ? '2' : '1')
+      return route.fulfill({ json: { events: [], event: null, nextCursor: cursor ? null : id, gifts: [{
+        id, title: cursor ? 'Самолёт' : 'Лодка', url: cursor ? 'https://shop.example/2' : 'https://shop.example/1',
+        price: null, familyGift: null, freePhoto: null, priority: 'high', basePriority: 'high', version: 3,
+        status: cursor ? 'taken' : 'free', plan: null, mine: null, pledges: cursor ? [{ id, name: 'Фёдор', amount: null }] : [],
+      }] } })
+    }
+    if (url.pathname.startsWith('/api/')) return route.fulfill({ json: {} })
+    const response = await route.fetch({ url: new URL(url.pathname + url.search, target).href, maxRedirects: 0 })
+    return route.fulfill({ response })
+  })
+  await page.routeWebSocket('**/*', socket => socket.close())
+  await page.goto('https://test.memoly.ru/e2e/selected-family-app.harness.html?giftSiblings&albums&feedPhotos')
+  await startProductionFeed(page)
+  await page.getByRole('button', { name: 'Вишлист', exact: true }).click()
+}
+test('family keeps the selected child and explicitly chooses the postcard photo', async ({ page, baseURL }) => {
+  await openTestFamily(page, baseURL!)
+  await page.getByRole('group', { name: 'Чей вишлист' }).getByRole('button', { name: 'Миша' }).click()
+  await page.getByRole('button', { name: '＋ Событие' }).click({ timeout: 5000 })
+  await expect(page.getByLabel('Паровоз', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Конструктор', { exact: true })).toHaveCount(0)
+  await expect(page.getByLabel('Возраст, по желанию')).toHaveValue('')
+  await page.getByRole('button', { name: 'Из семейного архива' }).click()
+  await page.getByRole('button', { name: 'Снимок 1', exact: true }).click()
+  await page.getByRole('button', { name: 'Добавить в открытку' }).click()
+  await expect(page.getByLabel(/Разрешаю показать копию фото/)).not.toBeChecked()
+})
+
+test('transfer previews commitments on later pages and binds all wishes to the confirmed list version', async ({ page, baseURL }) => {
+  await openTestFamily(page, baseURL!, true)
+  await page.getByRole('button', { name: 'Из бесплатного списка' }).click()
+  await expect(page.getByText(/Самолёт.*Фёдор/)).toBeVisible()
+  await page.getByRole('button', { name: 'Скопировать подарки' }).click()
+  await expect(page.getByText('Подарки добавлены в семейный список.')).toBeVisible()
+  const bodies = await page.evaluate(() => (window as typeof window & { __selectedFamilyGiftEvidence: GiftEvidence }).__selectedFamilyGiftEvidence.createBodies)
+  expect(bodies).toEqual(['1', '2'].map(index => expect.objectContaining({
+    transfer: { id: '00000000-0000-4000-8000-00000000000' + index, version: 3, confirmed: true },
+    priority: 'high',
+  })))
+})
+
+test('manual family entry skips store lookup and retains the chosen priority', async ({ page, baseURL }) => {
+  await openTestFamily(page, baseURL!)
+  await page.getByRole('button', { name: 'Добавить подарок', exact: true }).click()
+  const form = page.locator('[data-slot="gift-form"]')
+  await form.getByLabel('Заполнить вручную').check({ timeout: 4500 })
+  await form.getByLabel('Ссылка на товар').fill('https://shop.example/manual')
+  await form.getByLabel('Название').fill('Игра')
+  await form.getByLabel('Приоритет').selectOption('high')
+  await form.getByRole('button', { name: 'Сохранить' }).click()
+  await expect(page.getByText('Подарок добавлен.')).toBeVisible()
+  const evidence = await page.evaluate(() => (window as typeof window & { __selectedFamilyGiftEvidence: GiftEvidence }).__selectedFamilyGiftEvidence)
+  expect(evidence.metadataRequests).toHaveLength(0)
+  expect(evidence.createBodies[0]).toMatchObject({ title: 'Игра', priority: 'high' })
+})

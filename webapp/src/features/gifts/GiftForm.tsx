@@ -1,5 +1,5 @@
 import { useContext, useEffect, useId, useRef, useState, type ChangeEvent, type ClipboardEvent, type FormEvent } from 'react'
-import { giftUrlSchema, type CreateGiftRequest, type GiftDto, type GiftMetadataResponse, type UpdateGiftRequest } from '@web-app-demo/contracts'
+import { giftUrlSchema, type CreateGiftRequest, type GiftDto, type GiftPriority, type GiftMetadataResponse, type UpdateGiftRequest } from '@web-app-demo/contracts'
 
 import { MemolyBottomSheet } from '@/components/MemolyBottomSheet'
 import { Typography } from '@/components/typography'
@@ -12,6 +12,7 @@ import { UiVersionContext } from '@/features/ui-version'
 import { ApiRequestError, type AuthenticatedTransport } from '@/platform/api'
 import { usePrivateImageUrl } from '@/platform/media/use-private-image-url'
 
+import { Check, PriorityPicker } from './EventControls'
 import { createGift, giftPhotoPath, loadGiftMetadata, updateGift } from './api'
 import { giftFailureMessage, isGiftStateConflict, parseGiftShareClipboard, photoErrorMessage, shopName, validateGiftDraft } from './model'
 
@@ -27,7 +28,7 @@ type PickedPhoto = {
 }
 
 
-export type GiftFormTarget = { mode: 'create' } | { mode: 'edit'; gift: GiftDto }
+export type GiftFormTarget = { mode: 'create'; url?: string; priority?: GiftPriority } | { mode: 'edit'; gift: GiftDto; priority?: GiftPriority }
 
 export type GiftFormSheetProps = {
   accountId: string
@@ -57,7 +58,9 @@ function GiftFormBody({ accountId, childId, familyId, onBusyChange, onClose, onS
   const uiVersion = useContext(UiVersionContext)
   const editing = target.mode === 'edit' ? target.gift : null
   const ids = { url: useId(), title: useId(), price: useId(), photo: useId() }
-  const [url, setUrl] = useState(editing?.url ?? '')
+  const [url, setUrl] = useState(target.mode === 'edit' ? target.gift.url : target.url ?? '')
+  const [manualOnly, setManualOnly] = useState(false)
+  const [priority, setPriority] = useState<GiftPriority>(target.priority ?? 'normal')
   const [title, setTitle] = useState(editing?.title ?? '')
   const [price, setPrice] = useState(editing?.price ?? '')
   const [photo, setPhoto] = useState<PickedPhoto | null>(null)
@@ -200,7 +203,7 @@ function GiftFormBody({ accountId, childId, familyId, onBusyChange, onClose, onS
   requestMetadataRef.current = requestMetadata
 
   useEffect(() => {
-    if (editing || !giftUrlSchema.safeParse(url.trim()).success) {
+    if (editing || manualOnly || !giftUrlSchema.safeParse(url.trim()).success) {
       return
     }
     const requestedUrl = url.trim()
@@ -212,7 +215,7 @@ function GiftFormBody({ accountId, childId, familyId, onBusyChange, onClose, onS
     return () => {
       window.clearTimeout(timer)
     }
-  }, [editing, familyId, scopeKey, accountId, transport, url])
+  }, [editing, manualOnly, familyId, scopeKey, accountId, transport, url])
 
   async function choosePhoto(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
@@ -261,7 +264,7 @@ function GiftFormBody({ accountId, childId, familyId, onBusyChange, onClose, onS
     try {
       const cleanUrl = urlValue.current.trim()
       let metadata: GiftMetadataResponse | null = null
-      if (!editing && giftUrlSchema.safeParse(cleanUrl).success) {
+      if (!editing && !manualOnly && giftUrlSchema.safeParse(cleanUrl).success) {
         setSaveProgress('Ищем данные товара…')
         metadata = await requestMetadataRef.current(cleanUrl, { ...currentScope.current })
       }
@@ -307,6 +310,7 @@ function GiftFormBody({ accountId, childId, familyId, onBusyChange, onClose, onS
       setSaveProgress('Сохраняем подарок…')
       if (!editing) {
         const body: CreateGiftRequest = {
+          ...(target.priority && { priority }),
           ...(childId ? { childId } : {}), title: savedTitle, url: cleanUrl, ...(cleanPrice ? { price: cleanPrice } : {}), photoMediaId: photoMediaId!,
         }
         const signature = JSON.stringify(body)
@@ -316,6 +320,7 @@ function GiftFormBody({ accountId, childId, familyId, onBusyChange, onClose, onS
         return
       }
       const patch: UpdateGiftRequest = { expectedVersion: editing.version }
+      if (target.priority && priority !== target.priority) patch.priority = priority
       if (savedTitle !== editing.title) patch.title = savedTitle
       if (cleanUrl !== editing.url) patch.url = cleanUrl
       if ((cleanPrice || null) !== editing.price) patch.price = cleanPrice || null
@@ -352,7 +357,11 @@ function GiftFormBody({ accountId, childId, familyId, onBusyChange, onClose, onS
   return (
     <form className="gift-form" data-slot="gift-form" onSubmit={(event) => void save(event)}>
       <DrawerTitle className="gift-form-title">{editing ? 'Изменить подарок' : 'Новый подарок'}</DrawerTitle>
-      <DrawerDescription className="gift-form-subtitle">Нужна только ссылка. Название и фото заполнятся автоматически, если данные доступны.</DrawerDescription>
+      <DrawerDescription className="gift-form-subtitle">{manualOnly ? 'Добавьте ссылку и заполните карточку. Мы не будем запрашивать данные магазина.' : 'Нужна только ссылка. Название и фото заполнятся автоматически, если данные доступны.'}</DrawerDescription>
+      {!editing && target.priority && <Check checked={manualOnly} disabled={busy} onChange={event => {
+        if (event.target.checked) handleUrlChange(url)
+        setManualOnly(event.target.checked)
+      }}>Заполнить вручную</Check>}
 
       <div className="gift-field">
         <label htmlFor={ids.url}><Typography as="span" variant="memoryMeta">Ссылка на товар</Typography></label>
@@ -452,6 +461,7 @@ function GiftFormBody({ accountId, childId, familyId, onBusyChange, onClose, onS
 
       {failure ? <Typography as="p" className="gift-form-failure" role="alert" variant="memoryCaption">{failure}</Typography> : null}
 
+      {target.priority && <PriorityPicker value={priority} onChange={setPriority} disabled={busy}/>}
       <div className="gift-form-actions">
         <button className="gift-button gift-button--primary gift-button--wide" disabled={busy || photoChecking || !draft.canSave} type="submit">
           <Typography as="span" variant="memoryButton">{photoChecking ? 'Проверяем фото…' : busy ? saveProgress || 'Сохраняем…' : status === 'error' ? 'Повторить' : 'Сохранить'}</Typography>
