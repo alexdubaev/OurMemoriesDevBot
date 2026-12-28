@@ -1,5 +1,6 @@
 import { requireIntegrationDatabaseUrl } from '../../test-support/integration-database'
 import { randomUUID } from 'node:crypto'
+import sharp from 'sharp'
 import { mkdir, rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
@@ -598,7 +599,7 @@ describe('Gift wishlist API', () => {
     expect(reused.status).toBe(422)
   })
 
-  test('the 201st unbought gift is rejected and bought gifts do not count', async () => {
+  test('family gifts include the 201st active item and page without omissions', async () => {
     const { owner, family } = await familyWithMembers()
     const assets = Array.from({ length: 200 }, () => randomUUID())
     await prisma.mediaAsset.createMany({ data: assets.map((id) => storedGiftAsset(id, family.id, owner.userId)) })
@@ -608,16 +609,19 @@ describe('Gift wishlist API', () => {
     })) })
     const photoMediaId = await giftPhoto(owner, family.id)
     const body = { title: 'Лишний', url: 'https://shop.example/x', photoMediaId }
-    const rejected = await api(owner, 'POST', gifts(family.id), body, randomUUID())
-    expect(rejected.status).toBe(422)
-    expect(rejected.body.error.message).toBe('В списке уже 200 подарков — удалите ненужные')
-
-    const now = new Date()
-    await prisma.gift.updateMany({
-      where: { photoMediaId: assets[0] },
-      data: { reservedByUserId: owner.userId, reservedAt: now, boughtAt: now },
-    })
     expect((await api(owner, 'POST', gifts(family.id), body, randomUUID())).status).toBe(201)
+    const preview = previewApp()
+    const ids = new Set<string>()
+    let cursor: string | null = null
+    do {
+      const result = await api(owner, 'POST', '/api/v1/gift-events/' + family.id,
+        { action: 'open', childId: family.childId, limit: 50, ...(cursor ? { cursor } : {}) }, undefined, {}, preview)
+      expect(result.status).toBe(200)
+      expect(result.body.gifts.length).toBeLessThanOrEqual(50)
+      for (const gift of result.body.gifts) ids.add(gift.id)
+      cursor = result.body.nextCursor
+    } while (cursor)
+    expect(ids.size).toBe(201)
   })
 
   test('reservation rules: anyone reserves, one holder, holder or owner releases, holder buys', async () => {
@@ -844,7 +848,249 @@ describe('Gift wishlist API', () => {
     return reserved.body.assetId as string
   }
 
+  function eventApi() {
+    const preview = previewApp()
+    const post = (path: string, input: unknown, cookie = '') =>
+      api({ userId: '', token: '' }, 'POST', '/api/v1/free-wishlist/' + path,
+        input, undefined, { Origin: 'https://test.memoly.ru', Cookie: cookie }, preview)
+    return {
+      family: (user: User, family: { id: string; childId: string }, input: object) =>
+        api(user, 'POST', '/api/v1/gift-events/' + family.id, { ...input, childId: family.childId }, undefined, {}, preview),
+      visit: (input: unknown, cookie = '') => post('invitation', input, cookie),
+      list: (input: unknown, cookie = '') => post('list', input, cookie),
+      free: (input: unknown, cookie = '') => post('events', input, cookie),
+    }
+  }
+
+  const card = { title: 'Праздник', date: '2021-01-05', templateId: 'flags', message: '', photo: null, occasion: 'birthday', age: 5 }
+  const cookieOf = (response: { headers: Headers }) => response.headers.get('set-cookie')!.split(';')[0]!
+  const saveEvent = (giftId: string) => ({
+    action: 'save', card, requestId: randomUUID(), items: [{ giftId, priority: 'high' }], publish: true, photoConsent: false,
+  })
+
+  test('two events share one booking ledger and idempotent guest writes, including legacy races', async () => {
+    const { owner, family, viewer } = await familyWithMembers()
+    const gift = await createGift(owner, family.id, 'Велосипед')
+    const { family: manage, visit } = eventApi()
+    const save = saveEvent(gift.id)
+    const first = await manage(owner, family, save)
+    expect(first.status).toBe(200)
+    expect((await manage(owner, family, save)).body.event.id).toBe(first.body.event.id)
+    expect((await manage(viewer, family, saveEvent(gift.id))).status).toBe(403)
+    const second = await manage(owner, family, saveEvent(gift.id))
+    const { token } = first.body.event
+    const another = second.body.event.token
+    const setup = { action: 'configure', requestId: randomUUID(), expectedVersion: 1, giftId: gift.id, priority: 'low',
+      plan: { target: 1200000, organizer: 'Анна', contact: 'скрытый контакт' }, contactConsent: false }
+    expect((await manage(owner, family, setup)).status).toBe(200)
+    const open = await visit({ action: 'open', token })
+    expect(open.status).toBe(200)
+    expect(open.body.gifts[0]).toMatchObject({ priority: 'high', plan: { contact: null } })
+    for (const value of ['скрытый контакт', family.id, family.childId, gift.photoMediaId, 'Мама']) {
+      expect(JSON.stringify(open.body)).not.toContain(value)
+    }
+    const a = cookieOf(open)
+    const b = cookieOf(await visit({ action: 'open', token: another }))
+    const promise = { action: 'pledge', giftId: gift.id, name: 'Ирина', token, amount: 500000, expectedVersion: 2, requestId: randomUUID() }
+    const replay = await Promise.all([visit(promise, a), visit(promise, a)])
+    expect(replay.map(r => r.status)).toEqual([200, 200])
+    const other = await visit({ action: 'open', token: another }, b)
+    expect(other.body.gifts[0]).toMatchObject({ mine: null, plan: { pledged: 500000, remaining: 700000, participants: 1 } })
+    expect(JSON.stringify(other.body)).not.toContain('Ирина')
+    expect((await api(viewer, 'POST', reservation(family.id, gift.id), { expectedVersion: 3 })).status).toBe(409)
+    const oldGuest = await maxGuest('Мария')
+    const oldToken = await createShare(owner, family.id)
+    const oldVisit = (value: string) => api(oldGuest, 'POST', '/api/v1/gift-guest/open', { token: value })
+    expect((await oldVisit(token)).status).toBe(404)
+    expect((await visit({ action: 'open', token: oldToken })).status).toBe(404)
+    expect((await oldVisit(oldToken)).body.gifts[0].status).toBe('taken')
+    expect((await api(oldGuest, 'POST', '/api/v1/gift-guest/reserve', {
+      token: oldToken, giftId: gift.id, expectedVersion: 3,
+    })).status).toBe(409)
+    const share = await prisma.giftShare.findFirstOrThrow({ where: { familyId: family.id, identityId: oldGuest.identityId } })
+    await expect(Promise.resolve(prisma.guestReservation.create({
+      data: { giftId: gift.id, shareId: share.id, reservedAt: new Date() },
+    }))).rejects.toThrow('Existing gift commitments')
+    await expect(Promise.resolve(prisma.gift.update({
+      where: { id: gift.id }, data: { reservedByUserId: viewer.userId, reservedAt: new Date() },
+    }))).rejects.toThrow('Existing gift commitments')
+    await expect(Promise.resolve(prisma.gift.delete({ where: { id: gift.id } }))).rejects.toThrow('Existing gift commitments')
+    expect((await api(owner, 'DELETE', '/api/v1/families/' + family.id + '/gifts/' + gift.id, undefined,
+      undefined, { 'If-Match': '3' })).status).toBe(409)
+    const c = cookieOf(await visit({ action: 'open', token }))
+    const race = await Promise.all([b, c].map(cookie => visit({
+      ...promise, token: another, amount: 700000, requestId: randomUUID(), expectedVersion: 3,
+    }, cookie)))
+    expect(race.map(r => r.status).sort()).toEqual([200, 409])
+    const view = await manage(owner, family, { action: 'open' })
+    expect(view.body.gifts[0].pledges).toHaveLength(2)
+    expect(view.body.gifts[0].plan.remaining).toBe(0)
+    expect((await manage(owner, family, { ...setup, requestId: randomUUID(), expectedVersion: 4, plan: null })).status).toBe(409)
+    const old = first.body.event
+    const revoke = { action: 'revoke', eventId: old.id, requestId: randomUUID(), expectedVersion: old.version }
+    const revoked = await manage(owner, family, revoke)
+    expect(revoked.status).toBe(200)
+    expect((await visit({ action: 'open', token }, a)).status).toBe(404)
+    expect((await visit(promise, a)).status).toBe(404)
+    const released = await manage(owner, family, { action: 'release', giftId: gift.id, requestId: randomUUID(),
+      expectedVersion: 4, pledgeId: view.body.gifts[0].pledges[0].id, confirmed: true })
+    expect(released.body.gifts[0].pledges).toHaveLength(1)
+    expect((await visit({ action: 'open', token: another }, b)).body.gifts[0].plan.participants).toBe(1)
+  })
+
+  test('free owners keep old lists past 365 days and can copy item 201 without copying its commitments', async () => {
+    const { owner, family } = await familyWithMembers()
+    const { list, free, visit } = eventApi()
+    const cookie = cookieOf(await list({ action: 'open' }))
+    const created = await list({ action: 'create', title: 'Подарки' }, cookie)
+    const old = new Date(Date.now() - 365 * 86400_000)
+    const items = Array.from({ length: 200 }, (_, i) => ({
+      id: randomUUID(), title: 'Мяч', url: 'https://shop.example/' + i, price: null, photo: null, holder: null,
+    }))
+    await prisma.freeWishlist.updateMany({ where: { title: 'Подарки' }, data: { legacySeed: old, items, linkHash: 'expired:' + randomUUID() } })
+    const restored = await list({ action: 'open', limit: 20 }, cookie)
+    expect(restored.body?.items).toHaveLength(20)
+    expect((await list({ action: 'open', link: created.body.link })).status).toBe(404)
+    const item = { title: 'Книга', url: 'https://shop.example/book', price: null, photo: null }
+    const added = await list({ action: 'add', item, version: 1 }, cookie)
+    expect(added.status).toBe(200)
+    expect(added.body.items).toHaveLength(201)
+    const id = added.body.items.find((i: { title: string }) => i.title === item.title).id
+    const action = { ...saveEvent(id), timezone: 'Europe/Moscow' }
+    const event = await free(action, cookie)
+    expect(event.status).toBe(200)
+    expect((await free({ ...action, requestId: randomUUID() }, cookie)).status).toBe(409)
+    const token = event.body.event.token
+    const guest = cookieOf(await visit({ action: 'open', token }))
+    expect((await free({ action: 'open' }, guest)).status).toBe(404)
+    expect((await visit({ action: 'reserve', token, requestId: randomUUID(), giftId: id, name: 'Ира', expectedVersion: 2 }, guest)).status).toBe(200)
+    const transfer = { ...item, photo: undefined, price: undefined, childId: family.childId, photoMediaId: await giftPhoto(owner, family.id),
+      transfer: { id, version: 3, confirmed: true } }
+    const copy = (session: string) => api(owner, 'POST', gifts(family.id), transfer, randomUUID(), { Cookie: session }, previewApp())
+    expect((await copy(guest)).status).toBe(404)
+    const imported = await copy(cookie)
+    expect(imported.status).toBe(201)
+    expect(imported.body.gift.reservation).toBeNull()
+    expect((await copy(cookie)).status).toBe(409)
+    expect((await free({ action: 'open', eventId: event.body.event.id }, cookie)).body.gifts[0].pledges).toHaveLength(1)
+    expect((await list({ action: 'remove', id, version: 3 }, cookie)).status).toBe(409)
+    expect((await list({ action: 'close', version: 3 }, cookie)).status).toBe(409)
+    await expect(Promise.resolve(prisma.freeWishlist.updateMany({
+      where: { title: 'Подарки' }, data: { items: [] },
+    }))).rejects.toThrow('Existing gift commitments')
+    await expect(Promise.resolve(prisma.freeWishlist.deleteMany({ where: { title: 'Подарки' } }))).rejects.toThrow('Existing gift commitments')
+    const media = items.map(() => randomUUID())
+    await prisma.mediaAsset.createMany({ data: media.map(m => storedGiftAsset(m, family.id, owner.userId)) })
+    const preview = previewApp()
+    for (const [index, original] of items.entries()) {
+      const copied = await api(owner, 'POST', gifts(family.id), {
+        childId: family.childId, photoMediaId: media[index], title: original.title, url: original.url,
+        transfer: { id: original.id, version: 3, confirmed: true },
+      }, randomUUID(), { Cookie: cookie }, preview)
+      expect(copied.status).toBe(201)
+    }
+    expect((await api(owner, 'GET', gifts(family.id))).body.gifts).toHaveLength(201)
+    expect((await list({ action: 'open' }, cookie)).body.items).toHaveLength(201)
+  }, 60_000)
+
+  test('draft visibility, cross-child denial, explicit photo consent, reissue and closing a live invitation', async () => {
+    const { owner, family, viewer } = await familyWithMembers()
+    const { family: manage, visit } = eventApi()
+    const other = await prisma.child.create({ data: { familyId: family.id, displayName: 'Второй' } })
+    const gift = await createGift(owner, family.id, 'Самокат')
+    const hidden = await createGift(owner, family.id, 'Приватная запись')
+    const synthetic = await sharp(pngFixture).resize(1400, 1000).jpeg().withExif({ IFD0: { Artist: 'hidden-author' } }).toBuffer()
+    const photo = 'data:image/jpeg;base64,' + synthetic.toString('base64')
+    const save = { ...saveEvent(gift.id), card: { ...card, photo } }
+    expect((await manage(owner, { ...family, childId: other.id }, save)).status).toBe(404)
+    expect((await manage(owner, family, { ...save, items: [] })).status).toBe(422)
+    const draft = await manage(owner, family, { ...save, items: [], publish: false })
+    expect(draft.status).toBe(200)
+    const eventId = draft.body.event.id
+    expect((await manage(viewer, family, { action: 'open' })).body.events).toEqual([])
+    expect((await manage(viewer, family, { action: 'open', eventId })).status).toBe(404)
+    const publish = { ...save, eventId, requestId: randomUUID(), expectedVersion: 1 }
+    const result = await manage(owner, family, publish)
+    expect(result.status).toBe(200)
+    const token = result.body.event.token
+    const initial = await visit({ action: 'open', token })
+    expect(initial.headers.get('cache-control')).toBe('private, no-store')
+    expect(initial.headers.get('x-robots-tag')).toContain('noindex')
+    expect(initial.body.card.photo).toBeNull()
+    expect(initial.body.gifts.map((g: { id: string }) => g.id)).toEqual([gift.id])
+    const browser = cookieOf(initial)
+    const reserve = { action: 'reserve', token, giftId: gift.id, name: 'Ира', expectedVersion: 1, requestId: randomUUID() }
+    expect((await visit({ ...reserve, giftId: hidden.id }, browser)).status).toBe(404)
+    const edit = { ...publish, requestId: randomUUID(), expectedVersion: 2, photoConsent: true,
+      card: { ...save.card, title: 'Встреча семьи' } }
+    const edited = await manage(owner, family, edit)
+    expect(edited.body.event.token).toBe(token)
+    const preview = (await visit({ action: 'open', token }, browser)).body
+    expect(preview.card.title).toBe('Встреча семьи')
+    const raster = await sharp(Buffer.from(preview.card.photo.split(',')[1], 'base64')).metadata()
+    expect(raster.width).toBe(1080)
+    expect(raster.exif).toBeUndefined()
+    expect((await visit(reserve, browser)).status).toBe(200)
+    expect((await visit(reserve, browser)).status).toBe(200)
+    const rotate = await manage(owner, family, { action: 'reissue', eventId, expectedVersion: 3, requestId: randomUUID() })
+    const next = rotate.body.event.token
+    expect(next).not.toBe(token)
+    expect((await visit({ action: 'open', token }, browser)).status).toBe(404)
+    expect((await visit({ action: 'open', token: next }, browser)).body.gifts[0].mine.name).toBe('Ира')
+    const closed = await manage(owner, family, { action: 'close', eventId, expectedVersion: 4, requestId: randomUUID() })
+    expect(closed.body.event.token).toBeNull()
+    expect(closed.body.gifts[0].pledges).toHaveLength(1)
+    expect((await visit({ action: 'open', token: next }, browser)).status).toBe(404)
+    expect((await manage(owner, family, { action: 'reissue', eventId, expectedVersion: 5, requestId: randomUUID() })).status).toBe(409)
+    const archive = await manage(owner, family, { action: 'archive', eventId, expectedVersion: 5, requestId: randomUUID() })
+    expect(archive.body.event.state).toBe('archived')
+    expect(archive.body.gifts[0].pledges).toHaveLength(1)
+    expect((await manage(viewer, family, { action: 'open', eventId })).status).toBe(404)
+    expect((await manage(owner, family, { ...save, requestId: randomUUID(), card: { ...card, photo: 'data:image/jpeg;base64,AAAA' } })).status).toBe(422)
+  })
+
+  test('a guest can update only their own pledge, release all shares and complete one gift in the old history', async () => {
+    const { owner, family } = await familyWithMembers()
+    const { family: manage, visit } = eventApi()
+    const gift = await createGift(owner, family.id, 'Велосипед')
+    const event = (await manage(owner, family, saveEvent(gift.id))).body.event
+    const config = { action: 'configure', requestId: randomUUID(), giftId: gift.id, priority: 'normal',
+      plan: { target: 1200000, organizer: 'Анна', contact: 'для гостей' }, contactConsent: true, expectedVersion: 1 }
+    await manage(owner, family, config)
+    const token = event.token
+    const first = cookieOf(await visit({ action: 'open', token }))
+    const second = cookieOf(await visit({ action: 'open', token }))
+    const change = (cookie: string, version: number, fields: object) => visit({
+      token, giftId: gift.id, requestId: randomUUID(), expectedVersion: version, ...fields,
+    }, cookie)
+    const pledge = (amount: number) => ({ action: 'pledge', amount, name: 'Ира' })
+    expect((await change(first, 2, pledge(0))).status).toBe(422)
+    expect((await change(first, 2, pledge(-1))).status).toBe(422)
+    expect((await change(first, 2, pledge(500000))).status).toBe(200)
+    expect((await change(second, 3, { action: 'cancel' })).status).toBe(409)
+    expect((await change(second, 3, { action: 'reserve', name: 'Ира' })).status).toBe(409)
+    expect((await change(second, 3, pledge(700001))).status).toBe(409)
+    const updated = await change(first, 3, pledge(100))
+    expect(updated.body.gifts[0].plan).toMatchObject({ remaining: 1199900, participants: 1, contact: 'для гостей' })
+    expect((await change(first, 4, { action: 'cancel' })).body.gifts[0].status).toBe('free')
+    const race = await Promise.all([change(first, 5, { action: 'reserve', name: 'Ира' }), change(second, 5, pledge(1200000))])
+    expect(race.map(r => r.status).sort()).toEqual([200, 409])
+    const manager = (action: string, expectedVersion: number) => manage(owner, family, { action, requestId: randomUUID(), expectedVersion, giftId: gift.id })
+    expect((await manager('gift', 6)).status).toBe(409)
+    expect((await manager('purchase', 6)).body.gifts[0].status).toBe('purchased')
+    expect((await change(first, 7, { action: 'cancel' })).status).toBe(409)
+    expect((await manager('gift', 7)).body.gifts[0].status).toBe('gifted')
+    expect((await visit({ action: 'open', token }, second)).body.gifts).toEqual([])
+    const legacy = await api(owner, 'GET', gifts(family.id))
+    expect(legacy.body.gifts).toHaveLength(1)
+    expect(legacy.body.gifts[0].reservation.boughtAt).toBeTruthy()
+    expect((await manage(owner, family, saveEvent(gift.id))).status).toBe(422)
+  })
+
   async function clearFixtures() {
+    await prisma.giftRequest.deleteMany()
+    await prisma.giftPledge.deleteMany()
+    await prisma.freeWishlist.deleteMany()
     await prisma.gift.deleteMany()
     await prisma.idempotencyRecord.deleteMany()
     await prisma.memoryComment.deleteMany()

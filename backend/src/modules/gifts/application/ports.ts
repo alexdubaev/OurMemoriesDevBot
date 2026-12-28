@@ -1,8 +1,14 @@
-import type { CreateGiftRequest, GiftDto, GiftMetadataResponse, UpdateGiftRequest } from '@web-app-demo/contracts'
-import type { FamilyScope } from '../../families'
+import type { CreateGiftRequest, GiftDto, GiftMetadataResponse, UpdateGiftRequest,
+  GiftEventPage, GiftEventAction, GiftInvitationPage, GiftInvitationAction } from '@web-app-demo/contracts'
+import type { FamilyAccess, FamilyScope } from '../../families'
 import type { GiftActor, GiftReservationState, ReservationDecision } from '../domain/gift-rules'
 
 export type GiftIdempotency = { key: string; payloadHash: string; now: Date }
+
+export interface GiftEvents {
+  manage(actor: { scope: FamilyScope; access: FamilyAccess; secret: string } | { session: string }, input: GiftEventAction): Promise<GiftEventPage>
+  visit(session: string, input: GiftInvitationAction): Promise<GiftInvitationPage>
+}
 
 export interface GiftRepository {
   /** Gifts of the family's first child: unbought by createdAt desc, then bought by boughtAt desc. */
@@ -11,7 +17,7 @@ export interface GiftRepository {
     scope: FamilyScope,
     input: CreateGiftRequest,
     idempotency: GiftIdempotency,
-    maxActiveGifts: number,
+    ownerHash?: string,
   ): Promise<{ gift: GiftDto; replayed: boolean }>
   update(scope: FamilyScope, giftId: string, input: UpdateGiftRequest, now: Date): Promise<GiftDto>
   remove(scope: FamilyScope, giftId: string, expectedVersion: number, now: Date): Promise<void>

@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto'
 import {
-  MAX_ACTIVE_GIFTS,
   createGiftRequestSchema,
   updateGiftRequestSchema,
   type CreateGiftRequest,
@@ -30,7 +29,7 @@ export class GiftService {
     return this.metadataProvider.resolve(url)
   }
 
-  async create(scope: FamilyScope, input: CreateGiftRequest, key: string) {
+  async create(scope: FamilyScope, input: CreateGiftRequest, key: string, ownerHash?: string) {
     await this.access.requireFull(scope)
     const normalized = createGiftRequestSchema.parse(input)
     const payloadHash = createHash('sha256')
@@ -40,9 +39,11 @@ export class GiftService {
         url: normalized.url,
         price: normalized.price ?? null,
         photoMediaId: normalized.photoMediaId,
+        priority: normalized.priority,
+        transfer: normalized.transfer,
       }))
       .digest('hex')
-    return this.repository.create(scope, normalized, { key: key.toLowerCase(), payloadHash, now: this.now() }, MAX_ACTIVE_GIFTS)
+    return this.repository.create(scope, normalized, { key: key.toLowerCase(), payloadHash, now: this.now() }, ownerHash)
   }
 
   async update(scope: FamilyScope, giftId: string, input: UpdateGiftRequest): Promise<GiftDto> {

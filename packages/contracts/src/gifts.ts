@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { ifMatchVersionHeadersSchema } from './memories'
 
-export const MAX_ACTIVE_GIFTS = 200
+export const giftPrioritySchema = z.enum(['low', 'normal', 'high'])
+export type GiftPriority = z.infer<typeof giftPrioritySchema>
 
 const giftUuidSchema = z.uuid().toLowerCase()
 const isoSchema = z.string().datetime({ offset: true })
@@ -77,6 +78,8 @@ export const giftListResponseSchema = z.object({ gifts: z.array(giftDtoSchema) }
 
 export const createGiftRequestSchema = z
   .object({
+    priority: giftPrioritySchema.optional(),
+    transfer: z.object({ id: giftUuidSchema, version: versionSchema, confirmed: z.literal(true) }).strict().optional(),
     childId: giftUuidSchema.optional(),
     title: giftTitleSchema,
     url: giftUrlSchema,
@@ -87,6 +90,7 @@ export const createGiftRequestSchema = z
 
 export const updateGiftRequestSchema = z
   .object({
+    priority: giftPrioritySchema.optional(),
     expectedVersion: versionSchema,
     title: giftTitleSchema.optional(),
     url: giftUrlSchema.optional(),
@@ -129,10 +133,11 @@ export const guestGiftsResponseSchema = z.object({
 
 const wishPhoto = z.string().max(180_000).regex(/^[A-Za-z0-9+/]+=*$/).nullable()
 const wishItem = z.object({
+  priority: giftPrioritySchema.optional(),
   title: giftTitleSchema, url: giftUrlSchema, price: giftPriceSchema.nullable(), photo: wishPhoto,
 }).strict()
 export const freeWishlistActionSchema = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('open'), link: shareToken.optional() }).strict(),
+  z.object({ action: z.literal('open'), link: shareToken.optional(), cursor: giftUuidSchema.optional(), limit: z.number().int().min(1).max(100).optional() }).strict(),
   z.object({ action: z.literal('create'), title: z.string().trim().min(1).max(64) }).strict(),
   z.object({ action: z.literal('add'), version: versionSchema, item: wishItem }).strict(),
   z.object({ action: z.literal('remove'), version: versionSchema, id: giftUuidSchema }).strict(),
@@ -140,6 +145,7 @@ export const freeWishlistActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['reserve', 'cancel']), version: versionSchema, id: giftUuidSchema, link: shareToken }).strict(),
 ])
 export const freeWishlistSchema = z.object({
+  nextCursor: giftUuidSchema.nullable().optional(),
   title: z.string(), version: versionSchema, expiresAt: isoSchema, link: shareToken.optional(),
   items: z.array(wishItem.extend({ id: giftUuidSchema, status: z.enum(['mine', 'taken', 'free']) })),
 }).strict().nullable()
