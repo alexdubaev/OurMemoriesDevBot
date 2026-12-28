@@ -192,14 +192,17 @@ describe('Gift wishlist API', () => {
       api(user, 'POST', '/api/v1/families/' + family.id + '/questions/' + id, body, undefined, {}, preview)
     const open = { action: 'open' }
     const ask = async (user: User, id: string) => (await call(user, id, { action: 'ask', turn: (await call(user, id, open)).body.turn })).body
+    await call(owner, first, open)
+    await prisma.littleQuestion.updateMany({ where: { userId: owner.userId, childId: first }, data: { position: 1 } })
     const a = await ask(owner, first)
+    expect(a.question).toBe('Что сегодня получилось впервые?')
     expect(a.needsBirthDate).toBe(false)
     expect((await call(owner, first, open)).body).toEqual(a)
     const results = await Promise.all([1, 2].map(() => call(owner, first, { action: 'skip', turn: a.turn })))
     expect(results.map(r => r.status).sort()).toEqual([200, 409])
     const b = (await call(owner, first, open)).body
     expect(b.question).not.toBe(a.question)
-    expect((await ask(full, first)).question).toBe(a.question)
+    expect((await ask(full, first)).question).not.toBe(a.question)
     const where = { userId: owner.userId, familyId: family.id, childId: first }
     const history = (await prisma.littleQuestion.findFirstOrThrow({ where })).seenIds
     expect(new Set(history).size).toBe(2)
@@ -207,14 +210,14 @@ describe('Gift wishlist API', () => {
     expect(unknown.needsBirthDate).toBe(true)
     const answers = new Set([unknown.question])
     let turn = unknown
-    while (turn.question && answers.size <= 51) {
+    while (turn.question && answers.size <= 8) {
       turn = (await call(owner, second.id, { action: 'skip', turn: turn.turn })).body
       if (turn.question) {
         expect(answers.has(turn.question)).toBe(false)
         answers.add(turn.question)
       }
     }
-    expect(answers.size).toBe(51)
+    expect(answers.size).toBe(8)
     expect(turn).toMatchObject({ exhausted: true, question: null, dueAt: null })
     expect((await call(owner, second.id, open)).body).toEqual(turn)
     await prisma.child.update({ where: { id: second.id }, data: { birthDate: new Date() } })

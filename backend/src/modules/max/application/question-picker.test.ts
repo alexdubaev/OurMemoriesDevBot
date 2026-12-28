@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { prompts, type Season } from './question-catalog'
+import { legacyIds, prompts, type Season } from './question-catalog'
 import { eligible, pickPrompt, questionContext } from './question-picker'
 
 test('calendar uses local date, including month ends and a leap birthday', () => {
@@ -18,7 +18,8 @@ test('calendar uses local date, including month ends and a leap birthday', () =>
 })
 
 test('the catalog is unique and covers every month through age seventeen', () => {
-  expect(new Set(prompts.map(p => p.id)).size).toBe(300)
+  expect(prompts.slice(0, 12).map(p => p.id)).toEqual(legacyIds)
+  expect(new Set(prompts.map(p => p.id)).size).toBe(30)
   expect(new Set(prompts.map(p => p.text.toLowerCase().replace(/[^а-яё]/g, ''))).size).toBe(prompts.length)
   expect(prompts.every(p => p.text.endsWith('?') && p.text.length <= 120)).toBe(true)
   for (let months = 0; months < 216; months++) {
@@ -48,14 +49,15 @@ test('skip, season changes and growing up never recycle a delivered id', () => {
   expect(history).toHaveLength(prompts.length)
 })
 
-test('first turns mix age, season and common topics on the same day', () => {
+test('first turns mix age, everyday life and season', () => {
   for (const months of [0, 8, 24, 36, 80, 120, 171]) {
     const context = { months, season: 'summer' as const }
     const a = pickPrompt([], context)!
     const b = pickPrompt([a.id], context)!
     const c = pickPrompt([a.id, b.id], context)!
-    expect(b.season).toBe('summer')
-    expect(c.until).toBeNull()
+    expect(b.until).toBeNull()
+    expect(b.season).toBeNull()
+    expect(c.season).toBe('summer')
     expect(a.topic).not.toBe(b.topic)
     expect(b.topic).not.toBe(c.topic)
   }

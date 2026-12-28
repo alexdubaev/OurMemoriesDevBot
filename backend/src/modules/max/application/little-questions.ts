@@ -3,6 +3,7 @@ import type { LittleQuestionAction } from '@web-app-demo/contracts'
 import type { DbClient } from '../../../db'
 import type { FamilyAccess, FamilyScope } from '../../families'
 import { createSourceMemoryPublisher, MemoryFailure } from '../../memories'
+import { legacyIds } from './question-catalog'
 import { eligible, pickPrompt, promptById, questionContext } from './question-picker'
 
 const stale = () => new MemoryFailure('conflict', 'Вопрос уже изменился. Откройте переписку заново.')
@@ -27,10 +28,10 @@ export function littleQuestions(db: DbClient, access: FamilyAccess, clock = () =
     const epoch = member.membershipEpoch
     const where = { familyId_userId_childId: key }
     // Rejoining clears the pending turn and schedule, but retains delivered IDs for this adult and child.
-    const initial = { position: 0, promptId: null, epoch, intervalDays: 0, dueAt: null, turn: randomUUID() }
+    const initial = { promptId: null, epoch, intervalDays: 0, dueAt: null, turn: randomUUID() }
     let row = await db.littleQuestion.findUnique({ where })
     if (!row) {
-      await db.littleQuestion.createMany({ data: [{ ...key, ...initial }], skipDuplicates: true })
+      await db.littleQuestion.createMany({ data: [{ ...key, ...initial, position: 0 }], skipDuplicates: true })
       row = await db.littleQuestion.findUniqueOrThrow({ where })
     }
     if (row.epoch !== epoch) {
@@ -71,7 +72,9 @@ export function littleQuestions(db: DbClient, access: FamilyAccess, clock = () =
       const keep = ready && active && eligible(active, context) ? active : null
       const offer = command.action === 'ask' || command.action === 'skip' ||
         (command.action === 'open' && ready && !keep) || (command.action === 'schedule' && schedule > 0 && !keep)
-      const next = offer ? pickPrompt(row.seenIds, context) : keep
+      // Before history was introduced, position counted answered or skipped questions in the old cycle.
+      const history = [...legacyIds.slice(0, row.position), ...row.seenIds]
+      const next = offer ? pickPrompt(history, context) : keep
       // Only a delivered question joins history. Concurrent opens converge on the first successful write.
       if (command.action !== 'open' || (offer && (next || row.promptId))) {
         const paused = command.action === 'schedule' && !schedule

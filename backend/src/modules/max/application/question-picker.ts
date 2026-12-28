@@ -49,11 +49,11 @@ export function pickPrompt(seenIds: readonly string[], context: Context): Prompt
   const previous = promptById(seenIds.at(-1) ?? null)
   const freshTopic = available.filter(p => p.topic !== previous?.topic)
   const pool = freshTopic.length ? freshTopic : available
-  const seasonal = pool.filter(p => p.season !== null)
-  const age = pool.filter(p => !p.season && p.until !== null)
-  const shared = pool.filter(p => !p.season && p.until === null)
-  // Start close to the child's age. Mix in seasonal and family stories without losing short age windows.
-  if (seen.size % 5 === 1 && seasonal.length) return seasonal.find(p => p.until !== null) ?? seasonal[0]
-  if (seen.size % 3 === 2 && shared.length) return shared[0]
-  return age[0] ?? shared[0] ?? seasonal[0]
+  const seasonal = pool.find(p => p.season !== null)
+  const age = pool.find(p => !p.season && p.until !== null)
+  const shared = pool.find(p => !p.season && p.until === null)
+  // Start with a familiar question. Offer the current season after the first two turns.
+  if (seen.size >= 2 && seasonal) return seasonal
+  if (seen.size % 2 && shared) return shared
+  return age ?? shared ?? seasonal
 }
