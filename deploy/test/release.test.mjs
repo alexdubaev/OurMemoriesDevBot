@@ -1,11 +1,63 @@
 import { test, expect } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { catalogs, classify, matches, validateCopy } from './policy.mjs'
+import { catalogs, classify, git, hash, matches, siteTarOptions, validateCopy } from './policy.mjs'
+
+test('a repeated TEST build ignores mtimes and creation order but binds every byte', () => {
+  const root=mkdtempSync(join(tmpdir(),'test-web-tar-'))
+  const tar=process.platform==='win32' ? join(git('--exec-path'),'../../../usr/bin/tar.exe') : 'tar'
+  function pack(dir,files,mtime) {
+    const cwd=join(root,dir)
+    mkdirSync(cwd)
+    for (const [file,data] of files) {
+      writeFileSync(join(cwd,file),data)
+      utimesSync(join(cwd,file),mtime,mtime)
+    }
+    utimesSync(cwd,mtime,mtime)
+    return hash(execFileSync(tar,[...siteTarOptions,'-cf','-','.'],{cwd}))
+  }
+  try {
+    const entries=[['index.html','start'],['preview-version.txt','version']]
+    const first=pack('first',entries,1000000000)
+    expect(pack('retry',[...entries].reverse(),1100000000)).toBe(first)
+    expect(pack('different',[['index.html','other'],entries[1]],1000000000)).not.toBe(first)
+  } finally {rmSync(root,{recursive:true,force:true})}
+})
+
+// check.mjs supplies a freshly migrated private database for FULL.
+const dbUrl = process.env.TEST_DATABASE_URL && new URL(process.env.TEST_DATABASE_URL)
+if (dbUrl && /^\/preview_[a-f0-9]{16}_test$/.test(dbUrl.pathname)) {
+  test('PostgreSQL fingerprint binds column widths, numeric scale and enum values', async () => {
+    if (dbUrl.hostname!=='127.0.0.1') throw Error('Expected isolated TEST preview database')
+    const {Client}=await import('pg')
+    const db=new Client({connectionString:dbUrl.href})
+    const sql=execFileSync('python3',['-B','-c','import receiver; print(receiver.CATALOG)'],
+      {cwd:'deploy/test',encoding:'utf8'})
+    const fingerprint=async()=>Object.values((await db.query(sql)).rows[0])[0]
+    await db.connect()
+    try {
+      await db.query('BEGIN')
+      await db.query("CREATE TYPE public.test_catalog_color AS ENUM ('red','blue')")
+      await db.query("CREATE TABLE public.test_catalog_shape (label varchar(16), amount numeric(8,2))")
+      const before=await fingerprint()
+      await db.query('ALTER TABLE public.test_catalog_shape ALTER COLUMN label TYPE varchar(17)')
+      const wider=await fingerprint()
+      expect(wider).not.toBe(before)
+      await db.query('ALTER TABLE public.test_catalog_shape ALTER COLUMN amount TYPE numeric(8,3)')
+      const scaled=await fingerprint()
+      expect(scaled).not.toBe(wider)
+      await db.query("ALTER TYPE public.test_catalog_color ADD VALUE 'yellow' BEFORE 'blue'")
+      expect(await fingerprint()).not.toBe(scaled)
+    } finally {
+      await db.query('ROLLBACK')
+      await db.end()
+    }
+  })
+}
 
 test('TEST independently selects content, styles, feature and protected checks', () => {
   expect(classify([],false)).toBe('current')

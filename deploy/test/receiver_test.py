@@ -125,13 +125,15 @@ class ReceiverTests(unittest.TestCase):
                     r.unpack(f,Path(d)/'src',True)
 
     def test_only_confirmed_failed_same_input_can_retry(self):
-        m={**record(),'schema':72,'migration':True,'profile':'full','backend':True,'split':3}
+        m={**record(),'schema':72,'migration':True,'profile':'full','backend':True,'split':3,
+           'size':6,'digest':hashlib.sha256(b'webapi').hexdigest()}
         with tempfile.TemporaryDirectory() as d:
             old=Path(d)/'build'
             new=Path(d)/'candidate'
             old.mkdir()
             new.mkdir()
             for folder in (old,new):
+                (folder/'web.tar').write_bytes(b'web')
                 (folder/'api.tar').write_bytes(b'api')
                 (folder/'manifest').write_text(json.dumps(m))
             (old/'retry-image').write_text('image')
@@ -143,7 +145,17 @@ class ReceiverTests(unittest.TestCase):
                 r.reserve(new,old,{**m,'tree':'changed'})
             with self.assertRaises(ValueError):
                 r.reserve(new,old,{**m,'migration':False,'schema':72})
-            r.reserve(new,old,m)
+            (new/'web.tar').write_bytes(b'bad')
+            with self.assertRaisesRegex(ValueError,'retry inputs changed'):
+                r.reserve(new,old,{**m,'digest':hashlib.sha256(b'badapi').hexdigest()})
+            (new/'web.tar').write_bytes(b'web')
+            with self.assertRaisesRegex(ValueError,'retry inputs changed'):
+                r.reserve(new,old,{**m,'split':2})
+            (old/'web.tar').write_bytes(b'bad')
+            with self.assertRaisesRegex(ValueError,'retry inputs changed'):
+                r.reserve(new,old,m)
+            (old/'web.tar').write_bytes(b'web')
+            r.reserve(new,old,{**m,'issued':m['issued']+1000})
             self.assertEqual((old/'retry-image').read_text(),'image')
             self.assertTrue((old/'schema-72').is_file())
             self.assertFalse((old/'failed').exists())

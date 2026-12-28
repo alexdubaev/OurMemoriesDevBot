@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync, existsSync, mkdtempSync, rmSync, mkdirSync
 import { join } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { hash, sha, git, plan, matches, migrationFiles } from './policy.mjs'
+import { hash, sha, git, plan, matches, migrationFiles, siteTarOptions } from './policy.mjs'
 import { requireReview } from '../../scripts/release-risk.mjs'
 
 const home = join(homedir(),'.memoly-test-release')
@@ -112,8 +112,8 @@ function verifySource(p,dbPassword,prod) {
 }
 function artifact(p,proof) {
   const temp = '/tmp/preview-'+randomBytes(8).toString('hex')
-  const sh = 'set -eu; mkdir "$1"; cd webapp; test -z "$(find . -maxdepth 1 -name .env\\* ! -name .env.example)"; env -i HOME="$HOME" PATH="$PATH" VITE_API_URL="" VITE_MEMOLY_UI_VERSION=v2 VITE_MAX_BOT_USERNAME=OurMemoriesMaxBot bunx --no-install vite build --outDir "$1/site" >/dev/null; echo "$2" >"$1/site/preview-version.txt"; tar -C "$1/site" -cf "$1/site.tar" .; test -z "$(git status --porcelain)"; test "$(git rev-parse HEAD)" = "$2"'
-  live('docker',[...runtime,runner,'sh','-ec',sh,'build',temp,p.source])
+  const sh = 'set -eu; mkdir "$1"; cd webapp; test -z "$(find . -maxdepth 1 -name .env\\* ! -name .env.example)"; env -i HOME="$HOME" PATH="$PATH" VITE_API_URL="" VITE_MEMOLY_UI_VERSION=v2 VITE_MAX_BOT_USERNAME=OurMemoriesMaxBot bunx --no-install vite build --outDir "$1/site" >/dev/null; echo "$2" >"$1/site/preview-version.txt"; dir=$1; source=$2; shift 2; tar "$@" -C "$dir/site" -cf "$dir/site.tar" .; test -z "$(git status --porcelain)"; test "$(git rev-parse HEAD)" = "$source"'
+  live('docker',[...runtime,runner,'sh','-ec',sh,'build',temp,p.source,...siteTarOptions])
   const file=join(output,'site.tar')
   docker('cp',runner+':'+temp+'/site.tar',file)
   docker('exec',runner,'node','-e',"require('fs').rmSync(process.argv[1],{recursive:true})",temp)

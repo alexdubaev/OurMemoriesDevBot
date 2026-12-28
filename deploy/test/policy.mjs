@@ -5,6 +5,8 @@ import { reviewKey } from '../../scripts/release-risk.mjs'
 
 export const sha = /^[a-f0-9]{40}$/
 export const hash = data => createHash('sha256').update(data).digest('hex')
+// GNU tar in the isolated build container. Fresh Vite output must reproduce the signed bytes.
+export const siteTarOptions = ['--format=gnu','--sort=name','--mtime=@0','--owner=0','--group=0','--numeric-owner','--mode=a=rX,u+w']
 export const git = (...args) => execFileSync('git', ['--no-replace-objects', ...args], { encoding: 'utf8', maxBuffer: 32 << 20 }).trimEnd()
 export const catalogs = ['backend/src/content/questions.json', 'webapp/src/content/ru.ts']
 const baseline = '29a4b9bc2e0ba3ab8365e51f14f09706d6537407'

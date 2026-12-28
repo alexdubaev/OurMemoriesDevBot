@@ -129,15 +129,24 @@ def unpack_bounded(file, root, server, migration):
 SCHEMAS = {
     # SHA-256 of sorted Prisma migration names/checksums and the PostgreSQL 18 catalog.
     70: ('e72e75942081401de0a7e136557ff2d9851c52ae923a54393bd62d594a9a6584',
-         'd414917b31a2341717d46a45c1f3fd05613e0bd082fd8d4ece38e0b6a535a823'),
+         '22187b6a9952440b36acdebebfa0f36e842f07a23368ac81a7c578e1ed2ecd5c'),
     72: ('b2fe985809bdc897f2747df775775c8db9a1c26b35d7881724b4e5fb87db9fe3',
-         '3f7d98a0c17f547d336445a1d8598595d64229dfb974f097330b6e7992e4192b'),
+         '853d71c1f16f4144aee84f67d24cb91d9a921a211134a64af068923185c05306'),
 }
 CATALOG = r"""
 WITH objects(item) AS (
-    SELECT json_build_array('column',table_name,column_name,data_type,udt_name,
-                            is_nullable,column_default,datetime_precision)::text
-      FROM information_schema.columns WHERE table_schema='public'
+    SELECT json_build_array('column',c.table_name,c.column_name,c.data_type,c.udt_schema,c.udt_name,
+                            c.is_nullable,c.column_default,c.datetime_precision,c.character_maximum_length,
+                            c.numeric_precision,c.numeric_scale,c.collation_name,c.is_identity,c.is_generated,
+                            c.generation_expression,format_type(a.atttypid,a.atttypmod))::text
+      FROM information_schema.columns c
+      JOIN pg_class t ON t.relnamespace='public'::regnamespace AND t.relname=c.table_name
+      JOIN pg_attribute a ON a.attrelid=t.oid AND a.attname=c.column_name AND NOT a.attisdropped
+     WHERE c.table_schema='public'
+    UNION ALL SELECT json_build_array('type',t.typname,t.typtype,t.typnotnull,t.typdefault,
+                    CASE WHEN t.typtype='d' THEN format_type(t.typbasetype,t.typtypmod) END,
+                    ARRAY(SELECT e.enumlabel FROM pg_enum e WHERE e.enumtypid=t.oid ORDER BY e.enumsortorder))::text
+      FROM pg_type t WHERE t.typnamespace='public'::regnamespace
     UNION ALL SELECT json_build_array('constraint',conrelid::regclass::text,conname,
                     pg_get_constraintdef(oid),convalidated)::text
       FROM pg_constraint WHERE connamespace='public'::regnamespace
@@ -391,8 +400,10 @@ def reserve(folder, final, m):
                 and not (final/'published').exists() and not (final/'sql-unconfirmed').exists(),
                 'duplicate or unfinished release')
         old = json.loads((final/'manifest').read_text())
-        require(all(old[k] == m[k] for k in ('tree','source','instance','policy','backend','api','web','profile','schema','migration'))
-                and digest(final/'api.tar') == digest(folder/'api.tar'), 'retry inputs changed')
+        bound = ('tree','source','instance','policy','backend','api','web','profile','schema','migration',
+                 'size','split','digest')
+        require(all(old[k] == m[k] for k in bound) and
+                all(digest(final/name)==digest(folder/name) for name in ('web.tar','api.tar')), 'retry inputs changed')
         for name in ('retry-image','schema-72'):
             if (final/name).is_file():
                 shutil.copyfile(final/name,folder/name)
