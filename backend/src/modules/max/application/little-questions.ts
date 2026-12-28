@@ -3,21 +3,9 @@ import type { LittleQuestionAction } from '@web-app-demo/contracts'
 import type { DbClient } from '../../../db'
 import type { FamilyAccess, FamilyScope } from '../../families'
 import { createSourceMemoryPublisher, MemoryFailure } from '../../memories'
+import { legacyIds } from './question-catalog'
+import { eligible, pickPrompt, promptById, questionContext } from './question-picker'
 
-const prompts = [
-  'Как вы ласково называете малыша дома?',
-  'Что сегодня получилось впервые?',
-  'От чего вы сегодня вместе смеялись?',
-  'Какая песенка помогает заснуть?',
-  'Чем запомнилась последняя прогулка?',
-  'Что сейчас больше всего хочется рассматривать?',
-  'Как проходит ваше утро?',
-  'Какой маленький момент этой недели хочется запомнить?',
-  'Что сегодня вызвало улыбку?',
-  'Какая игрушка сейчас самая любимая?',
-  'Как вы прощаетесь перед сном?',
-  'Чему вы сами научились за этот месяц?',
-]
 const stale = () => new MemoryFailure('conflict', 'Вопрос уже изменился. Откройте переписку заново.')
 
 /** MAX dialogue engine. Only explicit replies consume a turn, never unrelated incoming messages. */
@@ -30,15 +18,20 @@ export function littleQuestions(db: DbClient, access: FamilyAccess, clock = () =
     const now = clock()
     const member = await db.familyMember.findFirst({
       where: { userId, familyId, revokedAt: null, role: 'full', family: { status: 'active',
-        children: { some: { id: childId, deletedAt: null } } } }, select: { membershipEpoch: true },
+        children: { some: { id: childId, deletedAt: null } } } }, select: { membershipEpoch: true, family: { select: {
+        timezone: true, children: { where: { id: childId, deletedAt: null }, select: { birthDate: true } },
+      } } },
     })
-    if (!member) throw new MemoryFailure('not_found', 'Профиль недоступен')
+    const child = member?.family.children[0]
+    if (!member || !child) throw new MemoryFailure('not_found', 'Профиль недоступен')
+    const context = questionContext(now, member.family.timezone, child.birthDate)
     const epoch = member.membershipEpoch
     const where = { familyId_userId_childId: key }
-    const initial = { position: 0, epoch, intervalDays: 0, dueAt: null, turn: randomUUID() }
+    // Rejoining clears the pending turn and schedule, but retains delivered IDs for this adult and child.
+    const initial = { promptId: null, epoch, intervalDays: 0, dueAt: null, turn: randomUUID() }
     let row = await db.littleQuestion.findUnique({ where })
     if (!row) {
-      await db.littleQuestion.createMany({ data: [{ ...key, ...initial }], skipDuplicates: true })
+      await db.littleQuestion.createMany({ data: [{ ...key, ...initial, position: 0 }], skipDuplicates: true })
       row = await db.littleQuestion.findUniqueOrThrow({ where })
     }
     if (row.epoch !== epoch) {
@@ -50,14 +43,14 @@ export function littleQuestions(db: DbClient, access: FamilyAccess, clock = () =
     const guard = { ...key, epoch, turn: row.turn }
     if ('turn' in command && command.turn !== row.turn) throw stale()
     const ready = row.dueAt && row.dueAt <= now
-    const question = prompts[row.position]!
+    const active = promptById(row.promptId)
     const days = row.intervalDays
     const advance = {
-      position: (row.position + 1) % prompts.length, turn: randomUUID(),
+      promptId: null, turn: randomUUID(),
       dueAt: days ? new Date(now.getTime() + days * 86400_000) : null,
     }
     if (command.action === 'answer') {
-      if (!ready) throw stale()
+      if (!ready || !active) throw stale()
       const { attachment, text } = command
       if (!attachment && !text) throw new MemoryFailure('invalid_input', 'Добавьте ответ')
       if (attachment && !await db.mediaAsset.findFirst({ where: {
@@ -65,7 +58,7 @@ export function littleQuestions(db: DbClient, access: FamilyAccess, clock = () =
         sourceKind: 'upload', deletedAt: null, originalStatus: 'stored',
       } })) throw new MemoryFailure('not_found', 'Вложение недоступно')
       await publisher.publish(scope, {
-        id: randomUUID(), childIds: [childId], body: [question, text].filter(Boolean).join('\n'),
+        id: randomUUID(), childIds: [childId], body: [active.text, text].filter(Boolean).join('\n'),
         occurredAt: now, kind: attachment?.kind ?? 'note', mediaIds: attachment ? [attachment.mediaId] : [],
       }, async tx => {
         const updated = await tx.littleQuestion.updateMany({
@@ -73,15 +66,34 @@ export function littleQuestions(db: DbClient, access: FamilyAccess, clock = () =
         })
         if (!updated.count) throw stale()
       })
-    } else if (command.action !== 'open') {
-      if (command.action === 'skip' && !ready) throw stale()
-      const data = command.action === 'schedule'
-        ? { intervalDays: command.days, turn: randomUUID(), dueAt: command.days ? now : null }
-        : { ...(ready ? advance : { turn: randomUUID() }), dueAt: now }
-      if (!(await db.littleQuestion.updateMany({ where: { ...guard, member: { membershipEpoch: epoch } }, data })).count) throw stale()
+    } else {
+      if (command.action === 'skip' && (!ready || !active)) throw stale()
+      const schedule = command.action === 'schedule' ? command.days : days
+      const keep = ready && active && eligible(active, context) ? active : null
+      const offer = command.action === 'ask' || command.action === 'skip' ||
+        (command.action === 'open' && ready && !keep) || (command.action === 'schedule' && schedule > 0 && !keep)
+      // Before history was introduced, position counted answered or skipped questions in the old cycle.
+      const history = [...legacyIds.slice(0, row.position), ...row.seenIds]
+      const next = offer ? pickPrompt(history, context) : keep
+      // Only a delivered question joins history. Concurrent opens converge on the first successful write.
+      if (command.action !== 'open' || (offer && (next || row.promptId))) {
+        const paused = command.action === 'schedule' && !schedule
+        const write = await db.littleQuestion.updateMany({
+          where: { ...guard, member: { membershipEpoch: epoch }, child: { deletedAt: null } },
+          data: {
+            turn: randomUUID(), intervalDays: schedule, dueAt: paused ? null : now,
+            promptId: paused ? null : next?.id ?? null,
+            ...(offer && next ? { seenIds: { push: next.id } } : {}),
+          },
+        })
+        if (!write.count && command.action !== 'open') throw stale()
+      }
     }
     const current = await db.littleQuestion.findUniqueOrThrow({ where })
-    return { turn: current.turn, days: current.intervalDays, dueAt: current.dueAt?.toISOString() ?? null,
-      question: current.dueAt && current.dueAt <= now ? prompts[current.position]! : null }
+    if (current.epoch !== epoch) throw stale()
+    const question = promptById(current.promptId)?.text ?? null
+    const exhausted = !question && !!current.dueAt && current.dueAt <= now
+    return { turn: current.turn, days: current.intervalDays, dueAt: exhausted ? null : current.dueAt?.toISOString() ?? null,
+      question, exhausted, needsBirthDate: context.months === null }
   }
 }

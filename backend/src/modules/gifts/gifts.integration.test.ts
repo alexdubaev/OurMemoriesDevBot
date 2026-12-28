@@ -183,6 +183,51 @@ describe('Gift wishlist API', () => {
     expect((await post(loser, { action: 'open', link })).status).toBe(404)
   })
 
+  test('question history survives reopen, concurrent skips and exhaustion, separately per adult and child', async () => {
+    const preview = previewApp()
+    const { owner, full, family } = await familyWithMembers()
+    const first = family.childId
+    const second = await prisma.child.create({ data: { familyId: family.id, displayName: 'Без даты' } })
+    const call = (user: User, id: string, body: unknown) =>
+      api(user, 'POST', '/api/v1/families/' + family.id + '/questions/' + id, body, undefined, {}, preview)
+    const open = { action: 'open' }
+    const ask = async (user: User, id: string) => (await call(user, id, { action: 'ask', turn: (await call(user, id, open)).body.turn })).body
+    await call(owner, first, open)
+    await prisma.littleQuestion.updateMany({ where: { userId: owner.userId, childId: first }, data: { position: 1 } })
+    const a = await ask(owner, first)
+    expect(a.question).toBe('Что сегодня получилось впервые?')
+    expect(a.needsBirthDate).toBe(false)
+    expect((await call(owner, first, open)).body).toEqual(a)
+    const results = await Promise.all([1, 2].map(() => call(owner, first, { action: 'skip', turn: a.turn })))
+    expect(results.map(r => r.status).sort()).toEqual([200, 409])
+    const b = (await call(owner, first, open)).body
+    expect(b.question).not.toBe(a.question)
+    expect((await ask(full, first)).question).not.toBe(a.question)
+    const where = { userId: owner.userId, familyId: family.id, childId: first }
+    const history = (await prisma.littleQuestion.findFirstOrThrow({ where })).seenIds
+    expect(new Set(history).size).toBe(2)
+    const unknown = await ask(owner, second.id)
+    expect(unknown.needsBirthDate).toBe(true)
+    const answers = new Set([unknown.question])
+    let turn = unknown
+    while (turn.question && answers.size <= 8) {
+      turn = (await call(owner, second.id, { action: 'skip', turn: turn.turn })).body
+      if (turn.question) {
+        expect(answers.has(turn.question)).toBe(false)
+        answers.add(turn.question)
+      }
+    }
+    expect(answers.size).toBe(8)
+    expect(turn).toMatchObject({ exhausted: true, question: null, dueAt: null })
+    expect((await call(owner, second.id, open)).body).toEqual(turn)
+    await prisma.child.update({ where: { id: second.id }, data: { birthDate: new Date() } })
+    const fresh = await Promise.all([1, 2].map(() => call(owner, second.id, open)))
+    expect(fresh[0]!.body).toEqual(fresh[1]!.body)
+    expect(fresh[0]!.body.question).toBeTruthy()
+    expect(answers.has(fresh[0]!.body.question)).toBe(false)
+    expect((await call(owner, first, open)).body).toEqual(b)
+  })
+
   test('MAX question is opt-in, child-scoped and consumed atomically with the family memory', async () => {
     const preview = previewApp()
     const { owner, viewer, family } = await familyWithMembers()
@@ -219,6 +264,8 @@ describe('Gift wishlist API', () => {
     }
     const photoId = await uploadPhoto(owner, family.id, 'memory')
     const oneOff = (await call(owner, { action: 'ask', turn: reopened[0]!.body.turn })).body
+    expect(oneOff.question).not.toBe(question)
+    expect(oneOff.question).not.toBe(next.question)
     expect((await call(owner, { action: 'answer', turn: oneOff.turn, text: '', attachment: { kind: 'photo', mediaId: photoId } })).status).toBe(200)
     expect(await prisma.memoryMedia.count({ where: { familyId: family.id, mediaId: photoId } })).toBe(1)
   })
