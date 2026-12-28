@@ -161,7 +161,7 @@ export function EventBoard({ source, childName, birthday, birthdayStart, onBirth
   const archived = page?.events.filter(item => item.state === 'archived' || item.state === 'closed') ?? []
   const current = page?.events.filter(item => item.state !== 'archived' && item.state !== 'closed') ?? []
   return <section className="wish-fields" ref={section}>
-    {page && editing && canEdit ? <EventEditor suspended={!active || !!creating} initial={editing.initial} birthday={editing.suggestion ?? birthday}
+    {page && editing && canEdit ? <EventEditor suspended={!active || !!creating} initial={editing.initial} birthdayShortcut={!!editing.suggestion} birthday={editing.suggestion ?? birthday}
       childName={childName} source={source} gifts={list} added={added} onCreate={onCreate}
       more={!!page.nextCursor} onMore={more} busy={busy} issue={issue} save={input => void send(input)} onCancel={() => open(editing.initial?.id)}/>
       : <>
@@ -169,13 +169,13 @@ export function EventBoard({ source, childName, birthday, birthdayStart, onBirth
           <button type="button" disabled={busy} aria-pressed={!event && !archive} onClick={() => { setArchive(false); open() }}>
             <Text variant="memoryButton">Все желания</Text>
           </button>
+          {canEdit && (source || !page.events.length) && <button type="button" disabled={busy} onClick={() => begin(null)}>
+            <Text variant="memoryButton">Создать событие</Text>
+          </button>}
           {(archive ? archived : current).map(item =>
             <button type="button" disabled={busy} key={item.id} aria-pressed={event?.id === item.id} onClick={() => open(item.id)}>
               <Text variant="memoryButton">{item.title}{item.state === 'draft' ? ' · Черновик' : ''}</Text>
             </button>)}
-          {canEdit && (source || !page.events.length) && <button type="button" disabled={busy} onClick={() => begin(null)}>
-            <Text variant="memoryButton">＋ Событие</Text>
-          </button>}
           {archived.length > 0 && <button type="button" disabled={busy} aria-pressed={archive} onClick={() => { setArchive(!archive); open() }}>
             <Text variant="memoryButton">{archive ? 'К событиям' : 'Архив'}</Text>
           </button>}

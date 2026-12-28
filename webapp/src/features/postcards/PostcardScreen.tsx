@@ -6,8 +6,8 @@ function ScreenActions({ children }: { children: ReactNode }) {
   return <footer>{children}</footer>
 }
 
-export function PostcardScreen({ title, back, children, actions, suspended = false, className = '' }: {
-  title: string; back: () => void; children: ReactNode; actions: ReactNode; suspended?: boolean; className?: string
+export function PostcardScreen({ title, heading, back, children, actions, suspended = false, className = '' }: {
+  title: string; heading?: ReactNode; back: () => void; children: ReactNode; actions: ReactNode; suspended?: boolean; className?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
@@ -22,9 +22,9 @@ export function PostcardScreen({ title, back, children, actions, suspended = fal
       <button className="pc-back" type="button" aria-label="Назад" onClick={back}>
         <WebpIcon name="chevron" decorative size={20}/>
       </button>
-      <Text as="h2" variant="memoryEmptyTitle">{title}</Text>
+      {heading ?? <Text as="h2" variant="memoryEmptyTitle">{title}</Text>}
     </header>
     <div className="pc-scroll">{children}</div>
-    <ScreenActions>{actions}</ScreenActions>
+    {actions != null && <ScreenActions>{actions}</ScreenActions>}
   </dialog>
 }

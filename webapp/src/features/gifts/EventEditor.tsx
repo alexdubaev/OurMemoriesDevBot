@@ -1,20 +1,44 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GiftEventAction, GiftEventCard, GiftPriority } from '@web-app-demo/contracts'
 import { Typography as Text } from '@/components/typography'
-import { Postcard, PostcardEditor, PostcardFields, PostcardScreen, type PostcardData } from '@/features/postcards'
+import { WebpIcon } from '@/components/WebpIcon'
+import { templates, Postcard, PostcardEditor, PostcardFields, PostcardScreen, type PostcardData } from '@/features/postcards'
 import { Button, Check, Field, PriorityPicker } from './EventControls'
 import { FamilyPhotoPicker } from './FamilyPhotoPicker'
 import { occasions, postcard, type Birthday, type FamilySource, type GiftItem, type SelectedEvent } from './event-api'
 
 const series = { birthday: 'birthday', newYear: 'winter', birth: 'birth', christening: 'christening', other: 'custom' }
+type Occasion = GiftEventCard['occasion']
+const options = (Object.keys(series) as Occasion[]).map(value => {
+  const designs = templates.filter(t => t.series === series[value])
+  return { value, cover: designs[0].id, count: designs.length }
+})
+
+function OccasionPicker({ current, onChoose, back, suspended }: {
+  current?: Occasion; onChoose: (choice: Occasion) => void; back: () => void; suspended: boolean
+}) {
+  return <PostcardScreen title="Выберите событие" className="wish-occasions" back={back} suspended={suspended} actions={null}>
+    {options.map(({ value, cover, count }) => <button key={value} type="button" className="wish-occasion"
+      aria-pressed={current === value} onClick={() => onChoose(value)}>
+      <img src={'/assets/postcards/' + cover + '-small.webp'} alt="" width={56} height={70} />
+      <span>
+        <Text as="span" variant="memoryBodyMedium">{occasions[value]}</Text>
+        <Text as="span" variant="memoryCaption">{count} {count === 8 ? 'дизайнов' : 'дизайна'}</Text>
+      </span>
+      <WebpIcon name="chevron" decorative size={18}/>
+    </button>)}
+  </PostcardScreen>
+}
+
 export type SaveEvent = Omit<Extract<GiftEventAction, { action: 'save' }>, 'requestId'>
 
-export function EventEditor({ suspended, initial, birthday, childName, source, gifts, more, onMore, onCreate, added, busy, onCancel, save, issue }: {
-  suspended: boolean; initial: SelectedEvent | null; birthday?: Birthday; childName?: string; source?: FamilySource
+export function EventEditor({ suspended, initial, birthdayShortcut, birthday, childName, source, gifts, more, onMore, onCreate, added, busy, onCancel, save, issue }: {
+  suspended: boolean; initial: SelectedEvent | null; birthdayShortcut: boolean; birthday?: Birthday; childName?: string; source?: FamilySource
   gifts: GiftItem[]; more: boolean; onMore: () => void; onCreate: () => void; added?: string
   busy: boolean; onCancel: () => void; save: (input: SaveEvent) => void; issue: string
 }) {
-  const [occasion, setOccasion] = useState<GiftEventCard['occasion']>(initial?.card.occasion ?? 'birthday')
+  const [picker, setPicker] = useState<'new' | 'change' | null>(initial || birthdayShortcut ? null : 'new')
+  const [occasion, setOccasion] = useState<Occasion>(initial?.card.occasion ?? 'birthday')
   const [data, setData] = useState<PostcardData>(() => initial ? postcard(
     { ...initial.card, photo: initial.photoConsent ? initial.card.photo : null },
     initial.active && initial.state === 'published' ? initial.token : null,
@@ -26,7 +50,7 @@ export function EventEditor({ suspended, initial, birthday, childName, source, g
   // Older drafts may contain an owner-only copy. Preserve it without exposing it on unrelated edits.
   const [privatePhoto, setPrivatePhoto] = useState(initial && !initial.photoConsent ? initial.card.photo : null)
   const [selected, setSelected] = useState(() => new Map(initial?.items.map(item => [item.giftId, item.priority])))
-  const [details, setDetails] = useState<{ data: PostcardData; occasion: GiftEventCard['occasion']; timezone: string; confirmed: boolean }>()
+  const [details, setDetails] = useState<{ data: PostcardData; timezone: string; confirmed: boolean }>()
   const [choices, setChoices] = useState<typeof selected>()
   const alreadyAdded = useRef(added)
   useEffect(() => {
@@ -42,7 +66,8 @@ export function EventEditor({ suspended, initial, birthday, childName, source, g
     setChoices(next)
   }
   let error = ''
-  if (!data.title.trim() || !data.date || !data.occasion?.trim()) error = 'Укажите повод, заголовок и дату.'
+  if (!data.occasion?.trim()) error = 'Укажите повод в разделе «Текст и дата».'
+  else if (!data.title.trim() || !data.date) error = !data.title.trim() ? 'Добавьте заголовок в «Текст и дата».' : 'Укажите дату в «Текст и дата».'
   else if (data.age && (!/^\d{1,3}$/.test(data.age) || Number(data.age) > 150)) error = 'Укажите возраст от 0 до 150 лет или оставьте поле пустым.'
   else if (!source && !initial && !confirmed) error = 'Подтвердите часовой пояс.'
   if (!source) {
@@ -60,7 +85,19 @@ export function EventEditor({ suspended, initial, birthday, childName, source, g
       items: [...selected].map(([giftId, priority]) => ({ giftId, priority })),
     })
   }
+  function chooseOccasion(value: Occasion) {
+    if (value !== occasion) {
+      setOccasion(value)
+      setData({ ...data, templateId: series[value] + '-1', occasion: value === 'other' ? '' : occasions[value] })
+    }
+    setPicker(null)
+  }
+  if (picker === 'new') return <OccasionPicker suspended={suspended} back={onCancel} onChoose={chooseOccasion}/>
   return <PostcardScreen title={initial ? 'Изменить событие' : 'Новое событие'} className="wish-compose"
+    heading={<button type="button" className="wish-switch" disabled={busy} onClick={() => setPicker('change')}>
+      <Text as="span" variant="memoryBodyMedium">{occasions[occasion]}</Text>
+      <Text as="span" variant="memoryCaption">Сменить</Text>
+    </button>}
     suspended={suspended} back={() => { if (!busy) onCancel() }} actions={<>
       {(error || issue) && <Text role={issue ? 'alert' : 'status'} variant="memoryCaption">{issue || error}</Text>}
       <div className="wish-save">
@@ -72,32 +109,24 @@ export function EventEditor({ suspended, initial, birthday, childName, source, g
     </>}>
     <PostcardEditor data={data} series={[series[occasion]]} onChange={setData}
       onPhotoChange={photo => { setPrivatePhoto(null); setData({ ...data, photo }) }}
-      onDetails={() => setDetails({ data, occasion, confirmed, timezone })}
+      onDetails={() => setDetails({ data, confirmed, timezone })}
       library={source ? props => <FamilyPhotoPicker source={source} {...props}/> : undefined}/>
     <Button disabled={busy} onClick={() => setChoices(new Map(selected))}>
       {selected.size ? 'Желания · ' + selected.size : 'Выбрать желания'}
     </Button>
     <Text variant="memoryCaption">Гости увидят открытку и выбранные желания. Ссылку можно переслать{data.photo ? ', а фото сохранить' : ''}.</Text>
+    {picker === 'change' && <OccasionPicker suspended={suspended} current={occasion}
+      back={() => setPicker(null)} onChoose={chooseOccasion}/>}
     {details && <PostcardScreen title="Текст и дата" className="wish-details" back={() => setDetails(undefined)}
       actions={<Button kind="primary" onClick={() => {
         setData(details.data)
-        setOccasion(details.occasion)
         setTimezone(details.timezone)
         setConfirmed(details.confirmed)
         setDetails(undefined)
       }}>Готово</Button>}>
       <Postcard data={details.data}/>
       <div className="wish-fields">
-        <label className="gift-field"><Text variant="memoryMeta">Вид события</Text>
-          <select value={details.occasion} disabled={busy} onChange={event => {
-            const value = event.target.value as GiftEventCard['occasion']
-            setDetails({ ...details, occasion: value, data: { ...details.data,
-              templateId: value === occasion ? data.templateId : series[value] + '-1', occasion: value === 'other' ? '' : occasions[value] } })
-          }}>
-            {Object.entries(occasions).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-          </select>
-        </label>
-        {details.occasion === 'birthday' && birthday && <>
+        {occasion === 'birthday' && birthday && <>
           <div className="gift-card-actions">
             <Button onClick={() => setDetails({ ...details, data: { ...details.data, date: birthday.date } })}>Дата · {new Date(birthday.date).toLocaleDateString('ru-RU', { timeZone: 'UTC' })}</Button>
             <Button onClick={() => setDetails({ ...details, data: { ...details.data, age: String(birthday.age) } })}>Возраст · {birthday.age}</Button>
