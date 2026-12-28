@@ -6,7 +6,7 @@ import { artwork, paintPaper, paintPhoto, stagePortrait, type Box } from './artw
 import { getTemplate, type PostcardData, type Template } from './catalog'
 import { localImage } from './photo'
 import { paintQr, png } from './qr'
-import { fonts, overflowIssue, print, typeset } from './typeset'
+import { fonts, overflowIssue, print, titleLines, typeset } from './typeset'
 
 export const sizes = { chat: [1080, 1350], story: [1080, 1920], a5: [1748, 2480] } as const
 export type Format = keyof typeof sizes
@@ -52,7 +52,12 @@ function signature(ctx: Context, data: PostcardData, t: Template, extra: number,
       return true
     }
     if (!paint) return false
-    if (photo) stagePortrait(ctx, photo)
+    if (photo) {
+      const lines = titleLines(ctx, data.title, t, width)
+      if (!lines || lines.length > 2) {
+        paintPhoto(ctx, photo, { x: 290, y: 242, width: 500, height: 394 })
+      } else stagePortrait(ctx, photo)
+    }
     stage?.()
     paint()
     mark(ctx, t, column, 1286 + extra)

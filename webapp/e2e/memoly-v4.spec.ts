@@ -1188,6 +1188,64 @@ test('postcards • actual rendered files decode after resampling and JPEG compr
   expect(print.decoded).toBe(target)
 })
 
+const longInvitation = 'Александр-Константин и Мария-Антуанетта приглашают на праздник'
+
+test('postcards • a long theatre invitation preserves all four corners of the portrait', async ({ page }) => {
+  await page.goto('/e2e/postcards.harness.html?id=birthday-1')
+  const intact = await page.evaluate(async (title) => {
+    const { samples, exportPostcard } = window.postcardProof
+    const sample = samples.find((card) => card.templateId === 'birthday-1')!
+    const portrait = document.createElement('canvas')
+    portrait.width = 300
+    portrait.height = 400
+    const corners = ['#ff00ff', '#00ffff', '#00ff00', '#0000ff']
+    const ctx = portrait.getContext('2d')!
+    corners.forEach((color, i) => {
+      ctx.fillStyle = color
+      ctx.fillRect(i % 2 ? 280 : 0, i < 2 ? 0 : 380, 20, 20)
+    })
+    const data = { ...sample, title, photo: portrait.toDataURL(), message: '' }
+    const image = await createImageBitmap(await exportPostcard(data))
+    portrait.width = image.width
+    portrait.height = image.height
+    ctx.drawImage(image, 0, 0)
+    image.close()
+    const pixels = ctx.getImageData(0, 0, portrait.width, portrait.height).data
+    const found = new Set<number>()
+    for (let i = 0; i < pixels.length; i += 4) {
+      const rgb = (pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2]
+      if (rgb === 0xff00ff || rgb === 0x00ffff || rgb === 0x00ff00 || rgb === 0x0000ff) found.add(rgb)
+    }
+    return found.size
+  }, longInvitation)
+  expect(intact).toBe(4)
+})
+
+test('postcards • long double names fit every invitation with a readable QR, with or without a photo', async ({ page }) => {
+  test.setTimeout(150_000)
+  await page.goto('/e2e/postcards.harness.html?id=birthday-1')
+  for (const format of ['chat', 'story', 'a5'] as const) {
+    const failures = await page.evaluate(async ({ format, title }) => {
+      const { samples, render, preparePhoto } = window.postcardProof
+      const portrait = await preparePhoto(await (await fetch('/assets/max-demo/autumn.webp')).blob())
+      const failures = []
+      for (const sample of samples.filter((card) => card.url)) {
+        for (const photo of [undefined, portrait]) {
+          const variant = sample.templateId + (photo ? ' with photo' : ' without photo')
+          try {
+            const result = await render({ ...sample, title, photo, message: '' }, format)
+            if (result.decoded !== sample.url) failures.push(variant + ': unreadable QR')
+          } catch (error) {
+            failures.push(variant + ': ' + String(error))
+          }
+        }
+      }
+      return failures
+    }, { format, title: longInvitation })
+    expect(failures, format).toEqual([])
+  }
+})
+
 test('postcards • all prompts and first-year milestones fit the printed layouts', async ({ page }) => {
   const copy = JSON.parse(readFileSync(new URL('../../backend/src/content/questions.json', import.meta.url), 'utf8')) as Record<string, { question: string }>
   const questions = Object.values(copy).map((item) => item.question)

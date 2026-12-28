@@ -11,6 +11,7 @@ const faces = {
   italic: 'italic SIZEpx Georgia, serif',
 }
 let ready: Promise<unknown> | undefined
+const minTitleSize = 48
 
 export function fonts() {
   ready ??= Promise.all([faces.round, faces.heavy, faces.body].map((face) =>
@@ -18,7 +19,7 @@ export function fonts() {
   return ready
 }
 
-function wrap(ctx: Context, text: string, width: number) {
+function wrap(ctx: Context, text: string, width: number, breakNames = false) {
   if (!text.trim()) return []
   const lines: string[] = []
   for (const paragraph of text.trim().split('\n')) {
@@ -28,16 +29,30 @@ function wrap(ctx: Context, text: string, width: number) {
     for (const word of words) {
       const candidate = line ? line + ' ' + word : word
       if (ctx.measureText(candidate).width > width) {
-        if (!line || ctx.measureText(word).width > width) return null
-        lines.push(line)
-        line = word
+        if (line) lines.push(line)
+        if (ctx.measureText(word).width <= width) {
+          line = word
+          continue
+        }
+        // Keep the printed hyphen on the first line of a double name.
+        // Never invent a break inside a name or at a non-breaking hyphen.
+        if (!breakNames) return null
+        line = ''
+        for (const part of word.split(/(?<=\p{L}[-‐])(?=\p{L})/u)) {
+          if (ctx.measureText(part).width > width) return null
+          if (line && ctx.measureText(line + part).width > width) {
+            lines.push(line)
+            line = ''
+          }
+          line += part
+        }
       } else line = candidate
     }
     lines.push(line)
     // Keep an explicit line break. Within one paragraph, rescue an orphaned last
     // word when moving the preceding phrase makes both lines more even.
     const last = lines.length - 1
-    if (last > start && !line.includes(' ')) {
+    if (last > start && !line.includes(' ') && !/[-‐]$/u.test(lines[last - 1])) {
       const previous = lines[last - 1]
       const space = previous.lastIndexOf(' ')
       if (space > 0) {
@@ -53,6 +68,11 @@ function wrap(ctx: Context, text: string, width: number) {
     }
   }
   return lines
+}
+
+export function titleLines(ctx: Context, title: string, t: Template, width: number) {
+  ctx.font = faces[t.type].replace('SIZE', String(minTitleSize))
+  return wrap(ctx, title, width)
 }
 
 interface TypeSpec {
@@ -85,21 +105,24 @@ export function typeset(ctx: Context, data: PostcardData, t: Template, area: Box
   const detail = spec.detailSize ?? 46
   const label = spec.labelSize ?? 31
   const left = spec.align === 'left'
+  // Only allow breaking compound names if even the smallest readable type
+  // cannot fit the unbroken name into the column alongside the QR.
+  const breakNames = /[-‐]/u.test(title) && !titleLines(ctx, title, t, area.width)
   for (let step = 0; step <= 12; step++) {
     const fit = (max: number, min: number) => Math.round(max - (max - min) * step / 12)
     const gap = fit(spec.gap ?? 21, 8)
-    const block = (text: string, size: number, face: string, color: string, tracking = 0) => {
+    const block = (text: string, size: number, face: string, color: string, tracking = 0, split = false) => {
       const font = face.replace('SIZE', String(size))
       ctx.font = font
       ctx.letterSpacing = tracking + 'px'
-      const lines = wrap(ctx, text, area.width)
+      const lines = wrap(ctx, text, area.width, split)
       ctx.letterSpacing = '0px'
       const leading = Math.ceil(size * (face === faces.body ? 1.22 : 1.12))
       return { font, lines, leading, color, tracking }
     }
     const blocks = [
       block(occasion.toLocaleUpperCase('ru'), fit(label, 27), faces.heavy, t.accent, fit(spec.tracking ?? 4, 1)),
-      block(title, fit(lead, 48), faces[t.type], spec.titleColor ?? t.ink),
+      block(title, fit(lead, minTitleSize), faces[t.type], spec.titleColor ?? t.ink, 0, breakNames),
       block(details, fit(detail, 35), t.type === 'italic' ? faces.serif : t.type === 'serif' ? faces.italic : faces.round, spec.detailColor ?? t.accent),
       block(data.message ?? '', fit(body, 35), t.id === 'memory-3' ? faces.italic : faces.body, t.ink),
     ].filter((b) => b.lines?.length !== 0)
@@ -122,7 +145,7 @@ export function typeset(ctx: Context, data: PostcardData, t: Template, area: Box
 }
 
 export function overflowIssue(ctx: Context, data: PostcardData, t: Template) {
-  ctx.font = faces[t.type].replace('SIZE', '48')
-  if (!wrap(ctx, data.title, 940)) return new Error('Слишком длинное слово в поле «Заголовок». Добавьте пробел.')
+  if (!titleLines(ctx, data.title, t, 940)) return new Error('Слишком длинное слово в поле «Заголовок». Добавьте пробел.')
+  if (!data.message?.trim()) return new Error('Заголовок не помещается. Сократите его или добавьте пробел.')
   return new Error('Сократите текст обращения или выберите вертикальный формат.')
 }
