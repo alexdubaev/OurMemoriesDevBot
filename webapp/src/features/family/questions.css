@@ -19,3 +19,12 @@
 .little-chat button:disabled { opacity: .6; cursor: default; }
 .little-prompt, .little-reply { margin: 8px 0; padding: 14px; max-width: 90%; border-radius: 18px 18px 18px 4px; background: var(--ui-v2-color-accent-soft, #e6eee7); }
 .little-reply { justify-self: end; border-radius: 18px 18px 4px 18px; background: var(--ui-v2-color-field, #f8f6f1); white-space: pre-wrap; }
+.little-chat[open] { margin-bottom: calc(100px + env(safe-area-inset-bottom)); }
+.little-chat .little-file input { height: 100%; }
+.little-dialog audio, .little-dialog > * { min-width: 0; }
+.little-dialog audio { width: 100%; }
+.little-prompt .little-hint { margin-top: 8px; line-height: 1.45; }
+.little-record, .first-year-note { display: grid; gap: 8px; }
+.first-year-note { background: var(--ui-v2-color-accent-soft, #e6eee7); margin-bottom: 16px; }
+.little-actions, .first-year-note > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.little-actions button, .first-year-note button { flex: 1 1 124px; }

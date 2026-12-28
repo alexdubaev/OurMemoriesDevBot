@@ -12,7 +12,7 @@ import { WebpIcon } from '@/components/WebpIcon'
 import { DrawerDescription, DrawerTitle } from '@/components/ui/drawer'
 import { ApiRequestError, type AuthenticatedTransport } from '@/platform/api'
 import { AuthContext } from '@/features/auth'
-import { ChildAvatar, FamilyChildAvatar, feedChildSubtitle, useChildAvatar } from '@/features/family'
+import { ChildAvatar, FamilyChildAvatar, FirstYearReminders, feedChildSubtitle, useChildAvatar } from '@/features/family'
 import { ChildHeader } from '@/components/ChildHeader'
 import { FamilyHeaderV2 } from '@/components/ui-v2/FamilyHeaderV2'
 import { useMemolyTheme } from '@/features/theme'
@@ -182,7 +182,7 @@ export function FeedPage({
   const mixedPhotoUrls = useRef(new Map<string, string>())
   const detailReturnFocusRef = useRef<HTMLElement | null>(null)
   const [addSheetOpen, setAddSheetOpen] = useState(openAddInitially && role === 'full')
-  const [composer, setComposer] = useState<ComposerMode | null>(maxVideoUploadAcceptance ? 'video' : null)
+  const [composer, setComposer] = useState<ComposerMode | { photoFor: string } | null>(maxVideoUploadAcceptance ? 'video' : null)
   const [editingMemory, setEditingMemory] = useState<MemoryDto | null>(null)
   const [tagsMemory, setTagsMemory] = useState<MemoryDto | null>(null)
   const registerSeenContent = useMemorySeenObserver(active && Boolean(onSeenCandidate && membershipEpoch && unreadState !== 'not_enabled'), Boolean(detail || mixedViewer || addSheetOpen || actionsMemory || tagsMemory || deleteTarget || commentsSelection || dateSheetOpen), (id) => onSeenCandidate?.(id))
@@ -420,6 +420,11 @@ export function FeedPage({
     return <VideoComposer childId={childId} childOptions={composerChildOptions} initialChildIds={composerInitialChildren} familyId={familyId} familyTimezone={familyTimezone} onCancel={() => { setComposer(null); onMaxVideoLaunchHandled?.() }} onSuccess={async () => { await closeComposerAfterRefresh(); onMaxVideoLaunchHandled?.() }} transport={transport} />
   }
 
+  if (active && composer && typeof composer === 'object' && role === 'full' && childList.some(c => c.id === composer.photoFor)) {
+    return <PhotoComposer childId={composer.photoFor} childOptions={composerChildOptions} initialChildIds={[composer.photoFor]}
+      familyId={familyId} familyTimezone={familyTimezone} onCancel={() => setComposer(null)} onSuccess={closeComposerAfterRefresh} transport={transport} />
+  }
+
   if (active && composer === 'photo' && childId) {
     return <PhotoComposer childId={childId} childOptions={composerChildOptions} initialChildIds={composerInitialChildren} familyId={familyId} familyTimezone={familyTimezone} onCancel={() => setComposer(null)} onSuccess={closeComposerAfterRefresh} transport={transport} />
   }
@@ -454,6 +459,12 @@ export function FeedPage({
       onAllFamilies={onAllFamilies} onFamily={onFamily} onAlbums={onAlbums} onGifts={onGifts} onOpenChild={onOpenChild} onOpenSettings={onOpenSettings} onFeed={() => undefined} onFilterChange={() => { if (unreadOnly) setUnreadCycle((value) => value + 1); onFilterChange('all') }}
       onUnreadChange={(next) => { if (next && !unreadOnly) setUnreadCycle((value) => value + 1); setUnreadOnly(next) }}
       role={role} unreadCount={unreadCount} unreadOnly={unreadOnly} unreadState={unreadState}>
+      {active && isAppBootstrapped && role === 'full' && accountId && membershipEpoch !== null &&
+        !unreadOnly && !effectiveDatePeriod && typeof location !== 'undefined' && location.hostname === 'test.memoly.ru' ? (
+          <FirstYearReminders profiles={selectedChild ? [selectedChild] : activeChildFilter ? [] : childList}
+            timezone={familyTimezone} scope={[accountId, familyId, membershipEpoch].join(':')}
+            onPhoto={photoFor => setComposer({ photoFor })} />
+        ) : null}
       {active && isAppBootstrapped ? <PwaInstallPrompt familyId={familyId} hostBridge={hostBridge} /> : null}
       {unreadOnly ? <div className="feed-unread-note"><Typography as="p" variant="memoryMeta">Просмотренные карточки останутся на месте до обновления списка.</Typography><Button onClick={() => { window.scrollTo({ top: 0, behavior: 'auto' }); setUnreadCycle((value) => value + 1) }} type="button" variant="outline">Обновить список</Button></div> : null}
       {newAvailable ? <div className="feed-new-available" role="status"><div><Typography as="span" variant="bodySm">Есть новые воспоминания</Typography>{refreshError ? <Typography as="p" role="alert" variant="bodySm">Не удалось обновить ленту. Повторите попытку.</Typography> : null}</div><Button onClick={() => { if (unreadOnly) { pendingNewRefresh.current = true; setUnreadOnly(false); setNewAvailableFor(null); return } void refreshFromTop(feed.refetch, knownFirstId, () => currentScope.current === feedScope, () => setNewAvailableFor(null)).then((success) => { if (currentScope.current === feedScope) setRefreshErrorFor(success ? null : feedScope) }) }} type="button">Показать новые</Button></div> : null}

@@ -21,6 +21,8 @@ test('the catalog is unique and covers every month through age seventeen', () =>
   expect(prompts.slice(0, 12).map(p => p.id)).toEqual(legacyIds)
   expect(new Set(prompts.map(p => p.id)).size).toBe(30)
   expect(new Set(prompts.map(p => p.text.toLowerCase().replace(/[^а-яё]/g, ''))).size).toBe(prompts.length)
+  expect(new Set(prompts.map(p => p.hint)).size).toBe(30)
+  expect(prompts.every(p => p.hint.length >= 40 && p.hint.length <= 180)).toBe(true)
   expect(prompts.every(p => p.text.endsWith('?') && p.text.length <= 120)).toBe(true)
   for (let months = 0; months < 216; months++) {
     const first = pickPrompt([], { months, season: 'winter' })!

@@ -18,7 +18,7 @@ export function previewQuestionRoutes(db: DbClient, access: FamilyAccess, auth: 
     if (!input.success || !z.uuid().safeParse(familyId).success || !z.uuid().safeParse(childId).success) return c.body(null, 422)
     return c.json(await executeMemory(() => respond({
       familyId, principal: { userId: user.id, sessionId: user.sessionId },
-    }, childId, input.data)))
+    }, childId, input.data, c.req.query('hints') === '1')))
   })
   return routes
 }
