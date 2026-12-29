@@ -23,9 +23,14 @@ test('Cinema singles keep the entire MP4 frame under the header and through play
     await expect(video).toBeVisible()
     if (orientation === 'portrait') {
       // The leading video and the following photo share a calendar day.
-      const dates = page.locator('.memory-card > .date-heading')
+      const dates = page.locator('.memory-card .memory-header .date-heading')
       await expect(dates).toHaveCount(await page.locator('.memory-card').count())
       await expect(dates.nth(1)).toHaveText(await dates.first().innerText())
+      for (const card of [first, page.locator('.memory-card').nth(1)]) {
+        const avatar = await card.locator('.author-avatar').boundingBox()
+        const date = await card.locator('.date-heading').boundingBox()
+        expect(avatar!.x + avatar!.width).toBeLessThan(date!.x)
+      }
     }
     const fade = () => video.evaluate(v => {
       const style = getComputedStyle(v.parentElement!, '::after')
