@@ -188,7 +188,6 @@ html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed:has([data-fir
   &:has([data-first-photo] [data-carousel-position='1'][data-media-kind='photo']) {
     .astryx-feed-identity {
       padding-bottom: 8px;
-      background: var(--cinema-bg);
     }
     [data-first-photo] { grid-row: 2; }
   }
