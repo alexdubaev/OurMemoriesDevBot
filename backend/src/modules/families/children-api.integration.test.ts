@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 
 import { childrenFixtures, type FixtureFamily, type FixtureUser } from '../../test-support/children-fixtures'
+import { familyCalendarDate } from './domain/family-date'
 
 const CHILDREN_HEADER = { 'X-Memoly-Children': '1' }
 const FULL_CROP = { x: 0, y: 0, width: 1, height: 1 }
@@ -27,6 +28,23 @@ describe('family children API', () => {
     touchedFamilies.push(created.id)
     return created
   }
+
+  test('a timezone change checks every live birthday, including a non-primary child', async () => {
+    const source = 'Pacific/Kiritimati'
+    const target = await family(undefined, ['Первая', 'Вторая'])
+    await fx.db.family.update({ where: { id: target.id }, data: { timezone: source } })
+    const second = target.children[1]!
+    const birthday = familyCalendarDate(source)
+    const edited = await patch(target.id, second.id, { birthDate: birthday, expectedVersion: 1 }, target.owner.token)
+    expect(edited.response.status).toBe(200)
+    const move = () => fx.request(`/api/v1/families/${target.id}`, target.owner.token, 'PATCH', {
+      timezone: 'Pacific/Honolulu',
+    })
+    expect((await move()).response.status).toBe(409)
+    expect((await fx.db.family.findUniqueOrThrow({ where: { id: target.id } })).timezone).toBe(source)
+    await fx.db.child.update({ where: { id: second.id }, data: { deletedAt: new Date() } })
+    expect((await move()).response.status).toBe(200)
+  })
 
   async function avatar(familyId: string, uploaderId: string, size: { width: number; height: number } = { width: 64, height: 64 }) {
     const asset = await fx.db.mediaAsset.create({ data: {

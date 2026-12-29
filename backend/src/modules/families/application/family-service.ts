@@ -343,7 +343,11 @@ export class FamilyService {
       if (!locked[0]) throw new FamilyFailure('not_found', 'Семья не найдена')
       const family = await tx.family.findFirst({
         where: { id: scope.familyId, status: 'active' },
-        include: { children: oldestLiveChild },
+        include: {
+          children: input.timezone === undefined
+            ? oldestLiveChild
+            : { where: oldestLiveChild.where, orderBy: oldestLiveChild.orderBy },
+        },
       })
       const child = family?.children[0]
       if (!family) throw new FamilyFailure('not_found', 'Семья не найдена')
@@ -351,11 +355,15 @@ export class FamilyService {
       const resultingBirthDate = input.child?.birthDate === undefined
         ? child?.birthDate?.toISOString().slice(0, 10)
         : input.child.birthDate
-      if (resultingBirthDate && !isBirthDateOnOrBeforeFamilyToday(
-        resultingBirthDate,
-        input.timezone ?? family.timezone,
-        this.now(),
-      )) {
+      // A legacy edit can change the first child's birthday and the timezone together.
+      // Check the resulting date for that child, and the saved dates for all other live children.
+      const timezone = input.timezone ?? family.timezone
+      const now = this.now()
+      const futureBirthday = family.children.some((row, index) => {
+        const date = index === 0 ? resultingBirthDate : row.birthDate?.toISOString().slice(0, 10)
+        return date != null && !isBirthDateOnOrBeforeFamilyToday(date, timezone, now)
+      })
+      if (futureBirthday) {
         throw new FamilyFailure('conflict', 'Дата рождения не может быть в будущем')
       }
 
