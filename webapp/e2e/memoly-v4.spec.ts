@@ -32,6 +32,7 @@ test('Cinema keeps each photo edge to edge, including the next slide and stale i
       await row.evaluate(element => element.scrollIntoView({ block: 'start' }))
       const photo = row.locator(`[data-carousel-active="true"][data-carousel-position="${slide}"] img`)
       await expect(row.locator('.memory-media-slot')).toHaveCSS('border-radius', '0px')
+      await expect(photo).toHaveCSS('mask-image', 'none')
       await expect.poll(() => photo.evaluate((img: HTMLImageElement) => {
         if (!img.naturalWidth) return false
         const rect = img.getBoundingClientRect()
@@ -1078,6 +1079,15 @@ test('mobile feed applies and clears a family timezone date period', async ({ pa
     const calls = (window as typeof window & { __selectedFamilyMemoryQueries: string[] }).__selectedFamilyMemoryQueries
     return calls.some((path) => path.includes('occurredFrom=2024-11-30T21%3A00%3A00.000Z') && path.includes('occurredBefore=2024-12-31T21%3A00%3A00.000Z'))
   })).toBe(true)
+  const photos = page.locator('.feed-section .memory-media-slot')
+  await expect(photos).toHaveCount(6)
+  const frames = await photos.evaluateAll(slots => slots.map(slot => slot.getBoundingClientRect().toJSON()))
+  for (const [index, frame] of frames.entries()) {
+    expect(frame.x).toBe(0)
+    expect(frame.width).toBe(320)
+    expect(frame.height).toBeGreaterThan(0)
+    if (index) expect(frame.top).toBeGreaterThanOrEqual(frames[index - 1].bottom)
+  }
   await page.getByRole('button', { name: 'Сбросить период дат' }).click()
   await expect(page.locator('.astryx-feed-period')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Меню memoLy' })).toBeVisible()

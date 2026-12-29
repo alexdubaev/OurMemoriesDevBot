@@ -169,6 +169,8 @@ html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed {
 }
 html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed:has([data-first-photo]) {
   .feed-rest, .feed-content { display: contents; }
+  /* The period now shares this single column, without the legacy named area. */
+  .astryx-feed-period { grid-area: auto; }
   [data-first-photo] {
     grid-area: 1 / 1;
     min-width: 0;
@@ -210,9 +212,6 @@ html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed .feed-section
       height: auto;
       max-height: 100%;
       object-fit: contain;
-    }
-    .memoly-mixed-slide:not(:first-child) .ml-media-button > img {
-      mask-image: linear-gradient(transparent, var(--cinema-bg) 10%, var(--cinema-bg) 90%, transparent);
     }
   }
   .memoly-mixed-viewport:has([data-carousel-active='true'][data-media-kind='photo'])::after {
