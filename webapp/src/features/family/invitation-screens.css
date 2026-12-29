@@ -11,7 +11,7 @@
 .invitation-header { display: grid; grid-template-columns: 42px minmax(0, 1fr) 42px; align-items: center; min-height: 56px; gap: 8px; }
 .invitation-header h1 { margin: 0; text-align: center; font-size: 22px; line-height: 1.12; font-weight: 800; }
 .invitation-create .invitation-header h1 { font-size: 18px; white-space: nowrap; }
-.invitation-back img { transform: rotate(180deg); }
+.invitation-back [data-astryx-icon="chevron"] { transform: rotate(180deg); }
 .invitation-back { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; color: inherit; background: var(--astryx-surface); box-shadow: var(--ui-v2-shadow-surface); }
 .invitation-hint { margin: 4px 8px 14px; color: var(--astryx-muted); font-size: 11px; line-height: 1.4; text-align: center; }
 .invitation-card { padding: 14px; border-radius: 22px; background: var(--astryx-surface); box-shadow: var(--ui-v2-shadow-surface); }
