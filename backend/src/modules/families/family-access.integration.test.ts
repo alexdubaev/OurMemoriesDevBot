@@ -352,6 +352,46 @@ describe('Family access and invitations', () => {
     expect((await getFamily(familyA.body.family.id, viewer.token)).status).toBe(404)
   })
 
+test('a waiting removal retry cannot confirm a membership restored in a new epoch', async () => {
+    const owner = await admittedUser('Owner', '19001')
+    const member = await admittedUser('Member', '19002')
+    const familyId = (await createFamily(owner.token, 'Семья')).body.family.id
+    const userId = member.userId
+    const where = { familyId_userId: { familyId, userId } }
+    await prisma.familyMember.create({
+      data: { familyId, userId, role: 'viewer', revokedAt: new Date(), version: 2, membershipEpoch: 2 },
+    })
+    const remove = (expectedVersion: number) => jsonRequest(
+      `/api/v1/families/${familyId}/members/${userId}`, owner.token, 'DELETE', { expectedVersion },
+    )
+    let pending!: ReturnType<typeof remove>
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`
+      await tx.familyMember.update({ where, data: { revokedAt: null, version: 3, membershipEpoch: 3 } })
+      pending = remove(1)
+      const deadline = Date.now() + 3000
+      while (Date.now() < deadline) {
+        const [row] = await tx.$queryRaw<Array<{ blocked: boolean }>>`
+          SELECT EXISTS (
+            SELECT 1 FROM pg_stat_activity
+            WHERE datname = current_database() AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+          ) AS blocked
+        `
+        if (row?.blocked) return
+        await Bun.sleep(10)
+      }
+      throw new Error('removal did not wait for restoration')
+    })
+    const retry = await pending
+    expect(retry.response.status).toBe(409)
+    expect(retry.body.error.code).toBe('VERSION_CONFLICT')
+    expect(await prisma.familyMember.findUniqueOrThrow({ where })).toMatchObject({
+      revokedAt: null, version: 3, membershipEpoch: 3,
+    })
+    expect((await remove(3)).response.status).toBe(204)
+    expect((await remove(3)).response.status).toBe(204)
+  })
+
   test('consumes an invite atomically and keeps same-user retry idempotent', async () => {
     const owner = await admittedUser('Owner', '12001')
     const first = await admittedUser('First', '12002')

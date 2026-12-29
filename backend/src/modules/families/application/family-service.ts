@@ -1084,7 +1084,7 @@ export class FamilyService {
       }
       if (ownMembership.revokedAt) {
         if (ownMembership.version === expectedVersion + 1) {
-          await this.cancelControlAccessSnapshot(scope.familyId, userId)
+          await this.cancelControlAccessSnapshot(scope.familyId, userId, expectedVersion)
           return
         }
         throw new FamilyFailure('version_conflict', 'Данные участника изменены другим пользователем')
@@ -1109,7 +1109,7 @@ export class FamilyService {
     if (!member) throw new FamilyFailure('not_found', 'Участник не найден')
     if (member.revokedAt) {
       if (member.version === expectedVersion + 1) {
-        await this.cancelControlAccessSnapshot(scope.familyId, userId)
+        await this.cancelControlAccessSnapshot(scope.familyId, userId, expectedVersion)
         return
       }
       throw new FamilyFailure('version_conflict', 'Данные участника изменены другим пользователем')
@@ -1176,10 +1176,21 @@ export class FamilyService {
     }
   }
 
-  private async cancelControlAccessSnapshot(familyId: string, userId: string) {
+  private async cancelControlAccessSnapshot(familyId: string, userId: string, expectedVersion: number) {
     await this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR NO KEY UPDATE`
       await tx.$queryRaw`SELECT id FROM families WHERE id = ${familyId}::uuid FOR UPDATE`
+// Restore or re-entry can change the epoch while the retry waits on the user.
+      const current = await tx.familyMember.findUnique({
+        where: { familyId_userId: { familyId, userId } },
+        select: { revokedAt: true, version: true, family: { select: { status: true } } },
+      })
+      if (!current || current.family.status !== 'active') {
+        throw new FamilyFailure('not_found', 'Участник не найден')
+      }
+      if (!current.revokedAt || current.version !== expectedVersion + 1) {
+        throw new FamilyFailure('version_conflict', 'Данные участника изменены другим пользователем')
+      }
       await tx.controlAccessSnapshot.updateMany({
         where: { familyId, userId, cancelledAt: null },
         data: { cancelledAt: this.now() },
