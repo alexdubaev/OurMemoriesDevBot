@@ -17,6 +17,8 @@ async function localOrigin(page: Page, baseURL: string, origin: string) {
   await page.routeWebSocket('**/*', socket => socket.close())
   await page.route('**/*', async route => {
     const url = new URL(route.request().url())
+    // WebKit also intercepts local object URLs, which must be resolved by the browser.
+    if (url.protocol === 'blob:' && url.origin === origin) return route.continue()
     if (url.origin !== origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/storage/') || route.request().method() !== 'GET') {
       unexpected.push(url.origin + url.pathname)
       return route.abort()
