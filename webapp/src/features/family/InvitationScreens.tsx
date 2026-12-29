@@ -60,10 +60,16 @@ export function InviteFlow({ busy, errorMessage, hasError, onBack, onCreate, onR
         <label className="invitation-name-label" htmlFor="invitee-display-name">Имя в семье</label>
         <input autoComplete="off" className="invitation-name-input" id="invitee-display-name" maxLength={64} onChange={(event) => setName(event.target.value)} placeholder="Например, Бабушка Оля" value={name} />
       </section>
-      <h2 className="invitation-section-title">Доступ</h2>
-      <div className="invitation-roles">
-        <label className="invitation-role"><input checked={role === 'full'} disabled={busy} id="simpleRoleFull" name="invite-role" onChange={() => setRole('full')} type="radio" /><span className="invitation-role-icon"><WebpIcon decorative name="star" size={18} /></span><span><strong>Полный доступ</strong><small>{roleDescription('full')}</small></span></label>
-        <label className="invitation-role"><input checked={role === 'viewer'} disabled={busy} id="simpleRoleView" name="invite-role" onChange={() => setRole('viewer')} type="radio" /><span className="invitation-role-icon"><WebpIcon decorative name="info" size={18} /></span><span><strong>Просмотр</strong><small>{roleDescription('viewer')}</small></span></label>
+      <h2 className="invitation-section-title" id="invitation-access-title">Доступ</h2>
+      <div aria-labelledby="invitation-access-title" className="invitation-roles" role="radiogroup">
+        <label>
+          <input checked={role === 'full'} disabled={busy} id="simpleRoleFull" name="invite-role" onChange={() => setRole('full')} type="radio" />
+          <span>Полный доступ</span>
+        </label>
+        <label>
+          <input checked={role === 'viewer'} disabled={busy} id="simpleRoleView" name="invite-role" onChange={() => setRole('viewer')} type="radio" />
+          <span>Просмотр</span>
+        </label>
       </div>
       <button className="invitation-primary" disabled={busy} type="submit">{busy ? 'Создаём ссылку…' : 'Создать приглашение'}</button>
       <p className="invitation-note">Ссылка приватная. Семейные материалы станут доступны только после вступления.</p>

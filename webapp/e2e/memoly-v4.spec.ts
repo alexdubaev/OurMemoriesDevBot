@@ -948,6 +948,47 @@ test('photo-only album uses the unified viewer and navigates its loaded slides',
   await expect(activeSlide).toHaveCount(1)
   await expect.poll(() => activeSlide.locator('img').evaluate((image) => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0 && image.getBoundingClientRect().width > 0)).toBe(true)
 })
+test('Cinema invitation access fits a single row and switches by pointer and keyboard', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 720 })
+  await page.goto('/e2e/selected-family-app.harness.html?feedPhotos&invitationPhotos&cinemaDemo=1')
+  await page.getByRole('button', { name: 'Семья', exact: true }).click()
+  await page.getByRole('button', { name: 'Пригласить родственника', exact: true }).click()
+  const group = page.getByRole('radiogroup', { name: 'Доступ' })
+  const viewer = group.getByRole('radio', { name: 'Просмотр', exact: true })
+  const full = group.getByRole('radio', { name: 'Полный доступ', exact: true })
+  const checkChoice = async (title: string) => {
+    await expect(group.getByRole('radio', { checked: true })).toHaveAccessibleName(title)
+    const selected = group.getByText(title, { exact: true })
+    await expect(selected).toHaveCSS('background-color', await cinemaColor(page, '--cinema-primary'))
+    await expect(selected).toHaveCSS('color', await cinemaColor(page, '--cinema-on-primary'))
+  }
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await checkChoice('Просмотр')
+    const left = await full.boundingBox()
+    const right = await viewer.boundingBox()
+    expect(left!.height).toBeGreaterThanOrEqual(44)
+    expect(right!.height).toEqual(left!.height)
+    expect(left!.y).toEqual(right!.y)
+    expect(right!.x + right!.width).toBeLessThanOrEqual(width)
+    for (const title of ['Полный доступ', 'Просмотр']) {
+      const label = group.getByText(title, { exact: true })
+      expect(await label.evaluate(el => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        return range.getClientRects().length === 1 && el.scrollWidth <= el.clientWidth
+      })).toBe(true)
+    }
+    await page.screenshot({ path: testInfo.outputPath(`invite-viewer-${width}.png`) })
+    await full.click()
+    await checkChoice('Полный доступ')
+    await page.screenshot({ path: testInfo.outputPath(`invite-full-${width}.png`) })
+    await page.keyboard.press('ArrowRight')
+    await expect(viewer).toBeFocused()
+    await checkChoice('Просмотр')
+  }
+})
+
 test('Cinema family keeps public sharing separate and opens the owner photo picker from the portrait', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/e2e/memoly-v4.harness.html?family=1&role=owner')
@@ -969,6 +1010,23 @@ test('Cinema family keeps public sharing separate and opens the owner photo pick
   await expect(page.getByRole('heading', { name: 'Дедушка' })).toBeVisible()
   await expect(portrait).toHaveCount(0)
   await expect(page.locator('input[type=file]')).toHaveCount(0)
+})
+
+test('Cinema opens a circular child portrait from the feed at every screen size', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/e2e/selected-family-app.harness.html?feedPhotos&invitationPhotos&cinemaDemo=1')
+  await page.getByRole('button', { name: 'Редактировать профиль ребёнка: Алиса' }).click()
+  const photo = page.getByRole('img', { name: 'Текущий аватар ребёнка' })
+  await expect(photo).toBeVisible()
+  await photo.evaluate((img: HTMLImageElement) => img.decode())
+  for (const width of [390, 320, 1280]) {
+    await page.setViewportSize({ width, height: 844 })
+    const box = await photo.boundingBox()
+    expect(box!.height).toBeCloseTo(box!.width)
+    await expect(photo).toHaveCSS('border-radius', '50%')
+    await expect(photo).toHaveCSS('object-fit', 'cover')
+    await page.screenshot({ path: testInfo.outputPath(`child-portrait-${width}.png`) })
+  }
 })
 
 test('owner family child card opens the editor directly with separate avatar actions', async ({ page }, testInfo) => {

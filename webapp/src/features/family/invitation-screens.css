@@ -20,16 +20,47 @@
 .invitation-card-heading span { padding: 4px 8px; border-radius: 999px; color: var(--astryx-muted); background: var(--astryx-surface); font-size: 11px; }
 .invitation-name-label { display: block; margin: 0 2px 6px; font-size: 12px; font-weight: 760; }
 .invitation-name-input { box-sizing: border-box; width: 100%; min-height: 50px; padding: 0 14px; border: 1px solid var(--astryx-surface); border-radius: 18px; outline: none; color: inherit; background: var(--astryx-surface); font-size: 16px; }
-.invitation-name-input:focus-visible, .invitation-screen button:focus-visible, .invitation-role:focus-within { outline: 2px solid var(--astryx-accent); outline-offset: 2px; }
+.invitation-name-input:focus-visible, .invitation-screen button:focus-visible { outline: 2px solid var(--astryx-accent); outline-offset: 2px; }
 .invitation-section-title { margin: 17px 3px 8px; }
-.invitation-roles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.invitation-role { display: grid; grid-template-columns: 18px 30px minmax(0, 1fr); align-items: center; gap: 7px; min-height: 72px; padding: 8px; border: 1.5px solid transparent; border-radius: 18px; background: var(--astryx-surface); box-shadow: var(--ui-v2-shadow-surface); cursor: pointer; }
-.invitation-role:has(input:checked) { border-color: var(--astryx-accent); background: var(--astryx-surface); }
-.invitation-role input { width: 17px; height: 17px; margin: 0; accent-color: var(--astryx-accent); }
-.invitation-role-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 10px; color: var(--astryx-accent); background: var(--astryx-accent-soft); }
-.invitation-role strong, .invitation-role small { display: block; }
-.invitation-role strong { font-size: 12px; line-height: 1.2; }
-.invitation-role small { margin-top: 3px; color: var(--astryx-muted); font-size: 10px; line-height: 1.3; }
+.invitation-roles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(min-content, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--cinema-cover-radius);
+  background: var(--cinema-raised);
+}
+.invitation-roles label { position: relative; display: grid; }
+.invitation-roles input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.invitation-roles span {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 4px;
+  border-radius: var(--cinema-radius);
+  color: var(--cinema-text);
+  font-size: var(--cinema-caption);
+  font-weight: 800;
+  text-align: center;
+}
+.invitation-roles input:checked + span {
+  color: var(--cinema-on-primary);
+  background: var(--cinema-primary);
+}
+.invitation-roles input:focus-visible + span { outline: 2px solid var(--cinema-focus); outline-offset: 2px; }
+.invitation-roles input:disabled { cursor: default; }
+.invitation-roles input:disabled + span { opacity: .7; }
+@media (forced-colors: active) {
+  .invitation-roles input:checked + span { border: 2px solid Highlight; }
+}
 .invitation-primary, .invitation-secondary { display: block; box-sizing: border-box; width: 100%; min-height: 50px; padding: 10px 14px; border: 0; border-radius: 20px; font-size: 14px; font-weight: 760; text-align: center; }
 .invitation-primary { margin-top: 14px; color: white; background: var(--astryx-accent); }
 .invitation-secondary { margin-top: 10px; color: inherit; background: var(--astryx-surface); box-shadow: var(--ui-v2-shadow-surface); }
@@ -98,4 +129,4 @@
 .invitation-incoming .invitation-expiry { font-size: var(--cinema-caption); }
 .invitation-incoming .invitation-alert { color: var(--cinema-error); }
 .invitation-incoming p + button { margin-top: var(--ui-v2-space-md); }
-@media (max-width: 355px) { .invitation-screen { padding-right: 10px; padding-left: 10px; } .invitation-create .invitation-header h1 { white-space: normal; } .invitation-role { grid-template-columns: 17px minmax(0, 1fr); gap: 5px; } .invitation-role-icon { display: none; } }
+@media (max-width: 355px) { .invitation-screen { padding-right: 10px; padding-left: 10px; } .invitation-create .invitation-header h1 { white-space: normal; } }

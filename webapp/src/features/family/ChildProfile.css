@@ -850,7 +850,12 @@ html[data-cinema] .memoly-app-root .child-edit-v2-screen {
   .child-edit-v2-titlebar { grid-template-columns: 44px minmax(0, 1fr) 44px; }
   .child-edit-v2-titlebar .child-back-btn { width: 44px; height: 44px; }
   .child-edit-v2-titlebar .child-page-title { font-size: var(--cinema-section); overflow-wrap: anywhere; }
-  .child-edit-v2-avatar { width: clamp(136px, 48vw, 224px); height: auto; aspect-ratio: 1; }
+  .child-edit-v2-avatar {
+    --portrait-size: clamp(136px, 48vw, 224px);
+    width: var(--portrait-size);
+    height: var(--portrait-size);
+  }
+  .child-edit-v2-avatar-image { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
   .child-edit-v2-avatar-control:focus-within .child-edit-v2-avatar-image {
     outline: 2px solid var(--cinema-focus);
     outline-offset: 3px;
