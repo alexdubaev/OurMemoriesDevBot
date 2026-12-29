@@ -1,5 +1,4 @@
-/* One live media element, including in the opening frame. Headers and the
-   first photo occupy the same grid cell. Native gestures belong to the photo. */
+/* One live media element. Native gestures belong to the photo. */
 html[data-cinema] .memoly-app-root [data-memoly-feed] > .astryx-feed {
   --feed-start: max(var(--host-inset-left), var(--cinema-gutter), env(safe-area-inset-left));
   --feed-end: max(var(--host-inset-right), var(--cinema-gutter), env(safe-area-inset-right));
@@ -184,6 +183,15 @@ html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed:has([data-fir
   .astryx-feed-identity {
     padding-bottom: 36px;
   }
+  /* Reserve the header's actual height, including the host inset. Anchor
+     mixed stories to their opening slide so a swipe never moves the card. */
+  &:has([data-first-photo] [data-carousel-position='1'][data-media-kind='photo']) {
+    .astryx-feed-identity {
+      padding-bottom: 8px;
+      background: var(--cinema-bg);
+    }
+    [data-first-photo] { grid-row: 2; }
+  }
   .ui-v2-child-name, .ui-v2-family-child-name { color: var(--cinema-on-photo); }
   .ui-v2-child-subtitle { color: var(--cinema-text); }
   .ui-v2-child-name, .ui-v2-child-subtitle, .ui-v2-family-child-name {
@@ -206,27 +214,37 @@ html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed .feed-section
     }
   }
   .memoly-mixed-carousel[data-carousel-multiple='true']:not(:has([data-media-kind='video'], [data-media-kind='voice'])) {
-    .memoly-mixed-slide, .ml-media-button {
-      background: linear-gradient(var(--cinema-bg), var(--cinema-raised) 40%, var(--cinema-bg));
-    }
+    .memoly-mixed-slide, .ml-media-button { background: var(--cinema-bg); }
     .ml-media-button {
-      display: flex;
-      align-items: center;
+      /* Keep the swipe frame fixed, but align both fades to the actual image. */
+      display: grid;
+      grid-template: minmax(0, max-content) / minmax(0, 1fr);
+      align-content: start;
     }
     .ml-media-button > img {
+      grid-area: 1 / 1;
       height: auto;
       max-height: 100%;
       object-fit: contain;
     }
   }
-  .memoly-mixed-viewport:has([data-carousel-active='true'][data-media-kind='photo'])::after {
-    content: "";
-    position: absolute;
-    inset: auto 0 0;
-    z-index: 1;
-    height: min(32%, 160px);
-    background: linear-gradient(transparent, var(--cinema-bg) 97%);
-    pointer-events: none;
+  .memoly-mixed-viewport [data-media-kind='photo'] .ml-media-button:has(> img) {
+    position: relative;
+    &::before, &::after {
+      content: "";
+      position: absolute;
+      grid-area: 1 / 1 / 2 / 2;
+      inset-inline: 0;
+      z-index: 1;
+      background: linear-gradient(transparent, var(--cinema-bg) 97%);
+      pointer-events: none;
+    }
+    &::before {
+      top: 0;
+      height: min(18%, 64px);
+      transform: scaleY(-1);
+    }
+    &::after { bottom: 0; height: min(32%, 160px); }
   }
   .memoly-mixed-viewport { position: relative; }
   .memory-card:has(.memoly-mixed-carousel):not(:has([data-media-kind='video'])) {

@@ -101,18 +101,17 @@
   }
 
   .astryx-nav-list.nimbus-nav {
-    display: inline-flex;
+    display: grid;
     min-height: 0;
     width: min(100%, 440px);
-    gap: 2px;
-    padding: 6px;
+    gap: 0;
+    padding: 6px 4px;
     pointer-events: auto;
   }
 
   .nimbus-nav > .astryx-nav-item {
     position: relative;
     z-index: 1;
-    flex: 1 1 0;
     flex-direction: column;
     gap: 3px;
     height: 44px;
@@ -140,9 +139,11 @@
     white-space: nowrap;
   }
 
-  .nimbus-nav > .astryx-nav-add > .astryx-nav-plus {
+  .nimbus-nav > .astryx-nav-item > :is(.astryx-nav-icon, .astryx-nav-plus) {
+    display: grid;
+    place-items: center;
     width: auto;
-    height: auto;
+    height: 20px;
     color: inherit;
     background: transparent;
   }
