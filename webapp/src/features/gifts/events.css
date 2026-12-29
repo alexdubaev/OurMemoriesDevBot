@@ -145,4 +145,23 @@
 .wish-fields > section:empty { display: none; }
 .wish-save > :only-child { grid-column: 1 / -1; }
 .wish-details .pc-fields textarea::placeholder { color: var(--gift-muted); }
-.wish-compose .pc-tools > button { align-content: start; }
+.wish-compose .pc-tools { gap: 0; justify-content: space-between; }
+.wish-compose .pc-tools > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 4px;
+  width: auto;
+  min-width: 44px;
+  flex: 0 1 auto;
+  border: none;
+  background: transparent;
+}
+.wish-compose .pc-tools > button:active { background: var(--gift-accent-soft); }
+@media (max-width: 375px) {
+  .wish-compose .pc-tools [data-slot="webp-icon"] { display: none !important; }
+}
+.wish-compose > .pc-scroll > .pc-editor { gap: 4px; }
+.wish-compose > .pc-scroll { row-gap: 8px; }

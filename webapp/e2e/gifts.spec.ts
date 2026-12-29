@@ -426,6 +426,17 @@ async function openTestFamily(page: Page, baseURL: string, free = false, origin 
   await page.getByRole('button', { name: 'Вишлист', exact: true }).click()
   return unexpected
 }
+test('family birthday invitation uses the last day of February in a non-leap year', async ({ page, baseURL }) => {
+  await page.clock.setFixedTime(new Date('2027-02-28T15:00:00Z'))
+  await openTestFamily(page, baseURL!)
+  const dates = await page.evaluate(async () => {
+    const path = '/src/features/gifts/event-api.ts'
+    const { nextBirthday } = await import(path) as typeof import('../src/features/gifts/event-api')
+    return [nextBirthday('2024-02-29', 'Europe/Moscow'), nextBirthday('2024-02-29', 'Asia/Tokyo')]
+  })
+  expect(dates).toEqual([{ date: '2027-02-28', age: 3 }, { date: '2028-02-29', age: 4 }])
+})
+
 for (const width of [320, 390, 430]) for (const scheme of ['light', 'dark'] as const) {
   test(`invitation editor • family albums and design on ${width} ${scheme}`, async ({ page, baseURL }, info) => {
     await page.setViewportSize({ width, height: width === 320 ? 568 : width === 390 ? 844 : 932 })
@@ -465,6 +476,7 @@ for (const width of [320, 390, 430]) for (const scheme of ['light', 'dark'] as c
     await expect(preview).not.toHaveAccessibleName(/QR-код/)
     await expect(button('Подписать открытку')).toBeInViewport({ ratio: 1 })
     await expect(button('Фото')).toBeInViewport({ ratio: 1 })
+    expect(await page.locator('.pc-tools').evaluate(el => el.getBoundingClientRect().height)).toBeLessThanOrEqual(48)
     await expect(button('Дизайн')).toBeInViewport({ ratio: 1 })
     await expect(button('Выбрать желания')).toBeInViewport({ ratio: 1 })
     await snapshot('01-editor')

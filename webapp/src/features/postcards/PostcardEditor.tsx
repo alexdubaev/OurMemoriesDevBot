@@ -68,11 +68,11 @@ export function PostcardEditor(props: PostcardEditorProps) {
     <div className="pc-stage"><Postcard data={data}/></div>
     <div className="pc-tools">
       {onDetails && <button type="button" onClick={onDetails}>
-        <WebpIcon name="edit" decorative/><Text variant="memoryButton">Подписать открытку</Text>
+        <WebpIcon name="edit" decorative size={18}/><Text variant="memoryButton">Подписать открытку</Text>
       </button>}
       <PhotoChooser {...props}/>
       <button type="button" onClick={() => setDesign(true)}>
-        <WebpIcon name="palette" decorative/><Text variant="memoryButton">Дизайн</Text>
+        <WebpIcon name="palette" decorative size={onDetails ? 18 : 24}/><Text variant="memoryButton">Дизайн</Text>
       </button>
     </div>
     {design && <DesignPicker data={data} series={series} choose={next => { onChange(next); setDesign(false) }} cancel={() => setDesign(false)}/>}
