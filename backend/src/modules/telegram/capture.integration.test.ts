@@ -673,7 +673,7 @@ describe('Telegram durable capture', () => {
       })
       revokeRequest = pendingRevoke
 
-      await waitForLockedQuery(observer, 'family_members')
+      await waitForRevokeBlockedByDelivery(observer)
       expect(revokeSettled).toBe(false)
 
       releaseSend()
@@ -1251,7 +1251,7 @@ describe('Telegram durable capture', () => {
     return body.telegramDeepLink.split('start=')[1]!
   }
 
-  async function waitForLockedQuery(client: Client, queryFragment: string) {
+  async function waitForRevokeBlockedByDelivery(client: Client) {
     for (let attempt = 0; attempt < 40; attempt += 1) {
       await client.query('SELECT pg_stat_clear_snapshot()')
       const result = await client.query<{ waiting: boolean }>(
@@ -1261,9 +1261,15 @@ describe('Telegram durable capture', () => {
             WHERE datname = current_database()
               AND pid <> pg_backend_pid()
               AND wait_event_type = 'Lock'
-              AND query ILIKE $1
+              AND query ILIKE '%FOR UPDATE%'
+              AND (query ILIKE '%FROM users%' OR query ILIKE '%FROM families%')
+              AND EXISTS (
+                SELECT 1 FROM pg_locks AS delivery
+                 WHERE delivery.pid = ANY(pg_blocking_pids(pg_stat_activity.pid))
+                   AND delivery.relation = 'telegram_video_deliveries'::regclass
+                   AND delivery.mode = 'RowShareLock' AND delivery.granted
+              )
          ) AS waiting`,
-        [`%${queryFragment}%`],
       )
       if (result.rows[0]?.waiting) return
       await Bun.sleep(50)
@@ -1282,7 +1288,7 @@ describe('Telegram durable capture', () => {
          AND pid <> pg_backend_pid()
        ORDER BY pid
     `)
-    throw new Error(`Timed out waiting for a blocked PostgreSQL query containing ${queryFragment}: ${JSON.stringify(activity.rows)}`)
+    throw new Error(`Timed out waiting for membership removal to block behind Telegram delivery: ${JSON.stringify(activity.rows)}`)
   }
 
   function captionDbWithInitialAccessBarrier(
