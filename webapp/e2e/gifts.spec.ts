@@ -882,12 +882,21 @@ test('wishlist carousel keeps the full list and returns to the selected invitati
     await expect(card).toContainText('Праздник №4')
     await swipe(0, -80)
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+    // Let inertial scrolling finish before setting the exact position to restore.
+    let previousY = -1
+    await expect.poll(async () => {
+      const y = await page.evaluate(() => window.scrollY)
+      const settled = y === previousY
+      previousY = y
+      return settled
+    }).toBe(true)
     await expect(card).toContainText('Праздник №4')
     await cdp.detach()
   }
   expect(requests).toBe(before)
   await page.evaluate(() => window.scrollTo(0, 40))
   await page.screenshot({ path: info.outputPath('carousel.png') })
+  expect(await page.evaluate(() => window.scrollY)).toBe(40)
   await card.click()
   await expect(list).toHaveCount(2)
   await expect(cover).toHaveCount(0)
@@ -898,6 +907,7 @@ test('wishlist carousel keeps the full list and returns to the selected invitati
   await expect(card).toHaveAccessibleName(/Праздник №4.*3 из 12/)
   await expect(list).toHaveCount(4)
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(40)
+  await expect(card).toBeFocused()
   await page.route('**/free-wishlist/invitation', route => route.fulfill({ json: {
     card: { title: 'Праздник №4', date: '2027-01-15', age: 3, occasion: 'birthday', message: '', templateId: 'birthday-1', photo: null },
     gifts: gifts.slice(0, 2).map(gift => ({ ...gift, version: 1, mine: null, plan: null })), nextCursor: null,

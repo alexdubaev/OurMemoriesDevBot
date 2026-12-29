@@ -1,5 +1,5 @@
 import type { GiftEventAction, GiftEventPage } from '@web-app-demo/contracts'
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Typography as Text } from '@/components/typography'
 import { Button as SharedButton } from '@/components/ui/button'
 import { WebpIcon } from '@/components/WebpIcon'
@@ -88,8 +88,20 @@ export function EventBoard({ source, childName, birthday, birthdayStart, onBirth
   const section = useRef<HTMLElement>(null)
   const [selectedId, setSelectedId] = useState<string>()
   const listTop = useRef<number | undefined>(undefined)
+  const pendingScroll = useRef<number | 'start' | undefined>(undefined)
   const event = page?.event
   const channel = source ? 'family' : 'free'
+
+  useLayoutEffect(() => {
+    const target = pendingScroll.current
+    pendingScroll.current = undefined
+    if (target === undefined || !section.current) return
+    if (target === 'start') section.current.scrollIntoView({ block: 'start' })
+    else {
+      window.scrollTo(0, target)
+      section.current.querySelector<HTMLButtonElement>('.wish-cover')?.focus({ preventScroll: true })
+    }
+  }, [page])
 
   async function send(command: Command | { action: 'open'; eventId?: string; cursor?: string }, edit?: { initial: SelectedEvent | null; suggestion?: Birthday }) {
     if (controller.current || !active) return
@@ -136,17 +148,10 @@ export function EventBoard({ source, childName, birthday, birthdayStart, onBirth
         setOptionsOpen(false)
         setPartiesOpen(false)
       }
-      setPage(next)
       if (page && !more && !collided && (event?.id !== next.event?.id || command.action === 'save')) {
-        const restore = !next.event && !edit ? listTop.current ?? 0 : undefined
-        requestAnimationFrame(() => {
-          if (!section.current) return
-          if (restore !== undefined) {
-            window.scrollTo(0, restore)
-            section.current.querySelector<HTMLButtonElement>('.wish-cover')?.focus({ preventScroll: true })
-          } else section.current.scrollIntoView({ block: 'start' })
-        })
+        pendingScroll.current = !next.event && !edit ? listTop.current ?? 0 : 'start'
       }
+      setPage(next)
     } catch (error) {
       if (abort.signal.aborted) return
       if ([401, 403, 404, 410].includes(statusOf(error))) {
