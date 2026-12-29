@@ -340,7 +340,10 @@ test('MAX invited viewer sees existing note, photo album and voice history after
   await expect(guestPage.getByRole('button', { name: 'Как пользоваться memoLy', exact: true })).toHaveCount(0)
   await guestPage.getByRole('button', { name: 'Лента', exact: true }).click()
   await expect(guestPage.getByRole('button', { name: 'Воспроизвести голосовое' })).toBeVisible()
-  await expect(guestPage.getByRole('region', { name: 'Профиль ребёнка', exact: true }).getByRole('img')).toBeVisible()
+  const childAvatar = guestPage.getByRole('region', { name: 'Профиль ребёнка', exact: true }).locator('img[data-slot="child-avatar-image"]')
+  await expect(childAvatar).toBeVisible()
+  await expect(childAvatar).toHaveAccessibleName('Аватар Feed child')
+  await expect.poll(() => childAvatar.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true)
   const feed = await guestPage.request.get(`/api/v1/families/${family.family.id}/memories`, { headers: { Authorization: `Bearer ${guestToken}` } })
   expect(feed.status()).toBe(200)
   expect((await feed.json() as { items: Array<{ id: string }> }).items.map((item) => item.id)).toEqual(expect.arrayContaining([
