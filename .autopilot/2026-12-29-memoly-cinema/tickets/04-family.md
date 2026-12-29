@@ -3,7 +3,7 @@
 **Требования:** G11, R11, R13, R14, R10, R42, R43, R44, R47, R49, R52, R53, R54, R55, R56, R57
 **Зависит от:** 01
 **Зона:** `webapp/src/features/avatar/` · `webapp/src/features/memoly-ui/` · `webapp/src/components/NavigationAppearance.tsx` · `webapp/e2e/albums.spec.ts` · `webapp/e2e/memoly-v4.spec.ts` · `webapp/e2e/max-family-audit.max-e2e.ts`
-**Волна:** 3
+**Волна:** 2
 **Ревью:** нет
 **Модель:** обычная
 

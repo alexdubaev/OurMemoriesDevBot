@@ -2,7 +2,7 @@ window.STATE =
 {
   "version": 2,
   "slug": "memoly-cinema",
-  "dir": "2026-12-29-memoly-cinema--wip",
+  "dir": "2026-12-29-memoly-cinema",
   "title": "memoLy Cinema · только TEST",
   "mode": "semi",
   "depth": "normal",
@@ -13,8 +13,8 @@ window.STATE =
   "skillDir": "C:\\Users\\Alexandr\\.codex\\skills\\autopilot",
   "baseCommit": "4529ff11",
   "startedAt": "2026-12-29T10:15:30+03:00",
-  "updatedAt": "2026-12-29T11:23:15+03:00",
-  "finishedAt": null,
+  "updatedAt": "2026-12-29T12:06:58+03:00",
+  "finishedAt": "2026-12-29T12:06:58+03:00",
   "stages": [
     {
       "id": "preflight",
@@ -48,25 +48,30 @@ window.STATE =
     },
     {
       "id": "build",
-      "status": "active",
-      "startedAt": "2026-12-29T10:23:29+03:00"
+      "status": "done",
+      "startedAt": "2026-12-29T10:23:29+03:00",
+      "finishedAt": "2026-12-29T11:53:14+03:00"
     },
     {
       "id": "review",
-      "status": "pending"
+      "status": "done",
+      "startedAt": "2026-12-29T11:53:14+03:00",
+      "finishedAt": "2026-12-29T11:55:51+03:00"
     },
     {
       "id": "final",
-      "status": "pending"
+      "status": "done",
+      "startedAt": "2026-12-29T11:55:51+03:00",
+      "finishedAt": "2026-12-29T12:06:58+03:00"
     }
   ],
   "requirements": {
-    "total": 90,
-    "done": 53,
-    "inTicket": 26,
+    "total": 96,
+    "done": 84,
+    "inTicket": 0,
     "inSpec": 0,
     "placeholder": 0,
-    "deferred": 11,
+    "deferred": 12,
     "dropped": 0
   },
   "tickets": [
@@ -200,7 +205,7 @@ window.STATE =
       "blockedBy": [
         "01"
       ],
-      "wave": 3,
+      "wave": 2,
       "zone": [
         "webapp/src/features/avatar/",
         "webapp/src/features/memoly-ui/",
@@ -248,15 +253,26 @@ window.STATE =
       ],
       "review": "да — вход",
       "model": "сильная",
-      "status": "in-progress",
+      "status": "done",
       "startedAt": "2026-12-29T11:13:27+03:00",
+      "finishedAt": "2026-12-29T11:28:22+03:00",
       "retries": 0,
-      "repairs": 0
+      "repairs": 0,
+      "tests": {
+        "passed": 18,
+        "failed": 0
+      },
+      "commit": "fac5c716"
     },
     {
       "id": "06",
       "title": "Проверки Cinema и передача на TEST",
       "requirements": [
+        "G21",
+        "G22",
+        "G20",
+        "G19",
+        "G18",
         "G17",
         "G16",
         "G15",
@@ -274,7 +290,6 @@ window.STATE =
         "G03",
         "G04",
         "R70",
-        "R71",
         "R72",
         "R73"
       ],
@@ -282,18 +297,29 @@ window.STATE =
         "02",
         "04",
         "05",
-        "08"
+        "08",
+        "09",
+        "10",
+        "11"
       ],
-      "wave": 4,
+      "wave": 6,
       "zone": [
+        "docs/design/CINEMA.md",
         "webapp/e2e/",
         "docs/design/cinema/"
       ],
       "review": "нет",
       "model": "обычная",
-      "status": "pending",
+      "status": "done",
+      "startedAt": "2026-12-29T11:46:31+03:00",
+      "finishedAt": "2026-12-29T11:53:13+03:00",
       "retries": 0,
-      "repairs": 0
+      "repairs": 0,
+      "tests": {
+        "passed": 21,
+        "failed": 0
+      },
+      "commit": "c0c21880"
     },
     {
       "id": "08",
@@ -333,10 +359,102 @@ window.STATE =
         "failed": 0
       },
       "commit": "19d957f0"
+    },
+    {
+      "id": "09",
+      "title": "Закрепить логотип и ребёнка над лентой",
+      "requirements": [
+        "G18"
+      ],
+      "blockedBy": [
+        "01",
+        "08"
+      ],
+      "wave": 3,
+      "zone": [
+        "webapp/src/features/feed/presentation/cinema-feed.css",
+        "webapp/e2e/memoly-v4.spec.ts"
+      ],
+      "review": "нет",
+      "model": "сильная",
+      "status": "done",
+      "startedAt": "2026-12-29T11:26:04+03:00",
+      "finishedAt": "2026-12-29T11:31:16+03:00",
+      "retries": 0,
+      "repairs": 0,
+      "tests": {
+        "passed": 2,
+        "failed": 0
+      },
+      "commit": "5a43a110"
+    },
+    {
+      "id": "10",
+      "title": "Фирменный знак memoLy",
+      "requirements": [
+        "G20",
+        "G19"
+      ],
+      "blockedBy": [
+        "09"
+      ],
+      "wave": 4,
+      "zone": [
+        "webapp/src/styles/astryx-surfaces.css",
+        "webapp/src/components/BottomNavigation.tsx",
+        "webapp/src/components/BrandLogo.tsx",
+        "webapp/src/components/ChildHeader.tsx",
+        "webapp/src/components/ui-v2/FamilyHeaderV2.tsx",
+        "webapp/src/features/feed/FeedPage.tsx",
+        "webapp/src/features/feed/presentation/cinema-feed.css",
+        "webapp/e2e/memoly-v4.spec.ts"
+      ],
+      "review": "нет",
+      "model": "сильная",
+      "status": "done",
+      "startedAt": "2026-12-29T11:31:17+03:00",
+      "finishedAt": "2026-12-29T11:39:13+03:00",
+      "retries": 0,
+      "repairs": 0,
+      "tests": {
+        "passed": 13,
+        "failed": 0
+      },
+      "commit": "89eb6bc4"
+    },
+    {
+      "id": "11",
+      "title": "Круглое фото и компактный выбор доступа",
+      "requirements": [
+        "G21",
+        "G22"
+      ],
+      "blockedBy": [
+        "10"
+      ],
+      "wave": 5,
+      "zone": [
+        "webapp/src/features/family/ChildProfile.css",
+        "webapp/src/features/family/InvitationScreens.tsx",
+        "webapp/src/features/family/invitation-screens.css",
+        "webapp/e2e/memoly-v4.spec.ts"
+      ],
+      "review": "нет",
+      "model": "сильная",
+      "status": "done",
+      "startedAt": "2026-12-29T11:40:16+03:00",
+      "finishedAt": "2026-12-29T11:46:29+03:00",
+      "retries": 0,
+      "repairs": 0,
+      "tests": {
+        "passed": 21,
+        "failed": 0
+      },
+      "commit": "af6dca7e"
     }
   ],
   "tests": {
-    "passed": 47,
+    "passed": 324,
     "failed": 0
   },
   "debt": {
@@ -352,7 +470,11 @@ window.STATE =
     "items": []
   },
   "concerns": [],
-  "blind": null,
+  "blind": {
+    "checked": 17,
+    "matched": 13,
+    "mismatches": []
+  },
   "beats": [
     "2026-12-29T10:15:30+03:00",
     "2026-12-29T10:15:44+03:00",
@@ -407,9 +529,33 @@ window.STATE =
     "2026-12-29T11:21:10+03:00",
     "2026-12-29T11:22:17+03:00",
     "2026-12-29T11:23:14+03:00",
-    "2026-12-29T11:23:15+03:00"
+    "2026-12-29T11:23:15+03:00",
+    "2026-12-29T11:26:04+03:00",
+    "2026-12-29T11:26:44+03:00",
+    "2026-12-29T11:28:22+03:00",
+    "2026-12-29T11:29:09+03:00",
+    "2026-12-29T11:30:45+03:00",
+    "2026-12-29T11:30:46+03:00",
+    "2026-12-29T11:31:16+03:00",
+    "2026-12-29T11:31:17+03:00",
+    "2026-12-29T11:33:43+03:00",
+    "2026-12-29T11:33:44+03:00",
+    "2026-12-29T11:36:22+03:00",
+    "2026-12-29T11:39:13+03:00",
+    "2026-12-29T11:40:15+03:00",
+    "2026-12-29T11:40:16+03:00",
+    "2026-12-29T11:46:29+03:00",
+    "2026-12-29T11:46:30+03:00",
+    "2026-12-29T11:46:31+03:00",
+    "2026-12-29T11:53:13+03:00",
+    "2026-12-29T11:53:14+03:00",
+    "2026-12-29T11:55:51+03:00",
+    "2026-12-29T12:04:54+03:00",
+    "2026-12-29T12:06:38+03:00",
+    "2026-12-29T12:06:57+03:00",
+    "2026-12-29T12:06:58+03:00"
   ],
-  "rev": 74,
+  "rev": 106,
   "waiting": null,
   "waits": [
     {
@@ -931,6 +1077,244 @@ window.STATE =
       "g": "G3",
       "ok": true,
       "problems": 0
+    },
+    {
+      "t": "2026-12-29T11:26:04+03:00",
+      "k": "tickets",
+      "n": 7
+    },
+    {
+      "t": "2026-12-29T11:26:04+03:00",
+      "k": "gate",
+      "g": "G3",
+      "ok": true,
+      "problems": 0
+    },
+    {
+      "t": "2026-12-29T11:26:04+03:00",
+      "k": "ticket",
+      "ids": [
+        "09"
+      ],
+      "act": "start"
+    },
+    {
+      "t": "2026-12-29T11:26:44+03:00",
+      "k": "ticket",
+      "ids": [
+        "05"
+      ],
+      "act": "done",
+      "tests": {
+        "passed": 18,
+        "failed": 0
+      }
+    },
+    {
+      "t": "2026-12-29T11:26:44+03:00",
+      "k": "ticket",
+      "ids": [
+        "05"
+      ],
+      "act": "review"
+    },
+    {
+      "t": "2026-12-29T11:28:22+03:00",
+      "k": "ticket",
+      "ids": [
+        "05"
+      ],
+      "act": "done"
+    },
+    {
+      "t": "2026-12-29T11:29:09+03:00",
+      "k": "tickets",
+      "n": 7
+    },
+    {
+      "t": "2026-12-29T11:29:09+03:00",
+      "k": "gate",
+      "g": "G3",
+      "ok": true,
+      "problems": 0
+    },
+    {
+      "t": "2026-12-29T11:30:45+03:00",
+      "k": "tickets",
+      "n": 8
+    },
+    {
+      "t": "2026-12-29T11:30:46+03:00",
+      "k": "gate",
+      "g": "G3",
+      "ok": true,
+      "problems": 0
+    },
+    {
+      "t": "2026-12-29T11:31:16+03:00",
+      "k": "ticket",
+      "ids": [
+        "09"
+      ],
+      "act": "done",
+      "tests": {
+        "passed": 2,
+        "failed": 0
+      }
+    },
+    {
+      "t": "2026-12-29T11:31:17+03:00",
+      "k": "ticket",
+      "ids": [
+        "10"
+      ],
+      "act": "start"
+    },
+    {
+      "t": "2026-12-29T11:33:43+03:00",
+      "k": "tickets",
+      "n": 8
+    },
+    {
+      "t": "2026-12-29T11:33:44+03:00",
+      "k": "gate",
+      "g": "G3",
+      "ok": true,
+      "problems": 0
+    },
+    {
+      "t": "2026-12-29T11:36:22+03:00",
+      "k": "tickets",
+      "n": 8
+    },
+    {
+      "t": "2026-12-29T11:36:22+03:00",
+      "k": "gate",
+      "g": "G3",
+      "ok": true,
+      "problems": 0
+    },
+    {
+      "t": "2026-12-29T11:39:13+03:00",
+      "k": "ticket",
+      "ids": [
+        "10"
+      ],
+      "act": "done",
+      "tests": {
+        "passed": 13,
+        "failed": 0
+      }
+    },
+    {
+      "t": "2026-12-29T11:40:15+03:00",
+      "k": "tickets",
+      "n": 9
+    },
+    {
+      "t": "2026-12-29T11:40:15+03:00",
+      "k": "gate",
+      "g": "G3",
+      "ok": true,
+      "problems": 0
+    },
+    {
+      "t": "2026-12-29T11:40:16+03:00",
+      "k": "ticket",
+      "ids": [
+        "11"
+      ],
+      "act": "start"
+    },
+    {
+      "t": "2026-12-29T11:46:29+03:00",
+      "k": "ticket",
+      "ids": [
+        "11"
+      ],
+      "act": "done",
+      "tests": {
+        "passed": 21,
+        "failed": 0
+      }
+    },
+    {
+      "t": "2026-12-29T11:46:30+03:00",
+      "k": "tickets",
+      "n": 9
+    },
+    {
+      "t": "2026-12-29T11:46:31+03:00",
+      "k": "gate",
+      "g": "G3",
+      "ok": true,
+      "problems": 0
+    },
+    {
+      "t": "2026-12-29T11:46:31+03:00",
+      "k": "ticket",
+      "ids": [
+        "06"
+      ],
+      "act": "start"
+    },
+    {
+      "t": "2026-12-29T11:53:13+03:00",
+      "k": "ticket",
+      "ids": [
+        "06"
+      ],
+      "act": "done",
+      "tests": {
+        "passed": 21,
+        "failed": 0
+      }
+    },
+    {
+      "t": "2026-12-29T11:53:14+03:00",
+      "k": "stage",
+      "id": "review",
+      "act": "start"
+    },
+    {
+      "t": "2026-12-29T11:55:51+03:00",
+      "k": "stage",
+      "id": "final",
+      "act": "start"
+    },
+    {
+      "t": "2026-12-29T12:04:54+03:00",
+      "k": "gate",
+      "g": "G3",
+      "ok": true,
+      "problems": 0
+    },
+    {
+      "t": "2026-12-29T12:06:38+03:00",
+      "k": "gate",
+      "g": "G4",
+      "ok": true,
+      "checked": 17,
+      "matched": 17
+    },
+    {
+      "t": "2026-12-29T12:06:57+03:00",
+      "k": "gate",
+      "g": "G4",
+      "ok": true,
+      "checked": 17,
+      "matched": 13
+    },
+    {
+      "t": "2026-12-29T12:06:58+03:00",
+      "k": "tests",
+      "passed": 324,
+      "failed": 0
+    },
+    {
+      "t": "2026-12-29T12:06:58+03:00",
+      "k": "finish",
+      "result": "Фронтенд Cinema с закреплённой шапкой, фирменным знаком, устойчивой рамкой медиа, обновлёнными экранами семьи, альбомов и праздников. Подготовлено к выпуску на TEST."
     }
   ],
   "reqList": [
@@ -1246,12 +1630,12 @@ window.STATE =
     {
       "id": "R61",
       "text": "«Распознать тип ссылки до запуска приветствия»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R62",
       "text": "«Сразу открыть приглашённую семью»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R63",
@@ -1262,22 +1646,22 @@ window.STATE =
     {
       "id": "R64",
       "text": "«Не создавать второе членство»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R65",
       "text": "«Показать безопасное объяснение»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R66",
       "text": "«Открыть гостевую страницу события»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R67",
       "text": "«Сохранить действующий безопасный путь до принятия решения»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R68",
@@ -1292,27 +1676,28 @@ window.STATE =
     {
       "id": "R70",
       "text": "«Пройти матрицу проверок»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R71",
       "text": "«Для кадрирования, свайпов и системного выбора фото нужны реальные iPhone и Android»",
-      "status": "in-ticket"
+      "status": "deferred",
+      "why": "Проверка на физических iPhone и Android не проводилась, проверены эмуляторы и браузерные движки"
     },
     {
       "id": "R72",
       "text": "«способ возврата»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R73",
       "text": "«только на тестовый наш, ну наш тестовый сайт»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "G01",
       "text": "«Включить также Telegram и изменить это правило»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "G02",
@@ -1323,77 +1708,107 @@ window.STATE =
     {
       "id": "G03",
       "text": "«фотографией на всю ширину под логотипом и аватаркой»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "G04",
       "text": "«справа там иконка аватарка ребенка, через которую мы должны будем попасть в настройки ребенка»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "G05",
       "text": "«У нас нижнее меню должно сохраниться как сейчас есть. Вот этот вот стеклянный гласс эффект.»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "G06",
       "text": "«Просто если это добавить в новое вспоминание, то такая логика нас не устраивает.»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "G07",
       "text": "«мне не нравится расположение комментария» «Просто сделай её более чётче»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "G08",
       "text": "«должна быть ещё реакция, возможность реакции»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "G09",
       "text": "«Она не занимает весь экран, как было задумано» «Она вообще уже в какой-то рамке непонятной»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "G10",
       "text": "«как будет работать видео» «по принципу, как реализовано в Инстаграме»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "G11",
       "text": "«В самой Cinema только фронтенд»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "G12",
       "text": "«Проверь на двух видео, как что это отображается»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "G13",
       "text": "«аватар там загружался на каждой фотографии у нас там через 30 секунд просто вылетало приложение»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "G14",
       "text": "«чтобы это было красиво без скакания такого интерфейса»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "G15",
       "text": "«вертикальный должен быть таким, чтобы он попадал в высоту нашего интерфейса»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "G16",
       "text": "«видео горизонтальное и вертикальное, а следующее в этой, в карусели фото горизонтальное и вертикальное»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "G17",
       "text": "«чтоб я тут это видел и мог, если что, тебя подправить вовремя»",
-      "status": "in-ticket"
+      "status": "done"
+    },
+    {
+      "id": "G18",
+      "text": "«при скролле оставались всегда вот в верхнем, вверху» «чтобы фотографии как бы под ним проходили»",
+      "status": "done"
+    },
+    {
+      "id": "G19",
+      "text": "«почему-то ты используешь не наш логотип»",
+      "status": "done"
+    },
+    {
+      "id": "G20",
+      "text": "«надо вырезать сердечко из Y»",
+      "status": "done"
+    },
+    {
+      "id": "G21",
+      "text": "«нажал на аватарку ее в ленте и внутри зашел, а там профиль ребенка почему-то овальный»",
+      "status": "done"
+    },
+    {
+      "id": "G22",
+      "text": "«Полный доступ — это полный доступ, просмотр — это просмотр»",
+      "status": "done"
+    },
+    {
+      "id": "G23",
+      "text": "«добавь туда родственников, чтобы я в тест мог всё это проверить, как всё это выглядит, и видео какое-то добавь»",
+      "status": "done"
     }
   ],
   "gates": {
@@ -1412,9 +1827,15 @@ window.STATE =
     },
     "G3": {
       "ok": true,
-      "at": "2026-12-29T11:23:15+03:00",
+      "at": "2026-12-29T12:04:54+03:00",
       "problems": 0
+    },
+    "G4": {
+      "ok": true,
+      "at": "2026-12-29T12:06:57+03:00",
+      "checked": 17,
+      "matched": 13
     }
   },
-  "result": null
+  "result": "Фронтенд Cinema с закреплённой шапкой, фирменным знаком, устойчивой рамкой медиа, обновлёнными экранами семьи, альбомов и праздников. Подготовлено к выпуску на TEST."
 }
