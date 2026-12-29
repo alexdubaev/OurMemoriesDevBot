@@ -1,4 +1,6 @@
 export type UploadsFailureKind =
+  | 'forbidden'
+  | 'storage_unavailable'
   /** No such upload for this user. Also covers another user's upload, on purpose. */
   | 'not_found'
   /** The signed URL window closed before finalize arrived. */

@@ -17,6 +17,13 @@ export function toUploadsAppError(error: unknown) {
 
   if (!(error instanceof UploadsFailure)) return error
 
+  if (error.kind === 'forbidden') {
+    return new AppError(403, 'FORBIDDEN', 'Нет разрешения на изменение фотографии')
+  }
+  if (error.kind === 'storage_unavailable') {
+    return new AppError(503, 'STORAGE_UNAVAILABLE', 'Хранилище недоступно. Повторите попытку')
+  }
+
   if (error.kind === 'not_found') {
     return new AppError(404, 'NOT_FOUND', 'Загрузка не найдена', error.message)
   }

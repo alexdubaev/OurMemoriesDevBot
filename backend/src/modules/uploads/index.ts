@@ -6,6 +6,7 @@ import { createStorageObjectKey, type PrivateStorage } from '../../storage'
 import type { AuthHttpEnv } from '../auth'
 import { AvatarsService } from './application/avatars-service'
 import { createPrismaAvatarsRepository } from './infrastructure/avatars-repository'
+import { AvatarDelegations } from './infrastructure/avatar-delegation'
 import { createUploadsRoutes } from './transport/routes'
 
 type CreateUploadsModuleOptions = {
@@ -35,7 +36,10 @@ export function createUploadsModule(options: CreateUploadsModuleOptions) {
   })
 
   return {
-    routes: createUploadsRoutes({ requireAuth: options.requireAuth, service }),
+    routes: createUploadsRoutes({
+      requireAuth: options.requireAuth, service,
+      delegations: new AvatarDelegations(options.db, options.storage, options.backgroundTasks),
+    }),
     service,
   }
 }
