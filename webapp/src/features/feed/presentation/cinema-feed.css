@@ -255,6 +255,8 @@ html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed .feed-section
   }
 }
 html[data-cinema] .cinema-feed-menu { min-width: min(15rem, 90vw); padding: 8px; border-radius: var(--cinema-cover-radius); }
+/* Пока меню смонтировано, оно перехватывает Escape у открывшейся панели. */
+html[data-cinema] .cinema-feed-menu[data-state='closed'] { animation: none; }
 html[data-cinema] .cinema-feed-menu [role='menuitem'] { min-height: 48px; gap: 12px; cursor: pointer; }
 
 html[data-cinema] .memoly-app-root [data-memoly-feed] .memory-card .memory-reaction-footer {
