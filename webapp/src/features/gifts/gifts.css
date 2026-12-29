@@ -203,3 +203,31 @@
 .gifts-page:is(.wish-standalone, .wish-guest) .gifts-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
 .gifts-page:is(.wish-standalone, .wish-guest) .gift-card-photo img { object-fit: contain; background: white; }
 .gifts-page.wish-standalone .wish-enter { color: var(--gift-text); text-decoration: underline; }
+
+html[data-cinema] :is(.gifts-page, .gift-form) {
+  color-scheme: dark;
+  --gift-field: var(--cinema-raised);
+}
+html[data-cinema] .gifts-page { max-width: min(640px, var(--layout-max-width, 480px)); }
+html[data-cinema] .gifts-page > .gifts-header > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+html[data-cinema] .gifts-header .gifts-title { font-size: var(--cinema-screen); line-height: 1.2; font-weight: 800; }
+html[data-cinema] .gifts-header > div > p { font-size: var(--cinema-body); color: var(--cinema-text); }
+html[data-cinema] .gifts-children [aria-pressed=true] { color: var(--cinema-primary); background: var(--cinema-soft); }
+html[data-cinema] .gifts-page .gifts-list { gap: 0; }
+html[data-cinema] .gifts-list .gift-card {
+  background: transparent;
+  border: none;
+  border-top: 1px solid var(--cinema-border);
+  border-radius: 0;
+  padding: 12px 0;
+  gap: 8px;
+}
+html[data-cinema] .gifts-list .gift-card-title { font-size: 1.125rem; font-weight: 700; line-height: 1.25; }
+html[data-cinema] .gifts-list .gift-card-photo { border-radius: 8px; }
+html[data-cinema] .gifts-page .gift-field :is(input, select) { border-color: var(--cinema-field-border); }

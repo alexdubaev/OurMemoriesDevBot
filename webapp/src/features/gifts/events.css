@@ -113,7 +113,6 @@
   border-radius: var(--astryx-radius-control);
   box-shadow: 0 4px 14px rgb(52 32 12 / 10%);
 }
-.wish-ready > button.pc-primary { min-height: 48px; }
 .wish-ready .wish-fields { gap: 8px; }
 .wish-parties {
   background: var(--gift-surface);
@@ -143,6 +142,8 @@
 .wish-fields .wish-section { margin-bottom: -8px; }
 .wish-fields .wish-section > h2 { font-weight: 700; }
 .wish-fields > section:empty { display: none; }
+.wish-section > .gift-link-button { margin-left: auto; }
+.wish-section > .gift-link-button > span { display: inline-flex; gap: 6px; align-items: center; }
 .wish-save > :only-child { grid-column: 1 / -1; }
 .wish-details .pc-fields textarea::placeholder { color: var(--gift-muted); }
 .wish-compose .pc-tools { gap: 0; justify-content: space-between; }
@@ -165,3 +166,70 @@
 }
 .wish-compose > .pc-scroll > .pc-editor { gap: 4px; }
 .wish-compose > .pc-scroll { row-gap: 8px; }
+
+.wish-cover {
+  display: grid;
+  grid-template-columns: 39% minmax(0, 1fr) 20px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: clamp(100px, 30vw, 144px);
+  padding: 0 12px 0 0;
+  border-radius: var(--gift-radius);
+  border: none;
+  background: var(--gift-surface);
+  color: var(--gift-text);
+  text-align: left;
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+}
+.wish-cover img {
+  align-self: stretch;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: clamp(100px, 30vw, 144px);
+  object-fit: cover;
+  object-position: center top;
+  mask-image: linear-gradient(to right, black 80%, transparent);
+  pointer-events: none;
+}
+.wish-cover > span[aria-live] { display: grid; gap: 4px; padding-block: 12px; }
+.wish-cover span[aria-live] > :first-child { font-size: 1.25rem; line-height: 1.2; font-weight: 800; }
+.wish-cover span[aria-live] > :last-child { color: var(--gift-muted); }
+.wish-dots { display: flex; justify-content: center; margin-bottom: -12px; }
+.wish-dots button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.wish-dots button::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 8px;
+  background: var(--gift-muted);
+  transition: width var(--cinema-tap, 0ms);
+}
+.wish-dots button[aria-pressed=true]::after { width: 20px; background: var(--gift-accent); }
+.wish-carousel button:disabled { cursor: default; }
+html[data-cinema] .wish-parties { background: transparent; border: 0; }
+html[data-cinema] .wish-parties .wish-row { padding-inline: 0; }
+html[data-cinema] .wish-section > h2 { font-size: var(--cinema-section); font-weight: 800; }
+html[data-cinema] .wish-nav .gift-link-button { color: var(--cinema-primary); }
+html[data-cinema] .wish-switch > :last-child { color: var(--cinema-primary); text-decoration: none; }
+html[data-cinema] .pc-screen.wish-compose .wish-switch {
+  border-color: transparent;
+  background: transparent;
+  padding-inline: 0;
+}
+html[data-cinema] .wish-switch > :first-child { font-size: var(--cinema-section); line-height: 1.25; font-weight: 800; }
+html[data-cinema] .wish-compose .pc-tools { border-bottom: 1px solid var(--cinema-border); }
+html[data-cinema] .wish-invitation .gifts-header { text-align: center; justify-items: center; }
+html[data-cinema] .wish-invitation .gift-card-actions > button:only-child { flex: 1; }

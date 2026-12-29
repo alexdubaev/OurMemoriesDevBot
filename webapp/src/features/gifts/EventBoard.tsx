@@ -1,10 +1,12 @@
 import type { GiftEventAction, GiftEventPage } from '@web-app-demo/contracts'
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Typography as Text } from '@/components/typography'
+import { Button as SharedButton } from '@/components/ui/button'
 import { WebpIcon } from '@/components/WebpIcon'
 import { trackWishlist } from '@/features/family'
 import { Postcard, PostcardActions } from '@/features/postcards'
 import { EventEditor } from './EventEditor'
+import { EventCarousel } from './EventCarousel'
 import { Button, Product } from './EventControls'
 import { PurchaseEditor } from './PurchaseEditor'
 import {
@@ -56,7 +58,11 @@ function Sharing({ event, busy, perform, edit, expanded }: {
   </section>
   if (event.token) return <>
     {expanded && <>{options}</>}
-    <PostcardActions data={data} invitation={expanded ? 'options' : 'ready'}/>
+    <PostcardActions data={data} invitation={expanded ? 'options' : 'ready'}>
+      {open && !expanded && <SharedButton type="button" size="icon" variant="secondary" aria-label="Редактировать приглашение" disabled={busy} onClick={edit}>
+        <WebpIcon name="edit" decorative size={20}/>
+      </SharedButton>}
+    </PostcardActions>
   </>
   return <div className="wish-fields wish-preview">
     <Postcard data={data}/>
@@ -80,6 +86,8 @@ export function EventBoard({ source, childName, birthday, birthdayStart, onBirth
   const controller = useRef<AbortController | null>(null)
   const request = useRef(idempotentRequest())
   const section = useRef<HTMLElement>(null)
+  const [selectedId, setSelectedId] = useState<string>()
+  const listTop = useRef<number | undefined>(undefined)
   const event = page?.event
   const channel = source ? 'family' : 'free'
 
@@ -130,7 +138,14 @@ export function EventBoard({ source, childName, birthday, birthdayStart, onBirth
       }
       setPage(next)
       if (page && !more && !collided && (event?.id !== next.event?.id || command.action === 'save')) {
-        requestAnimationFrame(() => section.current?.scrollIntoView({ block: 'start' }))
+        const restore = !next.event && !edit ? listTop.current ?? 0 : undefined
+        requestAnimationFrame(() => {
+          if (!section.current) return
+          if (restore !== undefined) {
+            window.scrollTo(0, restore)
+            section.current.querySelector<HTMLButtonElement>('.wish-cover')?.focus({ preventScroll: true })
+          } else section.current.scrollIntoView({ block: 'start' })
+        })
       }
     } catch (error) {
       if (abort.signal.aborted) return
@@ -147,6 +162,11 @@ export function EventBoard({ source, childName, birthday, birthdayStart, onBirth
     }
   }
   const open = (eventId?: string) => void send({ action: 'open', eventId })
+  const openParty = (id: string) => {
+    listTop.current = window.scrollY
+    setSelectedId(id)
+    open(id)
+  }
   const begin = (initial: SelectedEvent | null, suggestion?: Birthday) => void send({ action: 'open' }, { initial, suggestion })
   const reload = useEffectEvent(() => {
     if (birthdayStart && canEdit) begin(null, birthdayStart)
@@ -173,11 +193,13 @@ export function EventBoard({ source, childName, birthday, birthdayStart, onBirth
   const history = list.filter(gift => gift.status === 'gifted')
   const archived = page?.events.filter(item => item.state === 'archived' || item.state === 'closed') ?? []
   const current = page?.events.filter(item => item.state !== 'archived' && item.state !== 'closed') ?? []
+  const published = current.filter(item => item.active && item.state === 'published').sort((a, b) => a.date.localeCompare(b.date))
   return <section className="wish-fields" ref={section}>
     {page && editing && canEdit ? <EventEditor suspended={!active || !!creating} initial={editing.initial} birthdayShortcut={!!editing.suggestion} birthday={editing.suggestion ?? birthday}
       childName={childName} source={source} gifts={list} added={added} onCreate={onCreate}
       more={!!page.nextCursor} onMore={more} busy={busy} issue={issue} save={input => void send(input)} onCancel={() => open(editing.initial?.id)}/>
       : <>
+        {page && !event && !creating && <EventCarousel events={published} selected={selectedId} select={setSelectedId} open={openParty} busy={busy}/>}
         {page && !event && !creating && page.events.length > 0 && <div className="wish-parties">
           <button type="button" className="wish-row" aria-expanded={partiesOpen} disabled={busy}
             onClick={() => setPartiesOpen(!partiesOpen)}>
@@ -186,7 +208,7 @@ export function EventBoard({ source, childName, birthday, birthdayStart, onBirth
             <WebpIcon name="chevron" decorative size={16}/>
           </button>
           {partiesOpen && [...current, ...archived].map(item =>
-            <button type="button" className="wish-row" disabled={busy} key={item.id} value={item.id} onClick={e => open(e.currentTarget.value)}>
+            <button type="button" className="wish-row" disabled={busy} key={item.id} value={item.id} onClick={e => openParty(e.currentTarget.value)}>
               <Text variant="memoryBodyMedium">{item.title}</Text>
               <Text variant="memoryCaption">{[new Date(item.date).toLocaleDateString('ru-RU', {
                 timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric',
@@ -194,14 +216,14 @@ export function EventBoard({ source, childName, birthday, birthdayStart, onBirth
               <WebpIcon name="chevron" decorative size={16}/>
             </button>)}
         </div>}
-        {page && !event && !creating && canEdit && <div className="wish-toolbar">
-          <Button kind="primary" disabled={busy || createBusy} onClick={onCreate}>Добавить подарок</Button>
+        {page && !event && !creating && canEdit && (!published.length || (source && partiesOpen)) && <div className="wish-toolbar">
+          {!published.length && <Button kind="primary" disabled={busy || createBusy} onClick={onCreate}>Добавить подарок</Button>}
           {(source || !page.events.length) && <Button disabled={busy || createBusy} onClick={() => begin(null)}>Пригласить гостей</Button>}
         </div>}
         {event && <>
           <div className="wish-nav">
             <button className="gift-link-button" type="button" disabled={busy} onClick={() => open()}>
-              <WebpIcon name="chevron" decorative size={16}/><Text variant="memoryButton">Основной список</Text>
+              <WebpIcon name="chevron" decorative size={16}/><Text variant="memoryButton">К вишлисту</Text>
             </button>
             {canEdit && event.state !== 'archived' && <button type="button" className="gift-manage-button" aria-label={optionsOpen ? 'Закрыть меню приглашения' : 'Ещё о приглашении'}
               disabled={busy} aria-expanded={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)}>
@@ -217,7 +239,9 @@ export function EventBoard({ source, childName, birthday, birthdayStart, onBirth
         {issue && !list.some(gift => gift.id === problemId) && <Text role="alert" variant="memoryBody">{issue}</Text>}
         {busy && !page && <Text variant="memoryBody">Открываем список…</Text>}
         <div className="gift-card-actions wish-section">
-          <Text as="h2" variant="memoryBodyMedium">{event ? 'Подарки к празднику' : 'Подарки'}</Text>
+          <Text as="h2" variant="memoryBodyMedium">{event ? 'Подарки к празднику' : 'Желания'}</Text>
+          {!event && !creating && canEdit && published.length > 0 && <Button kind="link" aria-label="Добавить подарок"
+            disabled={busy || createBusy} onClick={onCreate}><WebpIcon name="plus" decorative size={16}/>Добавить</Button>}
           <button type="button" className="gift-manage-button" aria-label="Обновить подарки" disabled={busy} onClick={() => open(event?.id)}>
             <WebpIcon name="retry" decorative size={18}/>
           </button>

@@ -1,5 +1,16 @@
 .pc-print { width: 100%; min-width: 0; }
 .pc-print canvas { width: 100%; height: auto; display: block; }
+.pc-send { display: flex; align-items: stretch; gap: 8px; }
+.pc-send > button.pc-primary { flex: 1 1 auto; min-width: 0; white-space: normal; }
+html[data-cinema] .pc-print canvas { border-radius: var(--cinema-cover-radius); }
+html[data-cinema] .pc-screen > header h2 { font-size: var(--cinema-section); line-height: 1.27; font-weight: 800; }
+html[data-cinema] .pc-screen > header .pc-back { color: var(--cinema-text); background: transparent; border-color: transparent; }
+html[data-cinema] .pc-screen > footer { border-top: 1px solid var(--cinema-border); }
+html[data-cinema] :is(.pc-screen, .pc-actions) .pc-primary { min-height: 48px; }
+html[data-cinema] :is(.pc-fields, .pc-actions) :is(input:not([type="checkbox"]), select, textarea) {
+  color-scheme: dark;
+  background-color: var(--cinema-raised);
+}
 
 .pc-editor, .pc-actions, .pc-fields, .pc-screen {
   color: var(--astryx-text);
