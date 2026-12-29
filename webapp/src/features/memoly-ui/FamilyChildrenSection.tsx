@@ -19,9 +19,9 @@ export function FamilyChildrenSection({ childList, canEdit, timezone, onAddChild
 }) {
   const many = hasManyChildren(childList)
   if (!many && !onAddChild) return null
-  const addButton = onAddChild ? <button className="family-add-child-btn" onClick={onAddChild} title="Добавить ребёнка" type="button">
-    <WebpIcon decorative name="plus" size={20} />
-    <span className="sr-only">Добавить ребёнка</span>
+  const addButton = onAddChild ? <button className="family-add-child-btn" onClick={onAddChild} type="button">
+    <WebpIcon decorative name="plus" size={17} />
+    <span>Добавить ребёнка</span>
   </button> : null
   return <section aria-label="Дети" className="family-children" data-slot="family-children">
     {many ? <>
