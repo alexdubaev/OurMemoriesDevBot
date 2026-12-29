@@ -633,6 +633,10 @@ describe('Telegram durable capture', () => {
     const membership = await prisma.familyMember.create({
       data: { familyId: owner.familyId, userId: viewer.userId, role: 'viewer' },
     })
+    const other = await familyOwner('59106')
+    const otherMembership = await prisma.familyMember.create({
+      data: { familyId: other.familyId, userId: viewer.userId, role: 'viewer' },
+    })
     const pointer = await prepareVideoPointer(owner, 236, 29, viewer)
     let releaseSend!: () => void
     let reportSendStarted!: () => void
@@ -661,6 +665,18 @@ describe('Telegram durable capture', () => {
       const pendingDelivery = delivery.deliverFromStart(viewer.subject, viewer.subject, pointer, protectedApi, crypto)
       deliveryResult = pendingDelivery
       await sendStarted
+
+      // A slow provider in this family must not hold up the same user's
+      // revocation in another family. Keep sendVideo paused through the commit.
+      const independent = await app.request(`/api/v1/families/${other.familyId}/members/${viewer.userId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${other.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expectedVersion: otherMembership.version }),
+      })
+      expect(independent.status).toBe(204)
+      expect(await prisma.familyMember.findUniqueOrThrow({
+        where: { familyId_userId: { familyId: other.familyId, userId: viewer.userId } },
+      })).toMatchObject({ revokedAt: expect.any(Date), version: otherMembership.version + 1 })
 
       let revokeSettled = false
       const pendingRevoke = Promise.resolve(app.request(`/api/v1/families/${owner.familyId}/members/${viewer.userId}`, {

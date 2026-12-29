@@ -1105,7 +1105,9 @@ export class FamilyService {
 
     const revokedAt = this.now()
     const revoked = await this.db.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`
+      // Serialize membership changes and control snapshots, while allowing
+      // foreign key checks for deliveries in unrelated families.
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR NO KEY UPDATE`
       const [lockedFamily] = await tx.$queryRaw<Array<{ status: string }>>`
         SELECT status::text AS status FROM families WHERE id = ${scope.familyId}::uuid FOR UPDATE
       `
@@ -1144,7 +1146,7 @@ export class FamilyService {
         data: { reservedByUserId: null, reservedAt: null, version: { increment: 1 } },
       })
       return true
-    })
+    }, { timeout: 20_000 }) // A protected send in this family can hold the family lock for 15 s.
     if (revoked) {
       try {
         console.info('Family membership revoked', {
@@ -1164,7 +1166,7 @@ export class FamilyService {
 
   private async cancelControlAccessSnapshot(familyId: string, userId: string) {
     await this.db.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR NO KEY UPDATE`
       await tx.$queryRaw`SELECT id FROM families WHERE id = ${familyId}::uuid FOR UPDATE`
       await tx.controlAccessSnapshot.updateMany({
         where: { familyId, userId, cancelledAt: null },
