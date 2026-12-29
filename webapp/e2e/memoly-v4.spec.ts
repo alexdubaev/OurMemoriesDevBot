@@ -29,7 +29,7 @@ test('Cinema keeps each photo edge to edge, including the next slide and stale i
     await expect(page.locator('.astryx-feed-identity')).toHaveCount(1)
     const checkFrame = async (position: number, slide = 1) => {
       const row = cards.nth(position)
-      await row.evaluate(element => element.scrollIntoView({ block: 'start' }))
+      if (position) await row.evaluate(element => element.scrollIntoView({ block: 'start' }))
       const photo = row.locator(`[data-carousel-active="true"][data-carousel-position="${slide}"] img`)
       await expect(row.locator('.memory-media-slot')).toHaveCSS('border-radius', '0px')
       await expect(photo).toHaveCSS('mask-image', 'none')
@@ -39,7 +39,15 @@ test('Cinema keeps each photo edge to edge, including the next slide and stale i
         return Math.abs(rect.x) < 1 && rect.width === document.documentElement.clientWidth
           && Math.abs(rect.height - rect.width * img.naturalHeight / img.naturalWidth) < 1
       })).toBe(true)
-      if (!position && slide === 1) expect((await photo.boundingBox())?.y).toBeCloseTo(0)
+      if (!position && slide === 1) {
+        const header = await page.locator('.astryx-feed-identity').boundingBox()
+        expect((await photo.boundingBox())?.y).toBeCloseTo(header!.y + header!.height, 0)
+        const fades = await photo.evaluate(img => ['::before', '::after'].map(pseudo => {
+          const style = getComputedStyle(img.parentElement!, pseudo)
+          return style.backgroundImage.includes('linear-gradient') && parseFloat(style.height) > 0 && style.pointerEvents === 'none'
+        }))
+        expect(fades).toEqual([true, true])
+      }
     }
     await checkFrame(0)
     const avatar = page.locator('.astryx-feed-identity [data-slot="child-avatar-image"]')
@@ -1145,6 +1153,22 @@ test('mobile glass navigation can return to classic from Settings', async ({ pag
   await expect(currentTab).toHaveText('Лента')
   await expect(canvas).toBeVisible()
   await expect(canvas).toHaveAttribute('data-aligned', 'true')
+
+  const bar = navigation.locator('.astryx-nav-list')
+  const items = bar.locator('[data-liquid-nav-item]')
+  await expect(items).toHaveCount(5)
+  await expect(items.nth(2)).toHaveAccessibleName('Добавить')
+  const positions = await items.evaluateAll(buttons => buttons.map(button => {
+    const rect = button.getBoundingClientRect()
+    const label = button.querySelector('.nimbus-label')!.getBoundingClientRect()
+    return { center: rect.x + rect.width / 2, labelTop: label.top }
+  }))
+  const bounds = (await bar.boundingBox())!
+  const step = positions[1].center - positions[0].center
+  for (const [index, item] of positions.entries()) {
+    expect(item.center).toBeCloseTo(bounds.x + bounds.width / 2 + (index - 2) * step, 0)
+    expect(item.labelTop).toBeCloseTo(positions[2].labelTop, 0)
+  }
 
   await navigation.getByRole('button', { name: 'Семья', exact: true }).click()
   await expect(currentTab).toHaveText('Семья')
