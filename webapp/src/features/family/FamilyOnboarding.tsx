@@ -304,7 +304,7 @@ export function FamilyOnboarding({
     <main hidden={Boolean(cropPreviewUrl)} className={`${cropPreviewUrl ? 'family-screen child-screen child-edit-v2-screen child-photo-v2-screen' : photoSaved ? 'family-screen child-screen child-photo-saved-v2-screen' : isChildEdit ? 'family-screen child-screen child-edit-v2-screen' : ''} mx-auto flex min-h-screen min-h-dvh max-w-[var(--layout-max-width)] flex-col px-[calc(var(--layout-gutter)+var(--host-inset-left))] pb-[calc(var(--layout-gutter)+var(--host-inset-bottom))] pt-[calc(var(--layout-gutter)+var(--host-inset-top))] pr-[calc(var(--layout-gutter)+var(--host-inset-right))]`}>
       {photoSaved ? null : isChildEdit ? <div className="child-titlebar ui-topbar ds-topbar child-edit-v2-titlebar">
         <button aria-label="Назад к семье" className="family-round-btn ui-round-btn ds-icon-btn child-back-btn" disabled={submitting} onClick={requestCancel} type="button"><Typography aria-hidden="true" as="span" variant="memoryScreen">‹</Typography></button>
-        <Typography className="child-page-title ui-page-title ds-page-title" id="child-onboarding-title" variant="memoryScreen">Редактировать профиль</Typography>
+        <Typography className="child-page-title ui-page-title ds-page-title" id="child-onboarding-title" variant="memoryScreen">Профиль ребёнка</Typography>
         <span aria-hidden="true" className="child-title-action" />
       </div> : <BrandLogo className="w-[148px]" />}
       <section aria-labelledby={photoSaved || isChildEdit ? 'child-onboarding-title' : undefined} className={photoSaved ? 'child-shell' : isChildEdit ? 'child-edit-v2-shell' : 'astryx-child-form mx-auto mt-6 w-full max-w-md pb-10'} data-slot={isChildEdit && !photoSaved ? 'child-profile-editor' : undefined}>
@@ -338,7 +338,7 @@ export function FamilyOnboarding({
               ) : <Typography variant="memoryChild">Фото</Typography>}
             </span>
             </span>
-            <Typography className="child-edit-v2-photo-link" tone="primary" variant="memoryButton">Заменить фотографию</Typography>
+            <Typography className="child-edit-v2-photo-link" tone="primary" variant="memoryButton">Изменить фото</Typography>
             <input
               aria-label="Заменить фотографию ребёнка"
               accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
@@ -350,7 +350,7 @@ export function FamilyOnboarding({
               type="file"
             />
           </label>
-          {displayAvatarUrl ? <Button className="child-edit-v2-crop-link" onClick={openDisplayedAvatarCrop} type="button" variant="ghost">Изменить кадрирование</Button> : null}
+          {displayAvatarUrl ? <Button className="child-edit-v2-crop-link" onClick={openDisplayedAvatarCrop} type="button" variant="ghost">Изменить кадр</Button> : null}
           <Typography as="p" className="ds-meta" variant="memoryMeta">Изменения увидят только участники вашей семьи.</Typography>
         </div> : <label className="astryx-child-photo mt-7 flex cursor-pointer flex-col items-center gap-3" htmlFor="child-avatar">
           {displayAvatarUrl ? <span className="astryx-child-photo-preview relative overflow-hidden rounded-full">
@@ -372,7 +372,7 @@ export function FamilyOnboarding({
             type="file"
           />
         </label>}
-        {photoOnly && displayAvatarUrl ? <Button className="mt-3" onClick={openDisplayedAvatarCrop} type="button" variant="outline">Изменить кадрирование</Button> : null}
+        {photoOnly && displayAvatarUrl ? <Button className="mt-3" onClick={openDisplayedAvatarCrop} type="button" variant="outline">Изменить кадр</Button> : null}
         <FieldError message={formErrors.avatar} />
 
         {isChildEdit ? <div className="child-edit-v2-form">
@@ -393,8 +393,8 @@ export function FamilyOnboarding({
             <legend className="child-edit-v2-section-title ds-section-title"><Typography as="span" style={{ font: 'inherit' }} variant="memoryBody">Пол ребёнка</Typography></legend>
             <div className="child-edit-v2-card surface-raised ds-card ds-card--standard">
               <div className="child-edit-v2-sex">
-                <label><input checked={sex === 'girl'} name="childEditSex" onChange={() => setSex('girl')} type="radio" value="girl" /><span aria-hidden="true" className="child-edit-v2-radio" /><span className="child-edit-v2-sex-copy"><Typography as="strong" variant="memoryChild">Девочка</Typography><Typography as="small" variant="memoryMeta">Используется только в профиле ребёнка</Typography></span></label>
-                <label><input checked={sex === 'boy'} name="childEditSex" onChange={() => setSex('boy')} type="radio" value="boy" /><span aria-hidden="true" className="child-edit-v2-radio" /><span className="child-edit-v2-sex-copy"><Typography as="strong" variant="memoryChild">Мальчик</Typography><Typography as="small" variant="memoryMeta">Используется только в профиле ребёнка</Typography></span></label>
+                <label><input checked={sex === 'girl'} name="childEditSex" onChange={() => setSex('girl')} type="radio" value="girl" /><span aria-hidden="true" className="child-edit-v2-radio" /><span className="child-edit-v2-sex-copy"><Typography as="strong" variant="memoryChild">Девочка</Typography></span></label>
+                <label><input checked={sex === 'boy'} name="childEditSex" onChange={() => setSex('boy')} type="radio" value="boy" /><span aria-hidden="true" className="child-edit-v2-radio" /><span className="child-edit-v2-sex-copy"><Typography as="strong" variant="memoryChild">Мальчик</Typography></span></label>
               </div>
               <FieldError message={formErrors.sex} />
             </div>

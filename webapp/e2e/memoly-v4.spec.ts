@@ -933,6 +933,29 @@ test('photo-only album uses the unified viewer and navigates its loaded slides',
   await expect(activeSlide).toHaveCount(1)
   await expect.poll(() => activeSlide.locator('img').evaluate((image) => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0 && image.getBoundingClientRect().width > 0)).toBe(true)
 })
+test('Cinema family keeps public sharing separate and opens the owner photo picker from the portrait', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/e2e/memoly-v4.harness.html?family=1&role=owner')
+  const invite = page.getByRole('button', { name: 'Пригласить родственника', exact: true })
+  await expect(invite).toBeVisible()
+  await expect(invite.locator('+ button')).toContainText('Поделиться ботом')
+  await page.screenshot({ path: testInfo.outputPath('family-owner.png'), fullPage: true })
+  await page.getByRole('button', { name: 'Открыть участника: Папа' }).click()
+  const portrait = page.getByRole('button', { name: 'Выбрать новое фото профиля' })
+  await expect(portrait).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('family-profile.png'), fullPage: true })
+  const picker = page.waitForEvent('filechooser')
+  await portrait.click()
+  await (await picker).setFiles([])
+  await page.goto('/e2e/memoly-v4.harness.html?family=1&role=viewer')
+  await expect(page.getByRole('button', { name: /Поделиться ботом/ })).toBeVisible()
+  await expect(invite).toHaveCount(0)
+  await page.getByRole('button', { name: 'Открыть участника: Дедушка' }).click()
+  await expect(page.getByRole('heading', { name: 'Дедушка' })).toBeVisible()
+  await expect(portrait).toHaveCount(0)
+  await expect(page.locator('input[type=file]')).toHaveCount(0)
+})
+
 test('owner family child card opens the editor directly with separate avatar actions', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/e2e/memoly-v4.harness.html?family=1&role=owner')
@@ -944,7 +967,7 @@ test('owner family child card opens the editor directly with separate avatar act
   await expect(page.getByRole('radio', { name: /Девочка/ })).toBeChecked()
   await expect(page.getByText('Имя в семье', { exact: true })).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('family-child-editor.png'), fullPage: true })
-  await page.getByRole('button', { name: 'Изменить кадрирование' }).click()
+  await page.getByRole('button', { name: 'Изменить кадр' }).click()
   const cropper = page.getByRole('dialog', { name: 'Редактирование фотографии' })
   await expect(cropper).toBeVisible()
   await expect(cropper.getByRole('slider', { name: 'Масштаб' })).toBeEnabled()
@@ -987,7 +1010,35 @@ async function visibleTextCount(page: import('@playwright/test').Page, text: str
   }, text)
 }
 
-test('mobile glass navigation can return to classic from Appearance', async ({ page }, testInfo) => {
+test('Cinema settings apply a local account accent independently of avatar colors', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await page.goto('/e2e/selected-family-app.harness.html?albums=6&feedPhotos')
+  await startProductionFeed(page)
+  await chooseFeedAction(page, 'Настройки')
+  const sheet = page.getByRole('dialog', { name: 'Настройки' })
+  await expect(sheet).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('family-settings.png'), animations: 'disabled' })
+  await expect(sheet.getByText(/Оформление|Помощь и приватность|Поделиться ботом/)).toHaveCount(0)
+  await expect(sheet.getByText(/только в этом браузере/i)).toBeVisible()
+  const colors = sheet.getByRole('group', { name: 'Цвет акцента' })
+  await expect(colors.getByRole('radio')).toHaveCount(5)
+  const html = page.locator('html')
+  for (const [label, value] of Object.entries({ Оранжевый: 'orange', Розовый: 'pink', Зелёный: 'green', Синий: 'blue', Голубой: 'cyan' })) {
+    const option = colors.getByRole('radio', { name: label })
+    await option.check()
+    await expect(colors.getByText(label, { exact: true })).toBeVisible()
+    await expect(option).toBeChecked()
+    await expect(html).toHaveAttribute('data-cinema-accent', value)
+    await expect(html).toHaveAttribute('data-memoly-theme', 'lavender')
+    expect(await cinemaColor(page, '--cinema-primary')).toBe(await cinemaColor(page, '--cinema-' + value))
+  }
+  await page.reload()
+  await expect(html).toHaveAttribute('data-cinema-accent', 'cyan')
+  await page.evaluate(() => (window as typeof window & { __selectedFamilyChangeAccount: () => void }).__selectedFamilyChangeAccount())
+  await expect(html).toHaveAttribute('data-cinema-accent', 'orange')
+})
+
+test('mobile glass navigation can return to classic from Settings', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 740 })
   await page.addInitScript(() => {
     const blobUniforms = new WeakSet<WebGLUniformLocation>()
@@ -1034,7 +1085,6 @@ test('mobile glass navigation can return to classic from Appearance', async ({ p
   await page.keyboard.press('Escape')
 
   await page.locator('[data-navigation-surface="family"]').getByRole('button', { name: 'Настройки', exact: true }).click()
-  await page.getByRole('button', { name: /^Оформление/ }).click()
   const styleOptions = page.getByRole('group', { name: 'Нижнее меню' })
   const classic = styleOptions.getByRole('button', { name: 'Классическое' })
   const glass = styleOptions.getByRole('button', { name: 'Стекло' })
@@ -1049,7 +1099,6 @@ test('mobile glass navigation can return to classic from Appearance', async ({ p
   await expect(navigation).toHaveAttribute('data-nav-style', 'classic')
 
   await chooseFeedAction(page, 'Настройки')
-  await page.getByRole('button', { name: /^Оформление/ }).click()
   await expect(classic).toHaveAttribute('aria-pressed', 'true')
   await glass.click()
   await page.keyboard.press('Escape')

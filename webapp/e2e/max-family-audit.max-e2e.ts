@@ -473,7 +473,7 @@ test('MAX-FULL: profile avatar uploaded in one family appears in another family 
     await expect.poll(async () => {
       const heading = await targetPage.getByRole('heading', { name: 'Мои семьи' }).isVisible()
       const switcher = await targetPage.getByRole('button', { name: /^(Мои семьи|Сменить семью)$/ }).isVisible()
-      return heading || switcher
+      return heading || switcher || await targetPage.getByRole('button', { name: 'Меню memoLy' }).isVisible()
     }, { timeout: 15_000 }).toBe(true)
   }
   const actorId = 7_700_000 + Math.floor(Math.random() * 100_000)
@@ -1056,8 +1056,9 @@ test('MAX-FULL: owner switches family data while an older feed response is pendi
   await expect(invitePage.locator('[data-navigation-surface="feed"]')).toBeVisible()
   await invitePage.locator('[data-child-header-mode="feed"] .ui-v2-child-identity').click()
   await expect(invitePage.locator('[data-navigation-surface="feed"]')).toBeVisible()
-  await expect(invitePage.getByRole('button', { name: 'Мои семьи' })).toBeVisible()
-  await invitePage.getByRole('button', { name: 'Мои семьи' }).click()
+  await invitePage.getByRole('button', { name: 'Меню memoLy' }).click()
+  await expect(invitePage.getByRole('menuitem', { name: 'Мои семьи' })).toBeVisible()
+  await invitePage.getByRole('menuitem', { name: 'Мои семьи' }).click()
   await expect(invitePage.getByRole('heading', { name: 'Мои семьи' })).toBeVisible({ timeout: 15_000 })
   await expect(invitePage.getByText('Цифра рядом — новые воспоминания для вас')).toHaveCount(0)
   await expect(invitePage.getByText('Близкие рядом, даже на расстоянии')).toHaveCount(0)
@@ -1379,7 +1380,7 @@ test(`MAX-FULL: ${hostSurface} surface creates one invite and can independently 
 })
 }
 
-test('MAX-FULL: sharing the bot from settings opens a public bot link without a family invite', async ({ page }) => {
+test('MAX-FULL: sharing the bot from Family opens a public bot link without a family invite', async ({ page }) => {
   const ownerMaxId = 26_000_000 + Math.floor(Math.random() * 1_000_000)
   const owner = { id: ownerMaxId, first_name: 'Bot share owner' }
   const ownerToken = await signInMax(page, owner)
@@ -1393,7 +1394,7 @@ test('MAX-FULL: sharing the bot from settings opens a public bot link without a 
   await expect(page.getByRole('heading', { name: 'Мои семьи' })).toBeVisible({ timeout: 15_000 })
   await selectFamilyFeed(page, childName, noteBody)
   await page.getByRole('button', { name: 'Семья', exact: true }).click()
-  await page.getByRole('button', { name: 'Настройки', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Пригласить родственника', exact: true }).locator('+ button')).toContainText('Поделиться ботом')
 
   let inviteCreations = 0
   page.on('request', (request) => {
@@ -1480,9 +1481,15 @@ async function persistedSelectedFamilyId(page: import('@playwright/test').Page, 
 async function openFamilyChooser(page: import('@playwright/test').Page) {
   const heading = page.getByRole('heading', { name: 'Мои семьи' })
   const switchFamily = page.getByRole('button', { name: /^(Мои семьи|Сменить семью)$/ })
-  await expect(heading.or(switchFamily).first()).toBeVisible()
+  const menu = page.getByRole('button', { name: 'Меню memoLy' })
+  await expect(heading.or(switchFamily).or(menu).first()).toBeVisible()
   if (await heading.isVisible()) return
-  await switchFamily.click()
+  if (await menu.isVisible()) {
+    await menu.click()
+    await page.getByRole('menuitem', { name: 'Мои семьи' }).click()
+  } else {
+    await switchFamily.click()
+  }
   await expect(heading).toBeVisible()
 }
 

@@ -1,4 +1,5 @@
 import { useState, type PropsWithChildren } from 'react'
+import { CinemaAccent } from '@/features/memoly-ui/CinemaAccent'
 import { NavigationAppearanceContext, type NavigationStyle, type NavigationTab, type TabMotion } from './navigation-appearance-context'
 
 const preferenceKey = 'memoly:navigation-style'
@@ -35,6 +36,7 @@ export function NavigationAppearanceProvider({ children }: PropsWithChildren) {
   }
 
   return <NavigationAppearanceContext.Provider value={{ style, selectStyle, motion, moveIndicator, finishMotion }}>
+    <CinemaAccent />
     {children}
   </NavigationAppearanceContext.Provider>
 }

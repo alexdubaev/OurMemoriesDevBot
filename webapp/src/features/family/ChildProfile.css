@@ -846,6 +846,32 @@
   .child-edit-v2-sex label { min-height: 58px; }
 }
 
+html[data-cinema] .memoly-app-root .child-edit-v2-screen {
+  .child-edit-v2-titlebar { grid-template-columns: 44px minmax(0, 1fr) 44px; }
+  .child-edit-v2-titlebar .child-back-btn { width: 44px; height: 44px; }
+  .child-edit-v2-titlebar .child-page-title { font-size: var(--cinema-section); overflow-wrap: anywhere; }
+  .child-edit-v2-avatar { width: clamp(136px, 48vw, 224px); height: auto; aspect-ratio: 1; }
+  .child-edit-v2-avatar-control:focus-within .child-edit-v2-avatar-image {
+    outline: 2px solid var(--cinema-focus);
+    outline-offset: 3px;
+  }
+  .child-edit-v2-photo-link, .child-edit-v2-label, .child-edit-v2-section-title,
+  .child-edit-v2-sex-copy strong { font-size: var(--cinema-body); line-height: 1.4; }
+  .child-edit-v2-intro p, .child-edit-v2-helper { font-size: var(--cinema-caption); line-height: 1.4; }
+  .child-edit-v2-section-title { color: var(--cinema-text); margin: 14px 0 8px; }
+  .child-edit-v2-field.surface-inset {
+    border-color: var(--cinema-field-border);
+    background: var(--cinema-raised);
+    input { font-size: var(--cinema-body); height: auto; }
+  }
+  .child-edit-v2-sex {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    label { min-height: 48px; }
+    label:has(input:checked) { border-color: var(--cinema-primary); background: var(--cinema-soft); }
+  }
+  .child-edit-v2-shell { padding-bottom: calc(34px + var(--host-inset-bottom, 0px)); }
+}
+
 /* Frozen #childPhoto crop rules, copied from canonical source. */
 .child-crop-v2{
   min-height:calc(100dvh - 72px);

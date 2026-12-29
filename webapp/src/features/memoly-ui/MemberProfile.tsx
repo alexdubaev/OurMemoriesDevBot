@@ -127,10 +127,14 @@ function SelfAccountEditor({ busy, displayName, member, onNameSaved }: { busy: b
   }
 
   return <>
-    <section className="member-profile-hero"><div className="member-profile-avatar-wrap">{avatarUrl ? <AvatarPhoto alt="Фото профиля" className="member-profile-avatar" crop={avatar.data?.avatar?.avatarCrop} src={avatarUrl} /> : <AvatarLetter className="member-profile-avatar" name={familyMemberName(member)} size="xl" />}</div><h2>{familyMemberName(member)}</h2><p>Имя профиля: {displayName || 'Участник семьи'}</p><span className={`member-profile-role-badge${member.isOwner ? ' owner' : ''}`}>{roleLabel(member.role, member.isOwner)}</span></section>
-    <h3 className="member-profile-section-title">Профиль</h3>
     <section aria-label="Профиль" className="member-profile-card member-account-card">
-      <CurrentUserAvatarControls compact displayName={displayName} />
+      <CurrentUserAvatarControls compact displayName={displayName} portrait={avatarUrl
+        ? <AvatarPhoto alt="Фото профиля" className="member-profile-avatar" crop={avatar.data?.avatar?.avatarCrop} src={avatarUrl} />
+        : <AvatarLetter className="member-profile-avatar" name={familyMemberName(member)} size="xl" />}>
+        <h2>{familyMemberName(member)}</h2>
+        <p>Имя профиля: {displayName || 'Участник семьи'}</p>
+        <span className={`member-profile-role-badge${member.isOwner ? ' owner' : ''}`}>{roleLabel(member.role, member.isOwner)}</span>
+      </CurrentUserAvatarControls>
       <form className="member-account-form" noValidate onSubmit={saveName}>
         <label htmlFor="member-account-name">Имя профиля</label>
         <input aria-describedby={hasNameError ? errorId : undefined} aria-invalid={hasNameError} autoComplete="name" disabled={busy || profile.isPending} id="member-account-name" maxLength={80} onChange={(event) => { setName(event.target.value); profile.reset() }} value={name} />

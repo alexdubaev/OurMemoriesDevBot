@@ -5,50 +5,48 @@ import { DrawerDescription, DrawerTitle } from '@/components/ui/drawer'
 import { MemolyBottomSheet } from '@/components/MemolyBottomSheet'
 import { useNavigationAppearance } from '@/components/navigation-appearance-context'
 import { DiagnosticsReportAction } from '@/platform/diagnostics/DiagnosticsReportAction'
-import { getMemolyThemeConfig, MEMOLY_THEMES, useMemolyTheme, type MemolyTheme } from '@/features/theme'
+import { WebpIcon } from '@/components/WebpIcon'
+import { CinemaAccentChoices } from './CinemaAccent'
+import './cinema-family.css'
 import type { HostBridge } from '@/platform/host-bridge'
 
-type SettingsView = 'menu' | 'appearance' | 'help' | 'about'
-export type SettingsSheetProps = { hostBridge: Pick<HostBridge, 'onBack'>; open: boolean; onOpenChange: (open: boolean) => void; returnFocusRef?: RefObject<HTMLElement | null>; canManageFamily: boolean; canOpenInstall?: boolean; installLabel?: string; onOpenInstall?: () => void; onFamilySettings: () => void; onArchive: () => void }
+type SettingsView = 'menu' | 'about'
+export type SettingsSheetProps = { currentUserId: string; hostBridge: Pick<HostBridge, 'onBack'>; open: boolean; onOpenChange: (open: boolean) => void; returnFocusRef?: RefObject<HTMLElement | null>; canManageFamily: boolean; canOpenInstall?: boolean; installLabel?: string; onOpenInstall?: () => void; onFamilySettings: () => void; onArchive: () => void }
 
 /** Canonical settings sheet. Controllers remain outside this presentation surface. */
-export function SettingsSheet({ hostBridge, open, onOpenChange, returnFocusRef, canManageFamily, canOpenInstall = false, installLabel = 'Установить memoLy', onOpenInstall, onFamilySettings, onArchive }: SettingsSheetProps) {
+export function SettingsSheet({ currentUserId, hostBridge, open, onOpenChange, returnFocusRef, canManageFamily, canOpenInstall = false, installLabel = 'Установить memoLy', onOpenInstall, onFamilySettings, onArchive }: SettingsSheetProps) {
   const [view, setView] = useState<SettingsView>('menu')
-  const { theme, setTheme } = useMemolyTheme()
-  const title = view === 'appearance' ? 'Оформление' : view === 'help' ? 'Помощь и приватность' : view === 'about' ? 'О memoLy' : 'Настройки'
+  const title = view === 'about' ? 'О memoLy' : 'Настройки'
   const close = useCallback(() => { setView('menu'); onOpenChange(false) }, [onOpenChange])
   useEffect(() => { if (!open) return undefined; return hostBridge.onBack(() => { if (view !== 'menu') setView('menu'); else close() }) }, [close, hostBridge, open, view])
   return <MemolyBottomSheet onOpenChange={(nextOpen) => { if (!nextOpen) setView('menu'); onOpenChange(nextOpen) }} open={open} returnFocusRef={returnFocusRef}>
     <div className="ml-settings-sheet" data-slot="memoly-settings-sheet" data-view={view}>
       <DrawerTitle className={view === 'menu' ? 'astryx-settings-title' : 'sr-only'}>{title}</DrawerTitle>
-      <DrawerDescription className="sr-only">Настройки оформления и информация о приватности memoLy</DrawerDescription>
-      {view === 'menu' ? <SettingsMenu canManageFamily={canManageFamily} canOpenInstall={canOpenInstall} installLabel={installLabel} onOpenInstall={() => { close(); onOpenInstall?.() }} onAbout={() => setView('about')} onAppearance={() => setView('appearance')} onArchive={() => { close(); onArchive() }} onFamilySettings={() => { close(); onFamilySettings() }} onHelp={() => setView('help')} theme={theme} /> : <div className="ml-settings-subview">
+      <DrawerDescription className="sr-only">Семейный архив, цвет акцента и нижнее меню</DrawerDescription>
+      {view === 'menu' ? <SettingsMenu currentUserId={currentUserId} canManageFamily={canManageFamily} canOpenInstall={canOpenInstall} installLabel={installLabel} onOpenInstall={() => { close(); onOpenInstall?.() }} onAbout={() => setView('about')} onArchive={() => { close(); onArchive() }} onFamilySettings={() => { close(); onFamilySettings() }} /> : <div className="ml-settings-subview">
         <div className="ml-settings-heading"><button aria-label="Назад" className="ml-settings-back" onClick={() => setView('menu')} type="button">‹</button><span className="ml-settings-subview-title">{title}</span><span aria-hidden="true" className="ml-settings-heading-spacer" /></div>
-        {view === 'appearance' ? <AppearanceChoices selected={theme} onSelect={setTheme} /> : null}
-        {view === 'help' ? <HelpPrivacy /> : null}
-        {view === 'about' ? <AboutMemoLy /> : null}
+        <AboutMemoLy />
       </div>}
     </div>
   </MemolyBottomSheet>
 }
 
-export function SettingsMenu({ onAbout, onAppearance, onHelp, onFamilySettings, onArchive, onOpenInstall, canOpenInstall = false, installLabel = 'Установить memoLy', canManageFamily, theme }: { onAbout: () => void; onAppearance: () => void; onHelp: () => void; onFamilySettings: () => void; onArchive: () => void; onOpenInstall?: () => void; canOpenInstall?: boolean; installLabel?: string; canManageFamily: boolean; theme: MemolyTheme }) {
+function SettingsMenu({ currentUserId, onAbout, onFamilySettings, onArchive, onOpenInstall, canOpenInstall = false, installLabel = 'Установить memoLy', canManageFamily }: { currentUserId: string; onAbout: () => void; onFamilySettings: () => void; onArchive: () => void; onOpenInstall?: () => void; canOpenInstall?: boolean; installLabel?: string; canManageFamily: boolean }) {
   return <div className="ml-settings-list ml-sheet-panel--list">
-    <SettingsRow icon="palette" onClick={onAppearance} title="Оформление" subtitle={`Цвет аватаров: ${getMemolyThemeConfig(theme).label}`} />
-    <SettingsRow icon="help-circle" onClick={onHelp} title="Помощь и приватность" subtitle="Ответы, приватность и поддержка" />
     <SettingsRow icon="archive-box" onClick={onArchive} title="Семейный архив" subtitle="Использование приватного хранилища" />
     {canManageFamily ? <SettingsRow icon="pencil" onClick={onFamilySettings} title="Настройки семьи" subtitle="Название и часовой пояс" /> : null}
-    <ShareBotAction />
+    <CinemaAccentChoices key={currentUserId} userId={currentUserId} />
+    <NavigationChoices />
     <SettingsRow icon="circle-info" onClick={onAbout} title="О memoLy" subtitle="Информация о приложении" />
     {canOpenInstall ? <SettingsRow icon="circle-info" onClick={onOpenInstall ?? (() => undefined)} title={installLabel} subtitle="Открыть приложение в браузере или установить" /> : null}
   </div>
 }
 
-function SettingsRow({ icon, onClick, subtitle, title, disabled = false }: { icon: 'palette' | 'help-circle' | 'archive-box' | 'pencil' | 'circle-info' | 'channel'; onClick: () => void; subtitle: string; title: string; disabled?: boolean }) {
-  return <button className="ml-sheet-row" data-settings-row={icon} disabled={disabled} onClick={onClick} type="button"><span className="ml-sheet-row-copy"><strong>{title}</strong><small>{subtitle}</small></span><span aria-hidden="true" className="ml-sheet-row-chevron">›</span></button>
+function SettingsRow({ icon, onClick, subtitle, title, disabled = false }: { icon: 'archive-box' | 'pencil' | 'circle-info' | 'channel'; onClick: () => void; subtitle: string; title: string; disabled?: boolean }) {
+  return <button className="ml-sheet-row" data-settings-row={icon} disabled={disabled} onClick={onClick} type="button"><WebpIcon decorative name={icon} size={22} /><span className="ml-sheet-row-copy"><strong>{title}</strong><small>{subtitle}</small></span><WebpIcon className="ml-sheet-row-chevron" decorative name="chevron" size={18} /></button>
 }
 
-function ShareBotAction() {
+export function ShareBotAction() {
   const [status, setStatus] = useState<'idle' | 'shared' | 'copied' | 'cancelled' | 'failed' | 'unavailable'>('idle')
   const [busy, setBusy] = useState(false)
   const sharing = useRef(false)
@@ -87,28 +85,17 @@ function ShareBotAction() {
   </>
 }
 
-export function AppearanceChoices({ onSelect, selected }: { onSelect: (theme: MemolyTheme) => void; selected: MemolyTheme }) {
+function NavigationChoices() {
   const navigation = useNavigationAppearance()
-  return <div className="ml-theme-choices astryx-theme-choices">
-    {navigation ? <div className="astryx-nav-style-settings">
-      <p>Нижнее меню</p>
-      <div aria-label="Нижнее меню" className="astryx-nav-style-options" role="group">
-        <button aria-pressed={navigation.style === 'glass'} onClick={() => navigation.selectStyle('glass')} type="button">Стекло</button>
-        <button aria-pressed={navigation.style === 'classic'} onClick={() => navigation.selectStyle('classic')} type="button">Классическое</button>
-      </div>
-    </div> : null}
-    <p>Цвет фона аватаров без фотографии</p>
-    <div aria-label="Цвет фона аватаров" className="ml-theme-grid" role="group">
-      {MEMOLY_THEMES.map((theme) => (
-        <button aria-pressed={theme === selected} className="ml-theme-choice" data-theme-choice={theme} key={theme} onClick={() => onSelect(theme)} type="button">
-          <span aria-hidden="true" className="astryx-theme-swatch" data-memoly-theme={theme} />
-          <span className="ml-theme-choice-copy"><strong>{getMemolyThemeConfig(theme).label}</strong></span>
-          <span aria-hidden="true" className="ml-theme-radio-mark" />
-        </button>
-      ))}
+  if (!navigation) return null
+  return <div className="astryx-nav-style-settings">
+    <p>Нижнее меню</p>
+    <div aria-label="Нижнее меню" className="astryx-nav-style-options" role="group">
+      <button aria-pressed={navigation.style === 'glass'} onClick={() => navigation.selectStyle('glass')} type="button">Стекло</button>
+      <button aria-pressed={navigation.style === 'classic'} onClick={() => navigation.selectStyle('classic')} type="button">Классическое</button>
     </div>
   </div>
 }
 
 function HelpPrivacy() { return <div className="ml-settings-copy"><h2>Приватные воспоминания</h2><p>Фото, видео, голосовые и заметки доступны только участникам вашей семьи.</p><p>Роль просмотра позволяет открывать материалы и ставить лайки. Создание, изменение и удаление доступны только участникам с соответствующими правами.</p><p>Служебная аналитика записывает факт активности учётной записи и семьи, а также поверхность приложения: MAX Mini App, PWA или браузер. Эти записи хранятся 100 дней. Этот механизм не собирает содержимое воспоминаний, IP-адрес или user-agent.</p></div> }
-function AboutMemoLy() { return <div className="ml-settings-copy"><h2>memoLy</h2><p>Приватный семейный архив воспоминаний о ребёнке.</p><p>В приложении можно хранить фотографии, видео, голосовые и текстовые заметки для своей семьи.</p><DiagnosticsReportAction /></div> }
+function AboutMemoLy() { return <div className="ml-settings-copy"><h2>memoLy</h2><p>Приватный семейный архив воспоминаний о ребёнке.</p><p>В приложении можно хранить фотографии, видео, голосовые и текстовые заметки для своей семьи.</p><HelpPrivacy /><DiagnosticsReportAction /></div> }

@@ -10,7 +10,7 @@ import { familyChildren, familyMemberName, feedChildSubtitle, InviteFlow, Invite
 import { MemberAvatarImage } from '@/features/avatar'
 import { useMemolyTheme, type MemolyTheme } from '@/features/theme'
 import type { HostBridge } from '@/platform/host-bridge'
-import { SettingsSheet } from './SettingsSheet'
+import { SettingsSheet, ShareBotAction } from './SettingsSheet'
 import { MemberProfile } from './MemberProfile'
 import { FamilySettingsPage } from './FamilySettingsPage'
 import { FamilyArchivePage } from './FamilyArchivePage'
@@ -118,7 +118,7 @@ export function FamilyPresentation({ questions, active = true, familyResponse, h
       {view === 'invite-ready' && inviteReady ? <InviteReady busy={busy} invite={inviteReady} actions={inviteActions} onBack={() => setView('invite')} onClose={() => { onCloseInvite(); goInviteSource() }} onCopy={onCopyInvite} onShare={onShareInvite} /> : null}
     </div>
     {view === 'overview' ? questions : null}
-    <SettingsSheet canManageFamily={canManageFamily} canOpenInstall={canOpenInstall} installLabel={installLabel} hostBridge={hostBridge} onArchive={() => setView('archive')} onFamilySettings={() => setView('family-settings')} onOpenChange={setSettingsOpen} onOpenInstall={onOpenInstall} open={active && settingsOpen} returnFocusRef={active ? settingsTriggerRef : undefined} />
+    <SettingsSheet currentUserId={currentUserId} canManageFamily={canManageFamily} canOpenInstall={canOpenInstall} installLabel={installLabel} hostBridge={hostBridge} onArchive={() => setView('archive')} onFamilySettings={() => setView('family-settings')} onOpenChange={setSettingsOpen} onOpenInstall={onOpenInstall} open={active && settingsOpen} returnFocusRef={active ? settingsTriggerRef : undefined} />
     {canLeaveFamily && view === 'overview' ? <button className="family-leave-action" disabled={busy} onClick={() => setView('leave-confirm')} type="button">Выйти из семьи</button> : null}
   </main>
 }
@@ -126,17 +126,25 @@ export function FamilyPresentation({ questions, active = true, familyResponse, h
 function FamilyOverview({ family, child, childList, canEditChild, onAddChild, onEditChild, renderChildAvatar, childAvatarUrl, childAvatarStatus, members, invites, usage, usageFailed, canInvite, hasError, theme, currentUserId, canManageMaxChannel, maxChannelStatus, maxChannelLoading, maxChannelError, onRetryMaxChannel, onAllFamilies, onOpenChild, onOpenSettings, onOpenInvites, onOpenMember, onInvite, onRefresh, onRefreshUsage }: { family: FamilyResponse['family']; child: FamilyResponse['child']; members: FamilyMemberDto[]; invites: FamilyInviteDto[]; currentUserId: string; usage: { usedBytes: number; quotaBytes: number | null } | null; usageFailed: boolean; canInvite: boolean; hasError: boolean; theme: MemolyTheme; childAvatarUrl: string | null; childAvatarStatus?: 'absent' | 'loading' | 'ready' | 'error'; maxChannelStatus: import('@web-app-demo/contracts').FamilyMaxChannelStatus | null; maxChannelLoading: boolean; maxChannelError: boolean; canManageMaxChannel: boolean; onRetryMaxChannel: () => void; childList: ChildDto[]; canEditChild: boolean; onAddChild?: () => void; onEditChild: (childId: string) => void; renderChildAvatar?: (child: ChildDto) => ReactNode; onAllFamilies?: () => void; onOpenChild?: () => void; onOpenSettings: () => void; onOpenMember: (member: FamilyMemberDto) => void; onOpenInvites: () => void; onInvite: () => void; onRefresh: () => void; onRefreshUsage: () => void }) {
   // R06: with two or more children the header represents the whole family.
   const familyHeader = childList.length >= 2
+  const familyActions = <div className="cinema-family-header">
+    <h1>Семья</h1>
+    {onAllFamilies ? <button className="ui-v2-families-action" onClick={onAllFamilies} type="button">Мои семьи</button> : null}
+    <button aria-label="Настройки" className="ui-v2-settings" onClick={() => onOpenSettings()} type="button">
+      <WebpIcon decorative name="gear" />
+    </button>
+    {!familyHeader ? <p>{family.name}</p> : null}
+  </div>
   return <>
     {familyHeader
-      ? <FamilyHeaderV2 childList={childList} familyName={family.name} mode="family" onAllFamilies={onAllFamilies} onOpenSettings={onOpenSettings} onSelectChild={canEditChild ? onEditChild : undefined} renderChildAvatar={renderChildAvatar} selectChildLabel={(item) => `Редактировать профиль ребёнка: ${item.name}`} theme={theme} />
-      : <ChildHeader childAvatarCrop={child?.avatarCrop ?? null} childAvatarUrl={childAvatarUrl} childAvatarStatus={childAvatarStatus} childName={child?.name ?? 'Ребёнок'} childSubtitle={child ? feedChildSubtitle(child.birthDate, family.timezone) : 'Профиль ребёнка'} mode="family" onAllFamilies={onAllFamilies} onOpenChild={child ? onOpenChild : undefined} onOpenSettings={onOpenSettings} theme={theme} />}
+      ? <FamilyHeaderV2 childList={childList} familyName={family.name} mode="family" feedAction={familyActions} onSelectChild={canEditChild ? onEditChild : undefined} renderChildAvatar={renderChildAvatar} selectChildLabel={(item) => `Редактировать профиль ребёнка: ${item.name}`} theme={theme} />
+      : <ChildHeader childAvatarCrop={child?.avatarCrop ?? null} childAvatarUrl={childAvatarUrl} childAvatarStatus={childAvatarStatus} childName={child?.name ?? 'Ребёнок'} childSubtitle={child ? feedChildSubtitle(child.birthDate, family.timezone) : 'Профиль ребёнка'} mode="family" feedAction={familyActions} onOpenChild={child ? onOpenChild : undefined} theme={theme} />}
     <div className="family-shell family-overview-body">
-    <h1 className="astryx-family-title">{family.name}</h1>
     {hasError ? <div className="family-error"><InlineError onRetry={onRefresh} /></div> : null}
     <FamilyChildrenSection canEdit={canEditChild} childList={childList} onAddChild={onAddChild} onEditChild={onEditChild} renderAvatar={renderChildAvatar} timezone={family.timezone} />
-    <div className="family-section-head"><h2>Ваши близкие</h2><span className="family-count">{formatMemberCount(members.length)}</span></div>
+    <div className="family-section-head"><h2>Близкие</h2><span className="family-count">{formatMemberCount(members.length)}</span></div>
     <div className="family-list">{members.map((member) => <FamilyMemberRow key={member.userId} currentUserId={currentUserId} member={member} onOpen={onOpenMember} />)}</div>
     {canInvite ? <button className="family-invite-btn" onClick={onInvite} type="button"><span aria-hidden="true" className="family-invite-plus">+</span><span>Пригласить родственника</span></button> : null}
+    <ShareBotAction />
     <FamilyMaxChannelCard canManage={canManageMaxChannel} error={maxChannelError} loading={maxChannelLoading} onRetry={onRetryMaxChannel} status={maxChannelStatus} />
     <p className="family-overview-privacy-note">Фото, видео и истории видны только участникам семьи.</p>
     {canInvite ? <button className="family-management-invites-link" onClick={onOpenInvites} type="button"><span><WebpIcon decorative name="info" size={22} /></span><span><strong>Активные приглашения</strong><small>{invites.length === 0 ? 'Нет активных ссылок' : `${invites.length} ${invites.length === 1 ? 'ссылка ожидает' : 'ссылки ожидают'} вступления`}</small></span>{invites.length > 0 ? <b>{invites.length}</b> : null}<span aria-hidden="true">›</span></button> : null}
@@ -157,7 +165,7 @@ function FamilyMemberRow({ member, currentUserId, onOpen }: { member: FamilyMemb
   const displayName = familyMemberName(member)
   const isCurrentUser = member.userId === currentUserId
   const accountName = member.displayName && member.displayName !== displayName ? member.displayName : null
-  return <button aria-label={`Открыть участника: ${displayName}`} className="family-member-row" onClick={() => onOpen(member)} type="button"><MemberAvatarImage userId={member.userId} avatarPath={member.avatarPath} avatarCrop={member.avatarCrop} className="family-member-avatar" name={displayName} size="lg" /><span className="family-member-copy"><strong>{displayName}</strong>{isCurrentUser ? <span>Вы</span> : accountName ? <span>{accountName}</span> : null}</span><span className={`family-role${member.role === 'viewer' && !member.isOwner ? ' viewer' : ''}`}>{roleLabel(member.role, member.isOwner)}</span></button>
+  return <button aria-label={`Открыть участника: ${displayName}`} className="family-member-row" onClick={() => onOpen(member)} type="button"><MemberAvatarImage userId={member.userId} avatarPath={member.avatarPath} avatarCrop={member.avatarCrop} className="family-member-avatar" name={displayName} size="lg" /><span className="family-member-copy"><strong>{displayName}</strong><span>{isCurrentUser ? 'Вы · ' : accountName ? `${accountName} · ` : ''}{roleLabel(member.role, member.isOwner)}</span></span><WebpIcon decorative name="chevron" size={18} /></button>
 }
 
 function formatBytes(value: number) { if (value < 1024 * 1024) return `${Math.round(value / 1024)} КБ`; return `${(value / 1024 / 1024).toFixed(1)} МБ` }
