@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useLayoutEffect, useState, type PropsWithChildren } from 'react'
+import { lazy, Suspense, useLayoutEffect, useState, type PropsWithChildren } from 'react'
 
 import { Typography } from '@/components/typography'
 import { WebpIcon } from '@/components/WebpIcon'
@@ -9,14 +9,13 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, Dia
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CommentComposer } from '@/features/comments'
-import { FamilyGuide } from '@/features/family/FamilyGuide'
-import { VoiceSeek } from '@/features/feed/FeedPage'
-import { ChildFilterChips, EmptyState, InlineError } from '@/features/feed/components'
+import { loadFamilyGuide } from '@/features/family'
+import { ChildFilterChips, EmptyState, InlineError, VoiceSeek } from '@/features/feed'
 import { Postcard } from '@/features/postcards'
 
-import '@/features/memoly-ui/memoly-ui.css'
-import '@/components/ui-v2/shared-skin.css'
-import '@/styles/astryx-surfaces.css'
+import '@/styles/cinema-stories.css'
+
+const FamilyGuide = lazy(async () => ({ default: (await loadFamilyGuide()).FamilyGuide }))
 
 type Controls = { accent: string; role: 'full' | 'viewer' }
 
@@ -135,7 +134,9 @@ export const Family: Story = {
     const [open, setOpen] = useState(false)
     return <>
       <Button onClick={() => setOpen(true)}>Открыть учебную семью</Button>
-      {open && <FamilyGuide closeLabel="Вернуться в каталог" onClose={() => setOpen(false)} role={role} />}
+      {open && <Suspense fallback={null}>
+        <FamilyGuide closeLabel="Вернуться в каталог" onClose={() => setOpen(false)} role={role} />
+      </Suspense>}
     </>
   },
 }

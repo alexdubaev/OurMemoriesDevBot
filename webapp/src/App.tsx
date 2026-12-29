@@ -50,7 +50,7 @@ import { invalidatePrivateChildAvatar } from '@/platform/media/use-private-image
 import { attachControlActivity } from '@/platform/control-activity'
 import { readHostLayout, sameHostLayout, subscribeHostLayoutRefresh, type HostLayoutSnapshot } from '@/platform/host-layout'
 
-import '@/features/auth/components/entry.css'
+import '@/styles/entry.css'
 
 const MaxIntroduction = lazy(loadIntroduction)
 

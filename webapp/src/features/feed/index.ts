@@ -9,7 +9,7 @@ export {
   MemoryCardFrame,
 } from './components'
 export { FeedPresentation, MemoryCardPresentation, type FeedFilter } from './presentation'
-export { FeedPage } from './FeedPage'
+export { FeedPage, VoiceSeek } from './FeedPage'
 export { MemoryActions, MemoryActionsContent, MemoryList, MixedMediaViewer, MemoryMediaScope, PhotoImage } from './FeedPage'
 export { loadMemory } from './api'
 export { feedQueryKeys } from './queries'

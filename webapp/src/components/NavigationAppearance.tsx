@@ -1,5 +1,5 @@
 import { useState, type PropsWithChildren } from 'react'
-import { CinemaAccent } from '@/features/memoly-ui/CinemaAccent'
+import { CinemaAccent } from '@/features/memoly-ui'
 import { NavigationAppearanceContext, type NavigationStyle, type NavigationTab, type TabMotion } from './navigation-appearance-context'
 
 const preferenceKey = 'memoly:navigation-style'
