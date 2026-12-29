@@ -60,9 +60,8 @@
 .wish-compose > .pc-scroll, .wish-library, .wish-library-menu:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; }
 .wish-compose > .pc-scroll > .pc-editor .pc-stage { max-width: min(360px, 43dvh); }
 .wish-compose > .pc-scroll > :last-child, .wish-compose > footer > [role=status] { color: var(--gift-muted); }
-.wish-save { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 8px; }
+.wish-save { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 8px; }
 .gifts-page .wish-save button.gift-button { padding-inline: 6px; }
-.wish-details .gift-card-actions button { flex: 1 1 auto; }
 .wish-details > .pc-scroll { display: grid; grid-template-rows: auto minmax(0,1fr); gap: 10px; overflow: hidden; }
 .wish-details .pc-print { width: min(46%, 17dvh); margin-inline: auto; }
 .wish-details > .pc-scroll > .wish-fields { overflow: auto; overscroll-behavior: contain; scroll-padding-block: 8px; padding: 4px; }
@@ -95,3 +94,54 @@
 .pc-screen.wish-compose > header { grid-template-columns: 44px minmax(0,1fr); }
 .pc-screen.wish-compose > header .wish-switch { display: flex; justify-content: space-between; gap: 6px; padding: 6px 10px; text-align: left; }
 .wish-switch > :last-child { text-decoration: underline; text-underline-offset: .2em; }
+
+.wish-nav, .wish-nav > .gift-link-button, .wish-product-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.wish-nav { justify-content: space-between; }
+.gifts-page .wish-nav > .gift-link-button { padding-inline: 0 8px; }
+.wish-nav [data-astryx-icon="chevron"] { transform: rotate(180deg); }
+.wish-nav + .wish-ready { margin-top: -6px; }
+.wish-ready .pc-print, .wish-preview .pc-print {
+  width: min(100%, 34dvh, 300px);
+  margin-inline: auto;
+}
+.wish-ready .pc-print canvas, .wish-preview .pc-print canvas {
+  border-radius: var(--astryx-radius-control);
+  box-shadow: 0 4px 14px rgb(52 32 12 / 10%);
+}
+.wish-ready > button.pc-primary { min-height: 48px; }
+.wish-ready .wish-fields { gap: 8px; }
+.wish-parties {
+  background: var(--gift-surface);
+  border-radius: var(--astryx-radius-control);
+  border: 1px solid var(--gift-line);
+}
+.wish-parties .wish-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 12px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.wish-row > :first-child { min-width: 0; }
+.wish-row > :last-child { margin-left: auto; }
+.wish-row[aria-expanded=true] > :last-child { transform: rotate(90deg); }
+.wish-row + .wish-row { border-top: 1px solid var(--gift-line); }
+.wish-product-row > button.gift-card-link { flex: 1; min-width: 0; }
+.wish-product-row > .gift-manage-button { align-self: flex-start; }
+.gift-card .wish-fields[data-options=false] > [data-purchase-options],
+.gift-card .wish-fields[data-options=false]:has(> [data-purchase-options]:only-child) { display: none; }
+.wish-fields .wish-section { margin-bottom: -8px; }
+.wish-fields .wish-section > h2 { font-weight: 700; }
+.wish-fields > section:empty { display: none; }
+.wish-save > :only-child { grid-column: 1 / -1; }
+.wish-details .pc-fields textarea::placeholder { color: var(--gift-muted); }
+.wish-compose .pc-tools > button { align-content: start; }

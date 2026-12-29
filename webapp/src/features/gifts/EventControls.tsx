@@ -19,7 +19,7 @@ export function Priority({ value }: { value: GiftPriority }) {
 export function PriorityPicker({ value, onChange, disabled, inherit }: {
   value: GiftPriority | null; onChange: (value: GiftPriority) => void; disabled?: boolean; inherit?: () => void
 }) {
-  return <label className="gift-field"><Text variant="memoryMeta">{inherit ? 'Приоритет на праздник' : 'Приоритет'}</Text>
+  return <label className="gift-field"><Text variant="memoryMeta">{inherit ? 'На этот праздник' : 'Как сильно хочется?'}</Text>
     <select value={value ?? ''} disabled={disabled} onChange={e => e.target.value ? onChange(e.target.value as GiftPriority) : inherit?.()}>
       {inherit && <option value="">Как в общем списке</option>}
       {Object.entries(priorities).map(([id, label]) => <option key={id} value={id}>{label}</option>)}

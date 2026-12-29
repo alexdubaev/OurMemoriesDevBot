@@ -26,13 +26,18 @@
   caret-color: var(--astryx-accent);
 }
 :is(.pc-editor,.pc-actions,.pc-screen) :where(button) { cursor: pointer; }
-.pc-fields .pc-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 158px), 1fr)); }
+.pc-fields .pc-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.pc-fields label { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 520px) {
+  .pc-fields .pc-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 :is(.pc-fields,.pc-actions,.pc-screen) :is(input:not([type="file"],[type="checkbox"]),select,textarea) {
   font-size: 16px;
   max-width: 100%;
   border-color: var(--astryx-line-strong);
 }
-.pc-fields input[type="date"] { min-width: 0; text-align: left; }
+.pc-fields input[type="date"] { min-width: 0; width: 100%; text-align: left; appearance: none; }
+.pc-fields input[type="date"]::-webkit-date-and-time-value { text-align: left; min-height: 1.4em; }
 .pc-row button { width: auto; flex: 1 1 auto; }
 :is(.pc-editor,.pc-actions,.pc-screen) button:disabled { cursor: default; opacity: .55; }
 :is(.pc-editor,.pc-actions,.pc-screen) :focus-visible { outline: 2px solid var(--astryx-focus); outline-offset: 2px; }

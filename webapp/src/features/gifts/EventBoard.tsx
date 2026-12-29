@@ -1,6 +1,7 @@
 import type { GiftEventAction, GiftEventPage } from '@web-app-demo/contracts'
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Typography as Text } from '@/components/typography'
+import { WebpIcon } from '@/components/WebpIcon'
 import { trackWishlist } from '@/features/family'
 import { Postcard, PostcardActions } from '@/features/postcards'
 import { EventEditor } from './EventEditor'
@@ -16,18 +17,19 @@ type Props = {
   onDenied: () => void; onVersion?: (version: number) => void; children?: ReactNode; renderRemove?: (gift: GiftItem) => ReactNode
   renderFamily?: (gift: GiftItem, details: ReactNode, busy: boolean) => ReactNode
 }
-const labels = { draft: 'Черновик', published: 'Опубликовано', closed: 'Закрыто', archived: 'В архиве' }
-const actions = { revoke: 'Отключить приглашение', reissue: 'Перевыпустить приглашение', close: 'Закрыть событие', archive: 'В архив' }
+const labels = { draft: 'Черновик', published: '', closed: 'Праздник завершён', archived: 'В архиве' }
+const actions = { revoke: 'Отключить приглашение', reissue: 'Создать новую ссылку', close: 'Завершить праздник', archive: 'Убрать в архив' }
 type Operation = keyof typeof actions
 type Mutation = Exclude<GiftEventAction, { action: 'open' }>
 type WithoutKey<T> = T extends Mutation ? Omit<T, 'requestId'> : never
 type Command = WithoutKey<Mutation>
 
-function Sharing({ event, busy, perform, edit }: {
+function Sharing({ event, busy, perform, edit, expanded }: {
+  expanded: boolean
   event: SelectedEvent; busy: boolean; perform: (action: Operation) => void; edit: () => void
 }) {
   const [confirm, setConfirm] = useState<Operation>()
-  const [expanded, setExpanded] = useState(true)
+  const [access, setAccess] = useState(false)
   const data = useMemo(() => postcard({ ...event.card, photo: event.photoConsent ? event.card.photo : null }, event.token), [event])
   const open = event.state === 'published'
   const mutable = open || event.state === 'draft'
@@ -36,30 +38,32 @@ function Sharing({ event, busy, perform, edit }: {
   if (open) choices.push('reissue')
   if (mutable) choices.push('close')
   if (event.state !== 'archived') choices.push('archive')
-  return <section className="wish-fields">
-    {(mutable || event.token) && <div className="gift-card-actions">
-      {mutable && <Button kind="primary" disabled={busy} onClick={edit}>Изменить событие</Button>}
-      {event.token && <Button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Свернуть приглашение' : 'Приглашение и QR'}</Button>}
-    </div>}
-    {event.token && expanded && <>
-      <a className="wish-enter" href={data.url} target="_blank" rel="noopener noreferrer"><Text variant="memoryButton">Посмотреть как гость</Text></a>
-      <PostcardActions data={data}/>
-    </>}
-    {open && !event.active && <Text variant="memoryBody">Приглашение отключено. Для гостей понадобится новая ссылка.</Text>}
-    {choices.length > 0 && <details onToggle={e => { if (!e.currentTarget.open) setConfirm(undefined) }}>
-      <summary><Text variant="memoryButton">Управление событием</Text></summary>
-      <div className="wish-fields">{choices.map(action =>
-        <Button key={action} disabled={busy} onClick={() => setConfirm(action)}>{actions[action]}</Button>)}</div>
-    </details>}
+  const options = <section className="wish-fields">
+    {open && <Button disabled={busy} onClick={edit}>Изменить приглашение</Button>}
+    {choices.length > 0 && <Button kind="link" aria-expanded={access} onClick={() => { setConfirm(undefined); setAccess(!access) }}>
+      Ссылка и архив
+    </Button>}
+    {access && !confirm && choices.map(action =>
+      <Button key={action} disabled={busy} onClick={() => setConfirm(action)}>{actions[action]}</Button>)}
     {confirm && <div className="wish-fields">
       <Text variant="memoryBody">{actions[confirm]}? Старая ссылка и QR перестанут работать. Сохранённые изображения останутся у гостей. Договорённости сохранятся для вас.</Text>
-      {(confirm === 'close' || confirm === 'archive') && <Text variant="memoryBody">Изменить или снова открыть событие будет нельзя.</Text>}
+      {(confirm === 'close' || confirm === 'archive') && <Text variant="memoryBody">Позже изменить приглашение или снова открыть его не получится.</Text>}
       <div className="gift-card-actions">
         <Button kind="danger" disabled={busy} onClick={() => { perform(confirm); setConfirm(undefined) }}>Подтвердить</Button>
         <Button disabled={busy} onClick={() => setConfirm(undefined)}>Отмена</Button>
       </div>
     </div>}
   </section>
+  if (event.token) return <>
+    {expanded && <>{options}</>}
+    <PostcardActions data={data} invitation={expanded ? 'options' : 'ready'}/>
+  </>
+  return <div className="wish-fields wish-preview">
+    <Postcard data={data}/>
+    {open && !event.active && <Text variant="memoryBody">Приглашение отключено. Для гостей понадобится новая ссылка.</Text>}
+    {event.state === 'draft' && <Button kind="primary" disabled={busy} onClick={edit}>Продолжить приглашение</Button>}
+    {expanded && <>{options}</>}
+  </div>
 }
 
 export function EventBoard({ source, childName, birthday, birthdayStart, onBirthdayHandled, creating, createBusy, active = true, canEdit,
@@ -70,6 +74,8 @@ export function EventBoard({ source, childName, birthday, birthdayStart, onBirth
   const [issue, setIssue] = useState('')
   const [problemId, setProblemId] = useState('')
   const [suggest, setSuggest] = useState(false)
+  const [optionsOpen, setOptionsOpen] = useState(false)
+  const [partiesOpen, setPartiesOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const controller = useRef<AbortController | null>(null)
   const request = useRef(idempotentRequest())
@@ -118,8 +124,14 @@ export function EventBoard({ source, childName, birthday, birthdayStart, onBirth
       }
       if (command.action !== 'open' || !more) setHistoryOpen(false)
       if (next.gifts[0]) onVersion?.(next.gifts[0].version)
+      if (!more && !collided) {
+        setOptionsOpen(false)
+        setPartiesOpen(false)
+      }
       setPage(next)
-      if (page && !more && !collided && event?.id !== next.event?.id) section.current?.scrollIntoView({ block: 'start' })
+      if (page && !more && !collided && (event?.id !== next.event?.id || command.action === 'save')) {
+        requestAnimationFrame(() => section.current?.scrollIntoView({ block: 'start' }))
+      }
     } catch (error) {
       if (abort.signal.aborted) return
       if ([401, 403, 404, 410].includes(statusOf(error))) {
@@ -166,37 +178,49 @@ export function EventBoard({ source, childName, birthday, birthdayStart, onBirth
       childName={childName} source={source} gifts={list} added={added} onCreate={onCreate}
       more={!!page.nextCursor} onMore={more} busy={busy} issue={issue} save={input => void send(input)} onCancel={() => open(editing.initial?.id)}/>
       : <>
-        {page && page.events.length > 0 && <label className="gift-field">
-          <Text variant="memoryMeta">Показать желания</Text>
-          <select disabled={busy} value={event?.id ?? ''} onChange={e => open(e.target.value || undefined)}>
-            <option value="">Все желания</option>
-            {current.length > 0 && <optgroup label="События">{current.map(item =>
-              <option key={item.id} value={item.id}>{item.title} · {new Date(item.date).toLocaleDateString('ru-RU', { timeZone: 'UTC' })}{item.state === 'draft' ? ' · Черновик' : ''}</option>)}</optgroup>}
-            {archived.length > 0 && <optgroup label="Архив">{archived.map(item =>
-              <option key={item.id} value={item.id}>{item.title} · {new Date(item.date).toLocaleDateString('ru-RU', { timeZone: 'UTC' })}</option>)}</optgroup>}
-          </select>
-        </label>}
+        {page && !event && !creating && page.events.length > 0 && <div className="wish-parties">
+          <button type="button" className="wish-row" aria-expanded={partiesOpen} disabled={busy}
+            onClick={() => setPartiesOpen(!partiesOpen)}>
+            <WebpIcon name="calendar" decorative size={20}/>
+            <Text variant="memoryBodyMedium">Мои приглашения</Text>
+            <WebpIcon name="chevron" decorative size={16}/>
+          </button>
+          {partiesOpen && [...current, ...archived].map(item =>
+            <button type="button" className="wish-row" disabled={busy} key={item.id} value={item.id} onClick={e => open(e.currentTarget.value)}>
+              <Text variant="memoryBodyMedium">{item.title}</Text>
+              <Text variant="memoryCaption">{[new Date(item.date).toLocaleDateString('ru-RU', {
+                timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric',
+              }), labels[item.state]].filter(Boolean).join(' · ')}</Text>
+              <WebpIcon name="chevron" decorative size={16}/>
+            </button>)}
+        </div>}
         {page && !event && !creating && canEdit && <div className="wish-toolbar">
           <Button kind="primary" disabled={busy || createBusy} onClick={onCreate}>Добавить подарок</Button>
-          {(source || !page.events.length) && <Button disabled={busy || createBusy} onClick={() => begin(null)}>Создать событие</Button>}
+          {(source || !page.events.length) && <Button disabled={busy || createBusy} onClick={() => begin(null)}>Пригласить гостей</Button>}
         </div>}
         {event && <>
-          <Text as="h2" variant="memoryEmptyTitle">{event.title}</Text>
-          <Text variant="memoryCaption">{labels[event.state]} · {new Date(event.date).toLocaleDateString('ru-RU', { timeZone: 'UTC' })} · {event.timezone} · Желаний {event.count}</Text>
-          {canEdit ? <Sharing key={event.id + event.version} event={event} busy={busy} edit={() => begin(event)}
+          <div className="wish-nav">
+            <button className="gift-link-button" type="button" disabled={busy} onClick={() => open()}>
+              <WebpIcon name="chevron" decorative size={16}/><Text variant="memoryButton">Основной список</Text>
+            </button>
+            {canEdit && event.state !== 'archived' && <button type="button" className="gift-manage-button" aria-label={optionsOpen ? 'Закрыть меню приглашения' : 'Ещё о приглашении'}
+              disabled={busy} aria-expanded={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)}>
+              <WebpIcon name={optionsOpen ? 'close' : 'more'} decorative/>
+            </button>}
+          </div>
+          {labels[event.state] && <Text variant="memoryBodyMedium">{labels[event.state]}</Text>}
+          {canEdit ? <Sharing key={event.id + event.version} event={event} expanded={optionsOpen} busy={busy} edit={() => begin(event)}
             perform={action => void send({ action, eventId: event.id, expectedVersion: event.version })}/>
-            : <Postcard data={postcard(event.card)}/>}
-          {suggest && <div className="gift-card-actions">
-            <a className="wish-enter" href="/?max=1" onClick={() => trackWishlist('archive', 'free')}><Text variant="memoryButton">Начать семейную историю</Text></a>
-            <Button kind="link" onClick={() => { setSuggest(false); trackWishlist('decline', 'free') }}>Не сейчас</Button>
-          </div>}
+            : <div className="wish-preview"><Postcard data={postcard(event.card)}/></div>}
         </>}
         {page && !event && children}
         {issue && !list.some(gift => gift.id === problemId) && <Text role="alert" variant="memoryBody">{issue}</Text>}
         {busy && !page && <Text variant="memoryBody">Открываем список…</Text>}
         <div className="gift-card-actions wish-section">
-          <Text as="h2" variant="memoryBodyMedium">{event ? 'Желания на праздник' : 'Подарки'}</Text>
-          <Button kind="link" disabled={busy} onClick={() => open(event?.id)}>Обновить</Button>
+          <Text as="h2" variant="memoryBodyMedium">{event ? 'Подарки к празднику' : 'Подарки'}</Text>
+          <button type="button" className="gift-manage-button" aria-label="Обновить подарки" disabled={busy} onClick={() => open(event?.id)}>
+            <WebpIcon name="retry" decorative size={18}/>
+          </button>
         </div>
         {page && <>
           {!list.length && <Text variant="memoryBody">{event ? 'В этом событии пока нет желаний.' : 'Здесь появятся первые желания.'}</Text>}
@@ -205,6 +229,10 @@ export function EventBoard({ source, childName, birthday, birthdayStart, onBirth
             <Button aria-expanded={historyOpen} onClick={() => setHistoryOpen(!historyOpen)}>Подарено ({history.length})</Button>
             {historyOpen && <ul className="gifts-list">{history.map(render)}</ul>}
           </>}
+          {event && suggest && <div className="gift-card-actions">
+            <a className="wish-enter" href="/?max=1" onClick={() => trackWishlist('archive', 'free')}><Text variant="memoryButton">Начать семейную историю</Text></a>
+            <Button kind="link" onClick={() => { setSuggest(false); trackWishlist('decline', 'free') }}>Не сейчас</Button>
+          </div>}
           {page.nextCursor && <Button disabled={busy} onClick={more}>Показать ещё</Button>}
         </>}
       </>}

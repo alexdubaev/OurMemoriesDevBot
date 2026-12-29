@@ -2,7 +2,7 @@ import '../src/production.css'
 import { createRoot } from 'react-dom/client'
 import { useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { GiftDto } from '@web-app-demo/contracts'
+import type { GiftDto, GiftEventAction } from '@web-app-demo/contracts'
 import { AuthContext } from '@/features/auth'
 import type { AuthContextValue } from '@/features/auth'
 import App from '@/App'
@@ -30,6 +30,7 @@ const giftId = '88888888-8888-4888-8888-888888888888'
 const giftPhotoId = '99999999-9999-4999-8999-999999999999'
 const giftFixture = { id: giftId, childId, title: 'Конструктор', url: 'https://shop.example/item', price: '2500 ₽', photoMediaId: giftPhotoId, createdBy: { userId, name: 'Synthetic owner' }, reservation: null, version: 1, createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z' }
 let currentGift: GiftDto = giftFixture
+const parties = new Map<string, Extract<GiftEventAction, { action: 'save' }>>()
 const createdGifts: GiftDto[] = []
 const giftEvidence = { shareBodies: [] as Array<Record<string, unknown>>, metadataRequests: [] as Array<{ familyId: string; url: string }>, uploadReservations: [] as Array<{ purpose: string; contentType: string; byteSize: number; uploadId: string; assetId: string }>, uploadBytes: [] as Array<{ size: number; type: string; name: string }>, finalizedUploads: [] as string[], createBodies: [] as Array<Record<string, unknown>>, updateBodies: [] as Array<Record<string, unknown>> }
 const albums = params.has('albums') ? albumFixture(familyId, childId, userId, params) : null
@@ -180,11 +181,21 @@ const transport = {
       return schema.parse({ gift: created })
     }
     if (path === `/api/v1/gift-events/${familyId}`) {
-      const body = options?.body as { childId: string }
+      const body = options?.body as GiftEventAction
+      if (body.action === 'save' && body.childId) parties.set(body.childId, body)
+      const saved = body.childId && parties.get(body.childId)
+      const summary = saved && {
+        id: '76555555-5555-4555-8555-555555555555', title: saved.card.title, date: saved.card.date,
+        version: 1, state: saved.publish ? 'published' : 'draft', active: saved.publish, count: saved.items.length,
+      }
+      const event = saved && summary && (body.action === 'save' || body.eventId === summary.id)
+        ? { ...summary, card: saved.card, items: saved.items, timezone: family.timezone,
+          token: saved.publish ? 'P'.repeat(43) : null, photoConsent: saved.photoConsent }
+        : null
       const familyGift = body.childId === secondChild.id
         ? { ...giftFixture, id: '87555555-5555-4555-8555-555555555555', childId: secondChild.id, title: 'Паровоз' } : currentGift
       const { id, title, url, price, version } = familyGift
-      return schema.parse({ event: null, events: [], nextCursor: null, gifts: [{
+      return schema.parse({ event, events: summary ? [summary] : [], nextCursor: null, gifts: [{
         id, title, url, price, version, status: 'free', plan: null, priority: 'normal', basePriority: 'normal',
         familyGift, freePhoto: null, pledges: [], mine: null,
       }] })
