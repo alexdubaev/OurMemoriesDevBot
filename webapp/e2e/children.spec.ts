@@ -12,6 +12,43 @@ import { jpegImage, pngImage } from './helpers/images'
 const screenshotDir = 'test-results/children-tags'
 const crop = { x: 0, y: 0, width: 1, height: 1 }
 
+test('a family invitation takes precedence over first welcome, including retry and a revoked link', async ({ page }) => {
+  const token = 'A'.repeat(43)
+  let previews = 0
+  await page.route('**/api/v1/**', route => {
+    const request = route.request()
+    switch (new URL(request.url()).pathname) {
+      case '/api/v1/auth/refresh': return route.fulfill({ json: { accessToken: 'synthetic' } })
+      case '/api/v1/auth/me': return route.fulfill({ json: {
+        user: { id: randomUUID(), email: null, displayName: null, role: 'user', createdAt: '2026-10-01T00:00:00.000Z' },
+        externalIdentityProvider: 'max',
+      } })
+      case '/api/v1/activity': return route.fulfill({ status: 204 })
+      case '/api/v1/me/welcome/claim': return route.fulfill({ json: { showWelcome: true } })
+      case '/api/v1/invites/preview':
+        expect(request.postDataJSON()).toEqual({ token })
+        if (++previews === 1) return route.abort('failed')
+        return route.fulfill({ status: 410, json: { error: { code: 'INVITE_REVOKED', message: 'Revoked', requestId: randomUUID() } } })
+      case '/api/v1/me/families': return route.fulfill({ json: {
+        version: 1, ownFamilyId: null, ownFamilyStatus: null, canCreateOwnFamily: true, items: [], nextCursor: null,
+      } })
+      default: throw new Error('Unexpected family entry request')
+    }
+  })
+  await page.goto('/?invite=' + token)
+  const retry = page.getByRole('button', { name: 'Повторить' })
+  const splash = page.locator('[data-slot="welcome-splash"]')
+  await expect(splash.or(retry)).toBeVisible()
+  await expect(splash).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Приглашение недоступно' })).toBeVisible()
+  await retry.click()
+  await expect(page.getByRole('heading', { name: 'Приглашение отозвано' })).toBeVisible()
+  await expect(retry).toHaveCount(0)
+  await page.getByRole('button', { name: 'Мои семьи' }).click()
+  await expect(page.getByRole('heading', { name: 'Пока здесь нет семей' })).toBeVisible()
+  expect(previews).toBe(2)
+})
+
 test('a family with two children: filters, add from a child, tags on one photo, a tag conflict, albums by child', async ({ page }) => {
   const seeded = await startFamily(page)
   const { familyId, headers } = seeded

@@ -2,7 +2,7 @@ import '../src/production.css'
 import { createRoot } from 'react-dom/client'
 import { useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { GiftDto, GiftEventAction } from '@web-app-demo/contracts'
+import type { CommentDto, GiftDto, GiftEventAction, MemoryReaction } from '@web-app-demo/contracts'
 import { AuthContext } from '@/features/auth'
 import type { AuthContextValue } from '@/features/auth'
 import App from '@/App'
@@ -34,6 +34,59 @@ const parties = new Map<string, Extract<GiftEventAction, { action: 'save' }>>()
 const createdGifts: GiftDto[] = []
 const giftEvidence = { shareBodies: [] as Array<Record<string, unknown>>, metadataRequests: [] as Array<{ familyId: string; url: string }>, uploadReservations: [] as Array<{ purpose: string; contentType: string; byteSize: number; uploadId: string; assetId: string }>, uploadBytes: [] as Array<{ size: number; type: string; name: string }>, finalizedUploads: [] as string[], createBodies: [] as Array<Record<string, unknown>>, updateBodies: [] as Array<Record<string, unknown>> }
 const albums = params.has('albums') ? albumFixture(familyId, childId, userId, params) : null
+// Opt in only on the local demo server with native MP4 range responses.
+const videoDemo = params.has('cinemaDemo') && params.get('cinemaVideos')
+const videoPosters = new Map<string, { width: number; height: number }>()
+
+// Match the 80 px corner markers of both local MP4 fixtures without loading a video before play.
+async function videoPoster({ width, height }: { width: number; height: number }) {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const context = canvas.getContext('2d')!
+  context.fillStyle = '#fdfd00'
+  context.fillRect(0, 0, width, height)
+  const size = 80
+  for (const [color, x, y] of [
+    ['#fd0000', 0, 0], ['#0000fe', width - size, 0],
+    ['#007f00', 0, height - size], ['#7f007e', width - size, height - size],
+  ] as const) {
+    context.fillStyle = color
+    context.fillRect(x, y, size, size)
+  }
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(value => value ? resolve(value) : reject(new Error('Cannot create video poster')), 'image/webp', 1)
+  })
+  return new Response(blob)
+}
+
+if (videoDemo && albums) {
+  const feed = albums.feedMemories
+  const video = (index: number) => {
+    const portrait = index % 2 === 1
+    const id = `a8000000-0000-4000-8000-00000000000${index}`
+    const path = `/api/v1/families/${familyId}/media/${id}/content`
+    const previewPath = path + '?variant=preview'
+    const dimensions = portrait ? { width: 360, height: 640 } : { width: 640, height: 360 }
+    videoPosters.set(previewPath, dimensions)
+    return {
+      id, source: 'private_storage' as const, kind: 'video' as const,
+      ...dimensions,
+      durationMs: 2000, renditionStatus: 'ready' as const, waveform: null,
+      previewPath, displayPath: null, playbackPath: path + '?variant=playback', originalDownloadPath: path + '?variant=original',
+    }
+  }
+  const portrait = { ...feed[0]!, id: 'a8100000-0000-4000-8000-000000000001', kind: 'video' as const, attachments: [video(1)], body: 'Вертикальное видео' }
+  const landscape = { ...feed[1]!, id: 'a8100000-0000-4000-8000-000000000002', kind: 'video' as const, attachments: [video(2)], body: 'Горизонтальное видео' }
+  const group = {
+    ...feed[2]!, id: 'a8100000-0000-4000-8000-000000000003', kind: 'media' as const, body: 'Видео и фото вместе',
+    attachments: [video(4), video(3), feed[3]!.attachments[0]!, feed[2]!.attachments[0]!],
+  }
+  if (videoDemo === 'portrait') feed.unshift(portrait)
+  else if (videoDemo === 'landscape') feed.unshift(landscape)
+  else if (videoDemo === 'mixed') feed.unshift(group)
+  else feed.splice(3, 0, portrait, landscape, group)
+}
 const welcomeClaimKey = `__selected-family-welcome-claimed:${userId}`
 const user: NonNullable<AuthContextValue['user']> = { id: userId, email: null, displayName: 'Synthetic owner', role: 'user', theme: 'lavender', createdAt: '2026-10-01T00:00:00.000Z' }
 const secondUser = { ...user, id: secondUserId }
@@ -110,6 +163,9 @@ Object.assign(window, {
 const nativeFetch = window.fetch.bind(window)
 window.fetch = (async (input, init) => {
   const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, location.href)
+  if (videoDemo && url.origin === location.origin && url.pathname === `/api/v1/families/${familyId}/media/playback-session`) {
+    return Response.json({})
+  }
   if (url.pathname.startsWith('/e2e/gift-upload/')) {
     const body = init?.body
     if (body instanceof Blob) giftEvidence.uploadBytes.push({ size: body.size, type: body.type, name: body instanceof File ? body.name : '' })
@@ -118,8 +174,67 @@ window.fetch = (async (input, init) => {
   return nativeFetch(input, init)
 }) as typeof window.fetch
 
+// Standalone preview only. Nothing here reaches a backend or survives a reload.
+const demoComments = new Map<string, CommentDto[]>()
+const demoRequests = new Map<string, CommentDto>()
+const demoSummary = (memoryId: string) => ({
+  memoryId, count: demoComments.get(memoryId)?.length ?? 0, capabilities: { read: true, create: true },
+})
+
+function previewDiscussion(path: string, options?: HttpRequestOptions) {
+  const prefix = `/api/v1/families/${familyId}/memories/`
+  if (!params.has('cinemaDemo') || !path.startsWith(prefix)) return
+  const [memoryId, action, id] = path.slice(prefix.length).split('?')[0].split('/')
+  const method = options?.method ?? 'GET'
+  if (memoryId === 'comment-summaries') {
+    const { memoryIds } = options?.body as { memoryIds: string[] }
+    return { items: memoryIds.map(demoSummary) }
+  }
+  const memory = albums?.feedMemories.find((item) => item.id === memoryId)
+  if (!memory) return
+  if (action === 'reaction' && method === 'PUT') {
+    const { reaction } = options?.body as { reaction: MemoryReaction | null }
+    memory.currentUserReaction = reaction
+    memory.reactionCounts = reaction ? { [reaction]: 1 } : {}
+    memory.likes = { likedByMe: reaction === 'heart', count: reaction ? 1 : 0 }
+    return { currentUserReaction: reaction, reactionCounts: memory.reactionCounts, likes: memory.likes }
+  }
+  if (action !== 'comments') return
+  const comments = demoComments.get(memoryId) ?? []
+  demoComments.set(memoryId, comments)
+  if (method === 'GET') return { items: comments.slice(0, 20), nextCursor: null, summary: demoSummary(memoryId) }
+  const now = new Date().toISOString()
+  if (method === 'POST') {
+    const key = memoryId + ':' + (new Headers(options?.headers).get('Idempotency-Key') ?? crypto.randomUUID())
+    let comment = demoRequests.get(key)
+    if (!comment) {
+      comment = { id: crypto.randomUUID(), memoryId, familyId, body: (options?.body as { body: string }).body,
+        author: { id: userId, name: 'Папа', avatarPath: null, avatarCrop: null }, createdAt: now, updatedAt: now,
+        version: 1, capabilities: { edit: true, delete: true } }
+      comments.unshift(comment)
+      demoRequests.set(key, comment)
+    }
+    return { comment, summary: demoSummary(memoryId) }
+  }
+  const index = comments.findIndex((comment) => comment.id === id)
+  if (index < 0) throw new ApiRequestError(404, 'NOT_FOUND', 'Comment not found')
+  if (method === 'DELETE') {
+    comments.splice(index, 1)
+    return { deletedId: id, summary: demoSummary(memoryId) }
+  }
+  if (method === 'PATCH') {
+    const comment = comments[index]
+    comment.body = (options?.body as { body: string }).body
+    comment.version += 1
+    comment.updatedAt = now
+    return { comment, summary: demoSummary(memoryId) }
+  }
+}
+
 const transport = {
   request: async (path: string, schema: { parse: (value: unknown) => unknown }, options?: HttpRequestOptions) => {
+    const preview = previewDiscussion(path, options)
+    if (preview) return schema.parse(preview)
     if (albums) {
       try { const response = await albums.request(path, options); if (response.handled) return schema.parse(response.value) }
       catch (reason) {
@@ -234,6 +349,8 @@ const transport = {
   },
   raw: async (path: string) => {
     rawPaths.push(path)
+    const poster = videoPosters.get(path)
+    if (poster) return videoPoster(poster)
     const albumImage = await albums?.raw(path)
     if (albumImage) return albumImage
     if ((child.avatarMediaId && path.startsWith(`/api/v1/families/${familyId}/media/${child.avatarMediaId}/content?variant=display`)) || path.startsWith(`/api/v1/families/${secondFamilyId}/media/${secondChild.avatarMediaId}/content?variant=display`)) {
@@ -244,7 +361,7 @@ const transport = {
       if (delay > 0) await new Promise((resolve) => window.setTimeout(resolve, delay))
       timeline.push({ stage: 'fetch:ready', at: performance.now(), url: path })
     }
-    const response = await fetch(memolyV4ReferenceImages['portrait-girl'].dataUrl)
+    const response = await fetch(params.has('cinemaDemo') ? '/assets/max-demo/autumn.webp' : memolyV4ReferenceImages['portrait-girl'].dataUrl)
     return new Response(await response.blob(), { status: 200, headers: { 'Content-Type': response.headers.get('Content-Type') ?? 'image/svg+xml' } })
   },
 } as unknown as AuthenticatedTransport

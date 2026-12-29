@@ -322,11 +322,8 @@ test('MAX invited viewer sees existing note, photo album and voice history after
   guestPage.on('request', (request) => { if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/accept')) guideAcceptRequests += 1 })
   const guestAuthPromise = guestPage.waitForResponse((response) => response.url().endsWith('/api/v1/auth/max') && response.ok())
   await guestPage.goto('/')
-  await guestPage.getByRole('button', { name: 'Продолжить' }).click()
-  await expect(guestPage.getByRole('heading', { name: 'Вас приглашают в семью' })).toBeVisible({ timeout: 15_000 })
+  await expectInviteReady(guestPage)
   await expect(guestPage.getByText('Prejoin feed note')).toHaveCount(0)
-  await expect(guestPage.getByRole('heading', { name: 'Пример семейного альбома' })).toHaveCount(0)
-  await expect(guestPage.getByRole('button', { name: 'Посмотреть пример и инструкцию' })).toHaveCount(0)
   const guestAuth = await guestAuthPromise
   const guestToken = ((await guestAuth.json()) as { accessToken: string }).accessToken
   const unpublished = await guestPage.request.get(`/api/v1/families/${family.family.id}/memories`, { headers: { Authorization: `Bearer ${guestToken}` } })
@@ -343,7 +340,10 @@ test('MAX invited viewer sees existing note, photo album and voice history after
   await expect(guestPage.getByRole('button', { name: 'Как пользоваться memoLy', exact: true })).toHaveCount(0)
   await guestPage.getByRole('button', { name: 'Лента', exact: true }).click()
   await expect(guestPage.getByRole('button', { name: 'Воспроизвести голосовое' })).toBeVisible()
-  await expect(guestPage.getByRole('region', { name: 'Профиль ребёнка', exact: true }).getByRole('img')).toBeVisible()
+  const childAvatar = guestPage.getByRole('region', { name: 'Профиль ребёнка', exact: true }).locator('img[data-slot="child-avatar-image"]')
+  await expect(childAvatar).toBeVisible()
+  await expect(childAvatar).toHaveAccessibleName('Аватар Feed child')
+  await expect.poll(() => childAvatar.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true)
   const feed = await guestPage.request.get(`/api/v1/families/${family.family.id}/memories`, { headers: { Authorization: `Bearer ${guestToken}` } })
   expect(feed.status()).toBe(200)
   expect((await feed.json() as { items: Array<{ id: string }> }).items.map((item) => item.id)).toEqual(expect.arrayContaining([
@@ -401,10 +401,7 @@ test('MAX-FULL: member avatar directory updates an already-open family and comme
     Object.defineProperty(window, 'WebApp', { configurable: true, value: { initData: data, version: '1.0', platform: 'android', colorScheme: 'light', ready() {}, initDataUnsafe: {} } })
   }, signedMaxInitData({ id: ownerId + 1, first_name: 'Avatar viewer' }, randomUUID(), `invite_${invite}`))
   await viewerPage.goto('/')
-  await viewerPage.getByRole('button', { name: 'Продолжить' }).click()
   await expectInviteReady(viewerPage)
-  await expect(viewerPage.getByRole('button', { name: 'Присоединиться' })).toBeVisible({ timeout: 15_000 })
-  await expect(viewerPage.getByRole('heading', { name: 'Вас приглашают в семью' })).toBeVisible({ timeout: 15_000 })
   await viewerPage.getByRole('button', { name: 'Присоединиться' }).click()
   await expect(viewerPage.getByText('Avatar sync note', { exact: true })).toBeVisible({ timeout: 15_000 })
   await viewerPage.getByRole('button', { name: 'Семья' }).click()
@@ -473,7 +470,7 @@ test('MAX-FULL: profile avatar uploaded in one family appears in another family 
     await expect.poll(async () => {
       const heading = await targetPage.getByRole('heading', { name: 'Мои семьи' }).isVisible()
       const switcher = await targetPage.getByRole('button', { name: /^(Мои семьи|Сменить семью)$/ }).isVisible()
-      return heading || switcher
+      return heading || switcher || await targetPage.getByRole('button', { name: 'Меню memoLy' }).isVisible()
     }, { timeout: 15_000 }).toBe(true)
   }
   const actorId = 7_700_000 + Math.floor(Math.random() * 100_000)
@@ -759,9 +756,7 @@ test('MAX owner retries a lost invite response with one idempotency key and invi
   }, signedMaxInitData({ id: ownerMaxId + 1, first_name: 'MAX invited viewer' }, randomUUID(), `invite_${committedRawToken}`))
   const guestAuthResponsePromise = guestPage.waitForResponse((response) => response.url().endsWith('/api/v1/auth/max') && response.ok())
   await guestPage.goto('/')
-  await guestPage.getByRole('button', { name: 'Продолжить' }).click()
   await expectInviteReady(guestPage)
-  await expect(guestPage.getByRole('heading', { name: 'Вас приглашают в семью' })).toBeVisible({ timeout: 15_000 })
   await expect(guestPage.getByText(/До вступления семейные фотографии/)).toBeVisible()
   const authResponse = await guestAuthResponsePromise
   const guestToken = (await authResponse.json()).accessToken
@@ -884,8 +879,7 @@ test('MAX user can leave a terminal unavailable invitation and continue to My Fa
     Object.defineProperty(window, 'WebApp', { configurable: true, value: { initData: data, version: '1.0', platform: 'android', colorScheme: 'light', ready() {}, initDataUnsafe: {} } })
   }, signedMaxInitData({ id: maxId, first_name: 'MAX terminal invite' }, randomUUID(), `invite_${'x'.repeat(43)}`))
   await page.goto('/')
-  await page.getByRole('button', { name: 'Продолжить' }).click()
-  await expect(page.getByRole('heading', { name: 'Приглашение недоступно' })).toBeVisible({ timeout: 15_000 })
+  await expectInviteUnavailable(page)
   await page.getByRole('button', { name: 'Мои семьи' }).click()
   await expect(page.getByRole('heading', { name: 'Мои семьи' })).toBeVisible({ timeout: 15_000 })
   await expect(page.getByRole('button', { name: 'Создать свою семью' })).toBeVisible()
@@ -972,13 +966,12 @@ test('MAX-FULL: documented invite launch retries invite authentication failure a
   expect(familyCreates).toBe(0)
   await launchPage.getByRole('button', { name: 'Повторить' }).click()
 
-  await expect(launchPage.getByRole('heading', { name: 'Приглашение недоступно' })).toBeVisible({ timeout: 15_000 })
+  await expectInviteUnavailable(launchPage)
   await expect(launchPage.getByText('Recipient incomplete family')).toHaveCount(0)
   await expect(launchPage.getByRole('button', { name: 'Создать свою семью' })).toHaveCount(0)
   expect(previewRequests).toHaveLength(1)
   await launchPage.getByRole('button', { name: 'Повторить' }).click()
   await expectInviteReady(launchPage)
-  await expect(launchPage.getByRole('heading', { name: 'Вас приглашают в семью' })).toBeVisible({ timeout: 15_000 })
   expect(previewRequests).toHaveLength(2)
   const authenticatedMe = await cookieAuthenticatedMe(launchPage)
   expect(authenticatedMe.user.id).toBe(recipientAppUserId)
@@ -1016,13 +1009,12 @@ test('MAX-FULL: malformed invite intent stays on the invitation issue flow inste
     Object.defineProperty(window, 'WebApp', { configurable: true, value: { initData: data, version: '1.0', platform: 'android', colorScheme: 'light', ready() {}, initDataUnsafe: {} } })
   }, signedMaxInitData({ id: maxId, first_name: 'MAX malformed invite' }, randomUUID(), null))
   await page.goto('/?WebAppStartParam=invite_short')
-  await page.getByRole('button', { name: 'Продолжить' }).click()
-  await expect(page.getByRole('heading', { name: 'Приглашение недоступно' })).toBeVisible({ timeout: 15_000 })
+  await expectInviteUnavailable(page)
   await expect(page.getByRole('button', { name: 'Создать свою семью' })).toHaveCount(0)
   expect(familyCreates).toBe(0)
 
   await page.goto(`/?WebAppStartParam=&startapp=invite_${'m'.repeat(43)}`)
-  await expect(page.getByRole('heading', { name: 'Приглашение недоступно' })).toBeVisible({ timeout: 15_000 })
+  await expectInviteUnavailable(page)
   await expect(page.getByRole('button', { name: 'Создать свою семью' })).toHaveCount(0)
   expect(familyCreates).toBe(0)
   expect(invitePreviews).toBe(0)
@@ -1044,20 +1036,29 @@ test('MAX-FULL: owner switches family data while an older feed response is pendi
   expect(inviteResponse.status()).toBe(201)
   const rawInvite = (await inviteResponse.json() as { rawToken: string }).rawToken
 
-  const inviteContext = await browser.newContext()
+  const inviteContext = await browser.newContext({ hasTouch: true })
   const invitePage = await inviteContext.newPage()
   await signInMax(invitePage, { id: actorId, first_name: 'MAX family owner' }, `invite_${rawInvite}`)
   await expectInviteReady(invitePage)
-  await expect(invitePage.getByRole('heading', { name: 'Вас приглашают в семью' })).toBeVisible({ timeout: 15_000 })
   await invitePage.getByRole('button', { name: 'Присоединиться' }).click()
   await selectFamilyFeed(invitePage, 'Family B child', 'B-only history')
   await expect(invitePage.getByText('A-only history')).toHaveCount(0)
   await invitePage.screenshot({ path: testInfo.outputPath('max-family-audit-same-name-family-b.png'), fullPage: true })
   await expect(invitePage.locator('[data-navigation-surface="feed"]')).toBeVisible()
-  await invitePage.locator('[data-child-header-mode="feed"] .ui-v2-child-identity').click()
+  const viewerIdentity = invitePage.locator('[data-child-header-mode="feed"] .ui-v2-child-identity')
+  await expect(viewerIdentity).toContainText('Family B child')
+  await expect(viewerIdentity).toBeInViewport({ ratio: 1 })
+  await expect(invitePage.getByRole('button', { name: /Редактировать профиль ребёнка/ })).toHaveCount(0)
+  // The viewer's read-only identity lets touches pass through to the feed underneath.
+  const bounds = await viewerIdentity.boundingBox()
+  if (!bounds) throw new Error('Viewer child identity has no visible bounds')
+  await invitePage.touchscreen.tap(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+  await expect(invitePage.locator('[data-slot="child-profile-editor"]')).toHaveCount(0)
   await expect(invitePage.locator('[data-navigation-surface="feed"]')).toBeVisible()
-  await expect(invitePage.getByRole('button', { name: 'Мои семьи' })).toBeVisible()
-  await invitePage.getByRole('button', { name: 'Мои семьи' }).click()
+  await expect(invitePage.getByText('B-only history', { exact: true })).toBeVisible()
+  await invitePage.getByRole('button', { name: 'Меню memoLy' }).click()
+  await expect(invitePage.getByRole('menuitem', { name: 'Мои семьи' })).toBeVisible()
+  await invitePage.getByRole('menuitem', { name: 'Мои семьи' }).click()
   await expect(invitePage.getByRole('heading', { name: 'Мои семьи' })).toBeVisible({ timeout: 15_000 })
   await expect(invitePage.getByText('Цифра рядом — новые воспоминания для вас')).toHaveCount(0)
   await expect(invitePage.getByText('Близкие рядом, даже на расстоянии')).toHaveCount(0)
@@ -1183,7 +1184,6 @@ test('MAX-FULL: revoked viewer loses family access and rejoins with retained his
   const viewerPage = await viewerContext.newPage()
   const viewerToken = await signInMax(viewerPage, { id: viewerId, first_name: 'MAX revocation viewer' }, `invite_${initialInvite}`)
   await expectInviteReady(viewerPage)
-  await expect(viewerPage.getByRole('heading', { name: 'Вас приглашают в семью' })).toBeVisible({ timeout: 15_000 })
   await viewerPage.getByRole('button', { name: 'Присоединиться' }).click()
   await selectFamilyFeed(viewerPage, 'B child updated', 'B retained history')
   await viewerPage.getByRole('button', { name: 'Семья' }).click()
@@ -1205,7 +1205,12 @@ test('MAX-FULL: revoked viewer loses family access and rejoins with retained his
   const reaction = await reactionResponse
   expect(reaction.status()).toBe(200)
   expect(await reaction.json()).toMatchObject({ currentUserReaction: 'heart', reactionCounts: { heart: 1 } })
-  await expect(bNote.getByLabel('Реакции: Сердце 1, ваша реакция')).toBeVisible()
+  const myReaction = bNote.getByRole('button', { name: 'Изменить или убрать реакцию', exact: true })
+  await expect(myReaction).toBeVisible()
+  await expect(myReaction).toHaveAccessibleDescription('Сердце, 1, ваша реакция')
+  const heartCount = myReaction.locator('[data-reaction-result][data-reaction="heart"]')
+  await expect(heartCount).toBeVisible()
+  await expect(heartCount).toHaveText('1')
   await expect(bNote).toBeVisible()
   const activeHomeResponse = await viewerPage.request.get('/api/v1/me/families', { headers: { Authorization: `Bearer ${viewerToken}` } })
   expect(activeHomeResponse.status()).toBe(200)
@@ -1239,7 +1244,7 @@ test('MAX-FULL: revoked viewer loses family access and rejoins with retained his
   const usedInviteContext = await browser.newContext()
   const usedInvitePage = await usedInviteContext.newPage()
   await signInMax(usedInvitePage, { id: viewerId, first_name: 'MAX revocation viewer' }, `invite_${initialInvite}`)
-  await expect(usedInvitePage.getByRole('heading', { name: 'Приглашение недоступно' })).toBeVisible({ timeout: 15_000 })
+  await expectInviteUnavailable(usedInvitePage)
 
   const nextInviteResponse = await page.request.post(`/api/v1/families/${familyB.id}/invites`, {
     headers: { Authorization: `Bearer ${ownerToken}`, 'Idempotency-Key': randomUUID() }, data: { role: 'viewer' },
@@ -1250,7 +1255,6 @@ test('MAX-FULL: revoked viewer loses family access and rejoins with retained his
   const rejoinPage = await rejoinContext.newPage()
   const rejoinToken = await signInMax(rejoinPage, { id: viewerId, first_name: 'MAX revocation viewer' }, `invite_${nextInvite}`)
   await expectInviteReady(rejoinPage)
-  await expect(rejoinPage.getByRole('heading', { name: 'Вас приглашают в семью' })).toBeVisible({ timeout: 15_000 })
   await rejoinPage.getByRole('button', { name: 'Присоединиться' }).click()
   await selectFamilyFeed(rejoinPage, 'B child updated', 'B retained history')
   const rejoinedHome = await rejoinPage.request.get('/api/v1/me/families', { headers: { Authorization: `Bearer ${rejoinToken}` } })
@@ -1379,7 +1383,7 @@ test(`MAX-FULL: ${hostSurface} surface creates one invite and can independently 
 })
 }
 
-test('MAX-FULL: sharing the bot from settings opens a public bot link without a family invite', async ({ page }) => {
+test('MAX-FULL: sharing the bot from Family opens a public bot link without a family invite', async ({ page }) => {
   const ownerMaxId = 26_000_000 + Math.floor(Math.random() * 1_000_000)
   const owner = { id: ownerMaxId, first_name: 'Bot share owner' }
   const ownerToken = await signInMax(page, owner)
@@ -1393,7 +1397,7 @@ test('MAX-FULL: sharing the bot from settings opens a public bot link without a 
   await expect(page.getByRole('heading', { name: 'Мои семьи' })).toBeVisible({ timeout: 15_000 })
   await selectFamilyFeed(page, childName, noteBody)
   await page.getByRole('button', { name: 'Семья', exact: true }).click()
-  await page.getByRole('button', { name: 'Настройки', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Пригласить родственника', exact: true }).locator('+ button')).toContainText('Поделиться ботом')
 
   let inviteCreations = 0
   page.on('request', (request) => {
@@ -1419,10 +1423,16 @@ test('MAX-FULL: sharing the bot from settings opens a public bot link without a 
 })
 
 async function expectInviteReady(page: Page) {
-  await expect(page.getByRole('heading', { name: 'Вас приглашают в семью' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { name: 'Вас приглашают в семью', exact: true })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('button', { name: 'Продолжить', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Присоединиться', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Пример семейного альбома' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Посмотреть пример и инструкцию' })).toHaveCount(0)
+}
+
+async function expectInviteUnavailable(page: Page) {
+  await expect(page.getByRole('heading', { name: 'Приглашение недоступно', exact: true })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('button', { name: 'Продолжить', exact: true })).toHaveCount(0)
 }
 
 async function signInMax(page: import('@playwright/test').Page, user: { id: number; first_name: string }, startParam = '') {
@@ -1432,7 +1442,7 @@ async function signInMax(page: import('@playwright/test').Page, user: { id: numb
   const authResponse = page.waitForResponse((response) => response.url().endsWith('/api/v1/auth/max'))
   await page.goto('/')
   const continueButton = page.getByRole('button', { name: 'Продолжить' })
-  const ready = await Promise.race([
+  const ready = startParam.startsWith('invite_') ? { response: await authResponse } : await Promise.race([
     authResponse.then((response) => ({ response })),
     continueButton.waitFor({ state: 'visible' }).then(() => ({ continue: true as const })),
   ])
@@ -1480,9 +1490,15 @@ async function persistedSelectedFamilyId(page: import('@playwright/test').Page, 
 async function openFamilyChooser(page: import('@playwright/test').Page) {
   const heading = page.getByRole('heading', { name: 'Мои семьи' })
   const switchFamily = page.getByRole('button', { name: /^(Мои семьи|Сменить семью)$/ })
-  await expect(heading.or(switchFamily).first()).toBeVisible()
+  const menu = page.getByRole('button', { name: 'Меню memoLy' })
+  await expect(heading.or(switchFamily).or(menu).first()).toBeVisible()
   if (await heading.isVisible()) return
-  await switchFamily.click()
+  if (await menu.isVisible()) {
+    await menu.click()
+    await page.getByRole('menuitem', { name: 'Мои семьи' }).click()
+  } else {
+    await switchFamily.click()
+  }
   await expect(heading).toBeVisible()
 }
 
@@ -1632,10 +1648,7 @@ test('MAX full invitee can explicitly retry joining after failure', async ({ bro
     else await route.continue()
   })
   await signInMax(guest, { id: ownerId + 1, first_name: 'Demo full relative' }, `invite_${rawToken}`)
-  await guest.getByRole('button', { name: 'Продолжить', exact: true }).click()
-  await expect(guest.getByRole('heading', { name: 'Вас приглашают в семью' })).toBeVisible({ timeout: 15_000 })
-  await expect(guest.getByRole('heading', { name: 'Пример семейного альбома' })).toHaveCount(0)
-  await expect(guest.getByRole('button', { name: 'Посмотреть пример и инструкцию' })).toHaveCount(0)
+  await expectInviteReady(guest)
   expect(attempts).toBe(0)
   expect(await guest.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await guest.getByRole('button', { name: 'Присоединиться', exact: true }).click()

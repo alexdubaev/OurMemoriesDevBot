@@ -1,4 +1,5 @@
 @import "./astryx-tokens.css";
+@import "./cinema-tokens.css";
 
 :root {
   --memoly-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;

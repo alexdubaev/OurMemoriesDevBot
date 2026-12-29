@@ -21,7 +21,7 @@ import { MonthCoverPicker, AlbumCoverCandidates } from './MonthCoverPicker'
 import { EntryEditor } from './EntryEditor'
 import { WorkshopGallery } from './WorkshopGallery'
 import { ComposerHost } from './ComposerHost'
-import { entryCover, dateLabel, filled, kindNames, categories, suggestions, monthAgeLabel, type AlbumSource } from './model'
+import { countLabel, entryCover, dateLabel, filled, kindNames, categories, suggestions, monthAgeLabel, type AlbumSource } from './model'
 import { AlbumCatalogPresentation } from './AlbumCatalogPresentation'
 import { createAlbumOpenState } from './album-open-state'
 import { useLatestTransport } from './latest-transport'
@@ -46,10 +46,6 @@ export type AlbumsPageProps = {
   onOpenChild?: (childId: string) => void
 }
 
-function countLabel(count: number, words: readonly [string, string, string]) {
-  const form = new Intl.PluralRules('ru').select(count)
-  return `${count} ${words[form === 'one' ? 0 : form === 'few' ? 1 : 2]}`
-}
 function Loading() { return <div aria-label="Загрузка альбомов" className="albums-loading" role="status"><span /><span /><span /><span /></div> }
 export function AlbumsPage(props: AlbumsPageProps) {
   const { accountId, familyId, membershipEpoch, active, role, hostBridge } = props

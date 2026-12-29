@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Typography as Text } from '@/components/typography'
+import { Button } from '@/components/ui/button'
 
 import { postcardText } from './caption'
 import type { PostcardData } from './catalog'
@@ -16,9 +17,10 @@ function save(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(href), 30_000)
 }
 
-export function PostcardActions({ data, invitation }: {
+export function PostcardActions({ data, invitation, children }: {
   data: PostcardData
   invitation?: 'ready' | 'options'
+  children?: ReactNode
 }) {
   const [format, setFormat] = useState<Format>('chat')
   const [result, setResult] = useState<{ source: PostcardData, format: Format, file: File }>()
@@ -77,9 +79,12 @@ export function PostcardActions({ data, invitation }: {
     }
     return <section className="pc-actions wish-ready" aria-label="Готовое приглашение">
       {invitation === 'ready' && <Postcard data={data}/>}
-      {invitation === 'ready' && text && <button className="pc-primary" type="button" disabled={!file && data !== failed} onClick={share}>
-        <Text variant="memoryButton">{file ? 'Отправить приглашение' : data === failed ? 'Отправить текст приглашения' : 'Готовим открытку…'}</Text>
-      </button>}
+      {invitation === 'ready' && text && <div className="pc-send">
+        <Button className="pc-primary" variant="primary" type="button" disabled={!file && data !== failed} onClick={share}>
+          <Text as="span" variant="memoryButton">{file ? 'Отправить приглашение' : data === failed ? 'Отправить текст приглашения' : 'Готовим открытку…'}</Text>
+        </Button>
+        {children}
+      </div>}
       {manual && <textarea readOnly aria-label="Скопируйте приглашение" onFocus={e => e.currentTarget.select()} value={manual}/>}
       {notice && <Text role="status" variant="bodySm">{notice}</Text>}
       {invitation === 'options' && <section className="wish-fields">

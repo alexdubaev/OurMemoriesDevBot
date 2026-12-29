@@ -15,8 +15,8 @@ export function WelcomeSplash({ onComplete }: { onComplete: () => void }) {
   }
 
   return (
-    <main className="astryx-welcome" data-slot="welcome-splash">
-      <section aria-labelledby="welcome-title" className="astryx-welcome-panel">
+    <main className="entry-welcome" data-slot="welcome-splash">
+      <section aria-labelledby="welcome-title" className="entry-welcome-panel">
         <BrandLogo />
         <Typography as="h1" id="welcome-title" variant="memoryScreen">Семейные воспоминания</Typography>
         <Typography as="p" tone="muted" variant="memoryBody">

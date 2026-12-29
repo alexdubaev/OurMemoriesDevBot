@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { Avatar } from '@/components/ui/avatar'
 import { AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -13,7 +13,13 @@ import { usePrivateImageUrl } from '@/platform/media/use-private-image-url'
 import { createAvatarPreview } from './api'
 import { resolveAvatarContentType } from './upload'
 
-export function CurrentUserAvatarControls({ displayName, email, compact = false }: { displayName: string | null; email?: string | null; compact?: boolean }) {
+export function CurrentUserAvatarControls({ displayName, email, compact = false, portrait, children }: {
+  displayName: string | null
+  email?: string | null
+  compact?: boolean
+  portrait?: ReactNode
+  children?: ReactNode
+}) {
   const fileInput = useRef<HTMLInputElement>(null)
   const previewController = useRef<AbortController | null>(null)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
@@ -110,15 +116,20 @@ export function CurrentUserAvatarControls({ displayName, email, compact = false 
               onChooseAnother={() => fileInput.current?.click()} onConfirm={confirm} /> : null}
     <div aria-label={title} className={compact ? 'grid gap-3' : 'grid gap-5'}>
       <div className="flex flex-wrap items-center gap-5">
-        <Avatar className="relative overflow-hidden" data-testid="avatar-preview" size="xl">
+        {portrait ? <section className="member-profile-hero">
+          <Button aria-label="Выбрать новое фото профиля" className="member-profile-avatar-wrap" disabled={busy} onClick={() => fileInput.current?.click()} size="icon-lg" type="button" variant="ghost">
+            {portrait}
+          </Button>
+          {children}
+        </section> : <Avatar className="relative overflow-hidden" data-testid="avatar-preview" size="xl">
           {imageUrl ? <AvatarPhoto alt="" className="absolute inset-0 size-full rounded-full" crop={avatar?.avatarCrop} src={imageUrl} /> : null}
           {!imageUrl ? <AvatarFallback data-testid="avatar-fallback">{initials(displayName, email)}</AvatarFallback> : null}
-        </Avatar>
+        </Avatar>}
         <div className="grid gap-2">
           <div className="member-account-avatar-actions">
             {hasAvatar ? <>
-              <Button disabled={busy || !imageUrl || !avatar?.id || !avatar.updatedAt} onClick={() => void editCurrentCrop()} type="button" variant="outline"><Typography variant="memoryButton">Изменить кадрирование</Typography></Button>
-              <Button disabled={busy} onClick={() => fileInput.current?.click()} type="button" variant="outline"><Typography variant="memoryButton">Заменить фотографию</Typography></Button>
+              <Button disabled={busy || !imageUrl || !avatar?.id || !avatar.updatedAt} onClick={() => void editCurrentCrop()} type="button" variant="outline"><Typography variant="memoryButton">{compact ? 'Изменить кадр' : 'Изменить кадрирование'}</Typography></Button>
+              <Button disabled={busy} onClick={() => fileInput.current?.click()} type="button" variant="outline"><Typography variant="memoryButton">{compact ? 'Изменить фото' : 'Заменить фотографию'}</Typography></Button>
               <Button disabled={busy} onClick={() => remove.mutate()} type="button" variant="outline"><Typography variant="memoryButton">{remove.isPending ? 'Удаляем…' : 'Удалить фотографию'}</Typography></Button>
             </> : <Button disabled={busy} onClick={() => fileInput.current?.click()} type="button"><Typography variant="memoryButton">Добавить фотографию</Typography></Button>}
           </div>

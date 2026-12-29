@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { ChildDto } from '@web-app-demo/contracts'
 
 import { Typography } from '@/components/typography'
+import { BrandLogo } from '@/components/BrandLogo'
 import { ChildAvatar } from '@/features/family'
 import type { MemolyTheme } from '@/features/theme'
 import { childCountLabel } from './child-count'
@@ -21,20 +22,21 @@ export type FamilyHeaderV2Props = {
   onAllFamilies?: () => void
   onOpenSettings?: () => void
   mode: 'feed' | 'family'
+  feedAction?: ReactNode
   theme: MemolyTheme
 }
 
 /** The header of a family with two or more children: the family name and every child's avatar. */
-export function FamilyHeaderV2({ familyName, childList, renderChildAvatar, onSelectChild, selectChildLabel = (child) => `Открыть страницу ребёнка: ${child.name}`, onAllFamilies, onOpenSettings, mode, theme }: FamilyHeaderV2Props) {
+export function FamilyHeaderV2({ familyName, childList, renderChildAvatar, onSelectChild, selectChildLabel = (child) => `Открыть страницу ребёнка: ${child.name}`, onAllFamilies, onOpenSettings, mode, theme, feedAction }: FamilyHeaderV2Props) {
   const renderAvatar = (child: ChildDto) => renderChildAvatar?.(child) ?? <ChildAvatar avatarCrop={child.avatarCrop} avatarUrl={null} name={child.name} size="feed-header" />
   return (
     <div className="memoly-child-header-frame ui-v2-child-header-frame">
       <section aria-label="Семья" className="ui-v2-child-header ui-v2-family-header" data-child-header-mode={mode} data-family-header="true" data-theme={theme}>
-        <div className="ui-v2-header-actions">
-          <Typography as="span" className="astryx-header-brand" variant="memoryScreen">memoLy</Typography>
+        {feedAction ?? <div className="ui-v2-header-actions">
+          <BrandLogo className="astryx-header-brand" />
           {onAllFamilies ? <button aria-label="Мои семьи" className="ui-v2-families-action" onClick={onAllFamilies} type="button"><Typography as="span" className="ui-v2-families-label" variant="memoryButton">Мои семьи</Typography></button> : <span aria-hidden="true" />}
           {onOpenSettings ? <button aria-label="Настройки" className="ui-v2-settings" onClick={() => onOpenSettings()} type="button"><Typography as="span" variant="memoryButton">Настройки</Typography></button> : <span aria-hidden="true" />}
-        </div>
+        </div>}
         <div className="ui-v2-family-identity">
           <Typography as="h2" className="ui-v2-child-name ui-v2-family-name" variant="memoryChild">{familyName}</Typography>
           <Typography as="p" className="ui-v2-child-subtitle" variant="memoryMeta">{childCountLabel(childList.length)}</Typography>

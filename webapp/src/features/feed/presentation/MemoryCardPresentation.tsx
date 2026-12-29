@@ -53,6 +53,7 @@ export type MemoryCardPresentationProps = {
   childAvatarStatus?: 'absent' | 'loading' | 'ready' | 'error'
   body: string
   kind: MemoryDto['kind']
+  canReact?: boolean
   reactionCounts: MemoryDto['reactionCounts']
   currentUserReaction: MemoryReaction | null
   media: ReactNode
@@ -61,6 +62,7 @@ export type MemoryCardPresentationProps = {
   isDeleteSource?: boolean
   surfaceActive?: boolean
   reactionScopeKey?: string
+  date?: string
   occurredTime: string
   onReaction: (reaction: MemoryReaction | null) => void
   onReactionFeedback?: (style: ReactionHapticStyle) => void
@@ -85,6 +87,7 @@ export function MemoryCardPresentation({
   childAvatarStatus,
   body,
   kind,
+  canReact = true,
   reactionCounts,
   currentUserReaction,
   media,
@@ -93,6 +96,7 @@ export function MemoryCardPresentation({
   isDeleteSource = false,
   surfaceActive = true,
   reactionScopeKey,
+  date,
   occurredTime,
   onReaction,
   onReactionFeedback,
@@ -104,6 +108,7 @@ export function MemoryCardPresentation({
 }: MemoryCardPresentationProps) {
   const hasCaption = body.trim().length > 0
   const interactive = mode === 'feed' && surfaceActive
+  const canPick = interactive && canReact
   const articleRef = useRef<HTMLElement>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pointerRef = useRef<{ id: number; x: number; y: number; target: EventTarget | null; pointerType: string } | null>(null)
@@ -113,7 +118,7 @@ export function MemoryCardPresentation({
   const holdResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [pickerState, setPickerState] = useState({ open: false, context: '' })
   const reactionContext = `${memoryId}:${reactionScopeKey ?? ''}`
-  const pickerOpen = interactive && pickerState.open && pickerState.context === reactionContext
+  const pickerOpen = canPick && pickerState.open && pickerState.context === reactionContext
   if (!surfaceActive && pickerState.open) setPickerState({ open: false, context: reactionContext })
   const pickerOpenRef = useRef(pickerOpen)
   const setPickerOpen = useCallback((open: boolean) => {
@@ -123,14 +128,14 @@ export function MemoryCardPresentation({
   const [pickerPoint, setPickerPoint] = useState({ x: 0, y: 0 })
   const handledReactionRequest = useRef(reactionPickerRequest)
   useEffect(() => {
-    if (!reactionPickerRequest || handledReactionRequest.current === reactionPickerRequest || !interactive) return
+    if (!reactionPickerRequest || handledReactionRequest.current === reactionPickerRequest || !canPick) return
     handledReactionRequest.current = reactionPickerRequest
     onReactionFeedback?.('light')
     const rect = articleRef.current?.getBoundingClientRect()
     if (!rect) return
     setPickerPoint({ x: rect.left + rect.width / 2, y: rect.top + Math.min(80, rect.height / 4) })
     setPickerOpen(true)
-  }, [interactive, onReactionFeedback, reactionPickerRequest, setPickerOpen])
+  }, [canPick, onReactionFeedback, reactionPickerRequest, setPickerOpen])
 
   const cancelPending = useCallback(() => {
     if (timerRef.current) clearTimeout(timerRef.current)
@@ -216,7 +221,7 @@ export function MemoryCardPresentation({
   }
 
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
-    if (!interactive || !eligible(event)) return
+    if (!canPick || !eligible(event)) return
     cancelPending()
     if (holdResetTimerRef.current) { clearTimeout(holdResetTimerRef.current); holdResetTimerRef.current = null }
     recognizedPointerRef.current = null
@@ -258,7 +263,7 @@ export function MemoryCardPresentation({
     event.stopPropagation()
   }
   const onCardKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
-    if (event.shiftKey && event.key === 'F10' && interactive && event.target === articleRef.current) {
+    if (event.shiftKey && event.key === 'F10' && canPick && event.target === articleRef.current) {
       event.preventDefault()
       const rect = articleRef.current?.getBoundingClientRect()
       if (rect) { setPickerPoint({ x: Math.max(12, Math.min(rect.left + rect.width / 2, window.innerWidth - 12)), y: Math.max(12, rect.top + Math.min(80, rect.height / 2)) }); setPickerOpen(true) }
@@ -266,8 +271,9 @@ export function MemoryCardPresentation({
   }
 
   return (
-    <article aria-describedby={interactive ? `reaction-help-${memoryId}` : undefined} aria-hidden={mode === 'delete-preview' || isDeleteSource || undefined} className={`memory-card surface-raised${mode === 'delete-preview' ? ' memoly-memory-delete-preview' : ''}${isDeleteSource ? ' memoly-memory-delete-source' : ''}`} data-memory-id={memoryId} data-memory-kind={kind} data-reaction-enabled={interactive ? '' : undefined} onClickCapture={onCardClickCapture} onKeyDown={onCardKeyDown} onLostPointerCapture={cancelPending} onPointerCancel={cancelPending} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} ref={articleRef} tabIndex={interactive ? 0 : undefined}>
-      {interactive ? <Typography as="span" className="sr-only" id={`reaction-help-${memoryId}`} variant="memoryMeta">Удерживайте свободную область, чтобы выбрать реакцию. Shift+F10 открывает выбор с клавиатуры.</Typography> : null}
+    <article aria-describedby={canPick ? `reaction-help-${memoryId}` : undefined} aria-hidden={mode === 'delete-preview' || isDeleteSource || undefined} className={`memory-card surface-raised${mode === 'delete-preview' ? ' memoly-memory-delete-preview' : ''}${isDeleteSource ? ' memoly-memory-delete-source' : ''}`} data-memory-id={memoryId} data-memory-kind={kind} data-reaction-enabled={canPick ? '' : undefined} onClickCapture={onCardClickCapture} onKeyDown={onCardKeyDown} onLostPointerCapture={cancelPending} onPointerCancel={cancelPending} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} ref={articleRef} tabIndex={interactive ? 0 : undefined}>
+      {canPick ? <Typography as="span" className="sr-only" id={`reaction-help-${memoryId}`} variant="memoryMeta">Удерживайте свободную область, чтобы выбрать реакцию. Shift+F10 открывает выбор с клавиатуры.</Typography> : null}
+      {date ? <Typography as="h2" className="date-heading" data-slot="date-heading" variant="memoryDate">{date}</Typography> : null}
       <header className="memory-header" data-slot="memoly-author-row">
         {authorKind === 'channel'
           ? <span aria-hidden="true" className="author-avatar publication-channel-avatar"><ChildAvatar avatarCrop={childAvatarCrop ?? null} avatarUrl={childAvatarUrl ?? null} name={childName ?? ''} size="feed-author" status={childAvatarStatus} /></span>
@@ -281,7 +287,11 @@ export function MemoryCardPresentation({
         : kind === 'video'
           ? hasCaption ? <Typography className="caption" variant="memoryCaption">{body}</Typography> : null
           : hasCaption ? <div className="caption"><MemoryOpenButton body={body} interactive={interactive} kind={kind} onOpen={onOpen} /></div> : null}
-      <MemoryReactions counts={reactionCounts ?? {}} current={currentUserReaction ?? null} interactive={interactive} onSelect={onReaction} onHaptic={onReactionFeedback} open={pickerOpen} point={pickerPoint} onOpenChange={setPickerOpen} returnFocusRef={articleRef} onComments={interactive ? onComments : undefined} commentCount={commentCount} />
+      <MemoryReactions onPick={canPick ? (point) => {
+        onReactionFeedback?.('light')
+        setPickerPoint(point)
+        setPickerOpen(true)
+      } : undefined} counts={reactionCounts ?? {}} current={currentUserReaction ?? null} interactive={interactive} onSelect={onReaction} onHaptic={onReactionFeedback} open={pickerOpen} point={pickerPoint} onOpenChange={setPickerOpen} returnFocusRef={articleRef} onComments={interactive ? onComments : undefined} commentCount={commentCount} />
     </article>
   )
 }

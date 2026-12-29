@@ -1,5 +1,6 @@
 import type { GiftPriority } from '@web-app-demo/contracts'
 import type { ComponentProps } from 'react'
+import { Button as SharedButton } from '@/components/ui/button'
 import { Typography as Text } from '@/components/typography'
 import { astryxGiftCover } from '@/components/astryx-icon-manifest'
 import { WebpIcon } from '@/components/WebpIcon'
@@ -28,9 +29,10 @@ export function PriorityPicker({ value, onChange, disabled, inherit }: {
 }
 
 export function Button({ children, kind, ...props }: ComponentProps<'button'> & { kind?: 'primary' | 'danger' | 'link' }) {
-  return <button type="button" className={kind === 'link' ? 'gift-link-button' : 'gift-button' + (kind ? ' gift-button--' + kind : '')} {...props}>
+  return <SharedButton type="button" variant={kind === 'danger' ? 'destructive' : kind ?? 'secondary'}
+    className={kind === 'link' ? 'gift-link-button' : 'gift-button' + (kind ? ' gift-button--' + kind : '')} {...props}>
     <Text as="span" variant="memoryButton">{children}</Text>
-  </button>
+  </SharedButton>
 }
 
 export function Check({ children, ...props }: ComponentProps<'input'>) {

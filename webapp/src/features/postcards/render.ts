@@ -1,4 +1,3 @@
-import '@fontsource/nunito/600.css'
 import '@fontsource/nunito/900.css'
 import '@fontsource/comfortaa/700.css'
 

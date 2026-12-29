@@ -82,7 +82,7 @@ export function GiftCardPresentation({ eventItem, details: children, gift, locke
             {eventItem && eventItem.priority !== 'normal' && <Priority value={eventItem.priority}/>}
             <Typography as="span" className="gift-card-title" variant="memoryBodyMedium">{gift.title}</Typography>
             {meta ? <Typography as="span" className="gift-card-meta" variant="memoryCaption">{meta}</Typography> : null}
-            {coordinated ? null : showStatus && (!eventItem || status.kind !== 'free')
+            {coordinated ? null : showStatus && (!eventItem || eventItem.status === 'free' || status.kind !== 'free')
               ? <Typography as="span" className="gift-card-status" data-status={status.kind} variant="memoryCaption">{status.label}</Typography>
               : showStatus ? null : <Typography as="span" className="gift-card-status" data-status="bought" variant="memoryCaption">{boughtSummary(gift, viewer.currentUserId, timeZone)}</Typography>}
           </span>

@@ -1,0 +1,281 @@
+/* One live media element, including in the opening frame. Headers and the
+   first photo occupy the same grid cell. Native gestures belong to the photo. */
+html[data-cinema] .memoly-app-root [data-memoly-feed] > .astryx-feed {
+  --feed-start: max(var(--host-inset-left), var(--cinema-gutter), env(safe-area-inset-left));
+  --feed-end: max(var(--host-inset-right), var(--cinema-gutter), env(safe-area-inset-right));
+  --cinema-counter-top: calc(max(env(safe-area-inset-top), var(--host-inset-top)) + 76px);
+  width: min(100%, 720px);
+  grid-template: auto / minmax(0, 1fr);
+  grid-auto-rows: auto;
+  align-items: start;
+  justify-content: center;
+  gap: 0;
+  padding-inline: 0;
+  padding-top: 0;
+  overflow-wrap: anywhere;
+}
+html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed {
+  .astryx-feed-identity {
+    grid-area: 1 / 1;
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    pointer-events: none;
+    padding: calc(max(env(safe-area-inset-top), var(--host-inset-top)) + 12px) var(--feed-end) 16px var(--feed-start);
+    background: linear-gradient(to bottom, var(--cinema-scrim), color-mix(in srgb, var(--cinema-scrim) 72%, transparent) 58%, transparent);
+    text-shadow: 0 1px 4px var(--cinema-scrim);
+  }
+  .ui-v2-child-header-frame,
+  .ui-v2-child-header {
+    padding: 0;
+    width: 100%;
+    border: 0;
+    background: transparent;
+  }
+  .ui-v2-child-header {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px;
+    align-items: center;
+  }
+  .ui-v2-header-actions { gap: 0; min-height: 44px; }
+  .ui-v2-header-actions > button {
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    color: var(--cinema-text);
+    background: transparent;
+    pointer-events: auto;
+  }
+  .ui-v2-header-actions .astryx-header-brand {
+    display: block;
+    margin-right: 8px;
+    width: clamp(5.26rem, 26.01vw, 7.172rem);
+  }
+  .astryx-header-brand > img {
+    /* Compensate for the artwork's transparent margins without resizing the trigger. */
+    transform: scale(1.12);
+  }
+
+  .ui-v2-child-identity {
+    justify-self: end;
+    width: fit-content;
+    min-width: 0;
+    max-width: 100%;
+    gap: 8px;
+    background: transparent;
+  }
+  button.ui-v2-child-identity { pointer-events: auto; }
+  .ui-v2-child-name { font-size: 1.0625rem; line-height: 1.2; font-weight: 800; }
+  .ui-v2-child-subtitle { margin-top: 2px; font-size: var(--cinema-nav); }
+  .ui-v2-child-avatar > [data-slot], .ui-v2-family-child-avatar > [data-slot] {
+    border: 1.5px solid var(--cinema-on-photo);
+  }
+  .ui-v2-family-identity { text-align: end; }
+  .ui-v2-family-children { grid-column: 1 / -1; pointer-events: auto; margin: 0; padding: 4px; }
+  .ui-v2-family-child { flex-direction: row; }
+  .ui-v2-family-children > li { max-width: none; }
+  .ui-v2-family-child-name { color: var(--cinema-text); font-size: var(--cinema-caption); }
+  .feed-rest { grid-area: auto; padding: 0; }
+  .feed-content { padding: 0; }
+  .feed-rest > :not(.feed-content), .feed-content > :not(.feed-section) {
+    margin-inline: var(--feed-start) var(--feed-end);
+    margin-block-end: 12px;
+  }
+  .feed-content > [data-testid='feed-load-more-sentinel'] { margin: 0; }
+  .feed-child-chips { margin-top: 0; padding: 0; }
+  .feed-child-chip { min-height: 44px; }
+  .feed-child-album-cover { background: var(--cinema-raised); }
+  .feed-unread-action { justify-self: start; }
+  .feed-section { container-type: inline-size; }
+  .feed-section .memory-card {
+    display: grid;
+    grid-template-columns: fit-content(44%) minmax(0, 1fr);
+    align-items: center;
+    padding: 0;
+    margin-bottom: 24px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  .memory-card > :is(.memory-media-slot, .caption, .memory-reaction-footer) { grid-column: 1 / -1; }
+  .feed-section .memory-card > .memory-media-slot {
+    grid-row: 1;
+    border-radius: var(--cinema-cover-radius);
+    background: var(--cinema-bg);
+  }
+  .memory-card[data-memory-kind='voice'] > .memory-media-slot { margin-inline: var(--feed-start) var(--feed-end); }
+  .feed-section .memory-card .memoly-mixed-controls { background: var(--cinema-bg); }
+  .feed-section .memory-card .memoly-mixed-count {
+    top: auto;
+    bottom: 12px;
+    right: var(--feed-end);
+    background: var(--cinema-scrim);
+    color: var(--cinema-on-photo);
+    pointer-events: none;
+  }
+  .feed-section .memory-card .memoly-mixed-dots {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .feed-section .memory-card .memoly-mixed-dots > button {
+    flex-basis: clamp(28px, 9.5vw, 44px);
+    height: 44px;
+  }
+  .feed-section .memory-card .memoly-mixed-dots > button::before { width: 6px; height: 6px; }
+  .feed-section .memory-card .memoly-mixed-dots > button.active::before { width: 16px; }
+  .feed-section .memory-card .date-heading {
+    font-size: var(--cinema-caption);
+    line-height: 1.4;
+    font-weight: 600;
+    color: var(--cinema-muted);
+    margin: 0 12px 0 var(--feed-start);
+  }
+  .date-heading::after { display: none; }
+  .memory-header {
+    min-height: 48px;
+    grid-column: 2;
+    padding: 0 var(--feed-end) 0 0;
+  }
+  .memory-card:not(:has(.date-heading)) > .memory-header { grid-column: 1 / -1; padding-inline-start: var(--feed-start); }
+  .author-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  .author-name, .author-time { font-size: var(--cinema-caption); }
+  .author-name { font-weight: 700; overflow-wrap: anywhere; }
+  .feed-section .memory-card .caption {
+    padding: 0 var(--feed-end) 0 var(--feed-start);
+    font-size: var(--cinema-story);
+    font-weight: 800;
+    letter-spacing: -.02em;
+    line-height: 1.25;
+    text-align: start;
+  }
+  .caption-open { text-align: start; }
+  .feed-section [data-memoly-note-gradient] {
+    padding: 20px;
+    font-size: 1.125rem;
+    line-height: 1.55;
+    background: var(--cinema-surface);
+    border-radius: var(--cinema-cover-radius);
+  }
+  .feed-section .memory-reaction-footer {
+    margin: 8px var(--feed-end) 0 var(--feed-start);
+    border: 0;
+    justify-content: flex-start;
+    gap: 16px;
+  }
+  .memory-reactions { flex: 0 1 auto; }
+  .reaction-result, .reaction-result-count, .comments-entry { color: var(--cinema-text); font-size: var(--cinema-body); }
+  .reaction-result.is-mine { color: var(--cinema-primary); }
+  .reaction-result-emoji { font-size: 1.25rem; }
+  .comments-entry { min-width: 44px; min-height: 44px; }
+  .memoly-voice-play { color: var(--cinema-on-primary); background: var(--cinema-primary); }
+  .memoly-voice-time { font-size: var(--cinema-caption); }
+}
+html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed:has([data-first-photo]) {
+  .feed-rest, .feed-content { display: contents; }
+  /* The period now shares this single column, without the legacy named area. */
+  .astryx-feed-period { grid-area: auto; }
+  [data-first-photo] {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+  .astryx-feed-identity {
+    padding-bottom: 36px;
+  }
+  .ui-v2-child-name, .ui-v2-family-child-name { color: var(--cinema-on-photo); }
+  .ui-v2-child-subtitle { color: var(--cinema-text); }
+  .ui-v2-child-name, .ui-v2-child-subtitle, .ui-v2-family-child-name {
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
+html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed .feed-section {
+  .memory-card:is([data-memory-kind='photo'], [data-memory-kind='media']) > .memory-media-slot { border-radius: 0; }
+  /* A single photo owns its height. In a group keep the original carousel
+     frame so the caption and the next story stay put throughout a swipe. */
+  .memoly-mixed-carousel[data-carousel-multiple='false'] .memoly-mixed-viewport:has([data-media-kind='photo'] .ml-media-button[data-seen-ready='true'] img) {
+    aspect-ratio: auto;
+    .memoly-mixed-track, .memoly-mixed-slide { height: auto; }
+    .memoly-mixed-slide-media, .ml-media-button, .ml-media-button > img {
+      position: relative;
+      height: auto;
+    }
+  }
+  .memoly-mixed-carousel[data-carousel-multiple='true']:not(:has([data-media-kind='video'], [data-media-kind='voice'])) {
+    .memoly-mixed-slide, .ml-media-button {
+      background: linear-gradient(var(--cinema-bg), var(--cinema-raised) 40%, var(--cinema-bg));
+    }
+    .ml-media-button {
+      display: flex;
+      align-items: center;
+    }
+    .ml-media-button > img {
+      height: auto;
+      max-height: 100%;
+      object-fit: contain;
+    }
+  }
+  .memoly-mixed-viewport:has([data-carousel-active='true'][data-media-kind='photo'])::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 1;
+    height: min(32%, 160px);
+    background: linear-gradient(transparent, var(--cinema-bg) 97%);
+    pointer-events: none;
+  }
+  .memoly-mixed-viewport { position: relative; }
+  .memory-card:has(.memoly-mixed-carousel):not(:has([data-media-kind='video'])) {
+    .memory-media-slot { margin-bottom: -32px; }
+    .memory-header, .date-heading { position: relative; z-index: 2; }
+    .memoly-mixed-controls {
+      position: absolute;
+      inset: auto 0 32px;
+      background: transparent;
+      z-index: 2;
+      pointer-events: none;
+    }
+    .memoly-mixed-dots { pointer-events: auto; max-width: calc(100% - 112px); justify-content: safe center; }
+    .memoly-mixed-dots > button::before { background: var(--cinema-on-photo); }
+    .memoly-mixed-dots > button.active::before { background: var(--cinema-primary); }
+    .memoly-mixed-count { bottom: 42px; }
+  }
+
+}
+@container (max-width: 23rem) {
+  html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed .feed-section .memory-card {
+    grid-template-columns: minmax(0, 1fr);
+    .date-heading { margin-top: 12px; }
+    .author-meta { flex-wrap: wrap; }
+    .memory-header { grid-column: 1; padding-inline-start: var(--feed-start); }
+  }
+}
+html[data-cinema] .cinema-feed-menu { min-width: min(15rem, 90vw); padding: 8px; border-radius: var(--cinema-cover-radius); }
+/* Пока меню смонтировано, оно перехватывает Escape у открывшейся панели. */
+html[data-cinema] .cinema-feed-menu[data-state='closed'] { animation: none; }
+html[data-cinema] .cinema-feed-menu [role='menuitem'] { min-height: 48px; gap: 12px; cursor: pointer; }
+
+html[data-cinema] .memoly-app-root [data-memoly-feed] .memory-card .memory-reaction-footer {
+  justify-content: flex-start;
+  align-items: center;
+  gap: var(--ui-v2-space-sm);
+}
+html[data-cinema] .memoly-app-root [data-memoly-feed] .memory-card .memory-reaction-footer :is(.ui-v2-reaction-button, .comments-entry) {
+  display: inline-flex;
+  min-height: var(--ui-v2-target-minimum);
+  min-width: var(--ui-v2-target-minimum);
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-v2-space-sm);
+  padding: 0 4px;
+  color: var(--cinema-text);
+  border-radius: var(--cinema-radius);
+  background: transparent;
+  &[data-current-reaction], &[aria-expanded='true'], &:active { color: var(--cinema-primary); }
+  &:hover { background: var(--astryx-hover); }
+  [data-slot='typography'] { font-size: var(--cinema-body); color: inherit; }
+}

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
+import { cinemaColor } from './fixtures/cinema-color'
 
 // Окно, в котором Embla считает скорость флика при отпускании (`logInterval` в DragTracker embla-carousel 8).
 const EMBLA_FLICK_WINDOW_MS = 170
@@ -196,7 +197,7 @@ test('fullscreen photo album and mixed viewer respond to direct single-finger sw
   await albumCard.locator('[data-carousel-position="1"] button[aria-label="Открыть фото"]').click()
   const photoViewer = page.locator('[data-mixed-viewer]')
   await expect(photoViewer).toBeVisible()
-  await expect(photoViewer).toHaveCSS('background-color', 'rgb(20, 25, 21)')
+  await expect(photoViewer).toHaveCSS('background-color', await cinemaColor(page, '--cinema-viewer'))
   await expect(photoViewer.locator('.memoly-viewer-thumbnails button')).toHaveCount(3)
   await page.keyboard.press('ArrowRight')
   await expect(photoViewer.getByText('2 / 3')).toBeVisible()

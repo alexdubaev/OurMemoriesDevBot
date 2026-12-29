@@ -50,6 +50,8 @@ import { invalidatePrivateChildAvatar } from '@/platform/media/use-private-image
 import { attachControlActivity } from '@/platform/control-activity'
 import { readHostLayout, sameHostLayout, subscribeHostLayoutRefresh, type HostLayoutSnapshot } from '@/platform/host-layout'
 
+import '@/styles/entry.css'
+
 const MaxIntroduction = lazy(loadIntroduction)
 
 export type AppProps = { hostBridge: HostBridge }
@@ -152,16 +154,16 @@ function AppContent({ hostBridge }: AppProps) {
     '--host-inset-top': `${insets.top}px`,
   } as CSSProperties
   if (!auth || auth.isBootstrapping || (hostAuthState && shouldKeepHostAuthPreloader(hostAuthState))) return <BootPreloader style={style} />
-  if (telegramLinkIntent && initData && hostAuthError) return <main className="mx-auto min-h-screen min-h-dvh max-w-[var(--layout-max-width)] px-7 py-10" role="alert" style={style}>
+  if (telegramLinkIntent && initData && hostAuthError) return <main className="entry-page" role="alert" style={style}>
     <BrandLogo className="w-[148px]" />
-    <section className="mx-auto mt-12 max-w-md rounded-[var(--radius-card)] bg-card p-[var(--layout-card-padding)] shadow-[var(--shadow-card)]">
+    <section className="entry-panel">
       <Typography variant="memoryScreen">Не удалось подключить Telegram</Typography>
       <Typography className="mt-4" tone="muted" variant="memoryBody">{telegramLinkAuthFailureMessage(hostAuthError)}</Typography>
     </section>
   </main>
-  if (auth.sessionError) return <main className="mx-auto min-h-screen min-h-dvh max-w-[var(--layout-max-width)] px-7 py-10" role="alert" style={style}>
+  if (auth.sessionError) return <main className="entry-page" role="alert" style={style}>
     <BrandLogo className="w-[148px]" />
-    <section className="mx-auto mt-12 max-w-md rounded-[var(--radius-card)] bg-card p-[var(--layout-card-padding)] shadow-[var(--shadow-card)]">
+    <section className="entry-panel">
       <Typography variant="memoryScreen">Не удалось восстановить вход</Typography>
       <Typography className="mt-4" tone="muted" variant="memoryBody">Проверьте соединение и повторите попытку.</Typography>
       <Button className="mt-8 min-h-12 w-full" onClick={() => {
@@ -170,7 +172,7 @@ function AppContent({ hostBridge }: AppProps) {
       }} type="button"><Typography variant="memoryButton">Повторить</Typography></Button>
     </section>
   </main>
-  if ((explicitInviteIntent || giftIntent) && initData && hostAuthError) return <main className="mx-auto min-h-screen min-h-dvh max-w-[var(--layout-max-width)] px-7 py-10" role="alert" style={style}>
+  if ((explicitInviteIntent || giftIntent) && initData && hostAuthError) return <main className="entry-page" role="alert" style={style}>
     <BrandLogo className="w-[148px]" />
     <div className="mt-8"><InlineError onRetry={resetHostAuth} /></div>
     <Typography className="mt-3" tone="muted" variant="memoryMeta">Не удалось подтвердить вход через MAX. Повторите попытку.</Typography>
@@ -180,7 +182,7 @@ function AppContent({ hostBridge }: AppProps) {
       return <BrowserLinkLogin style={style} />
     }
     return (
-      <main className="mx-auto min-h-screen min-h-dvh max-w-[var(--layout-max-width)] px-7 py-10" style={style}>
+      <main className="entry-page" style={style}>
         <BrandLogo className="w-[148px]" />
         <div className="mt-8"><InlineError onRetry={() => {
           resetHostAuth()
@@ -708,7 +710,7 @@ function FamilyController({ confirmInvite, maxIntro, currentUserId, hostBridge, 
       }
       if (cancelled) return
       setWelcomeClaimError(false)
-      if (showWelcome && !welcomeSeen.current && !maxIntro) {
+      if (showWelcome && !explicitInviteIntent && !welcomeSeen.current && !maxIntro) {
         await new Promise<void>((resolve) => {
           welcomeResolve.current = resolve
           setWelcomeVisible(true)
@@ -853,7 +855,7 @@ function FamilyController({ confirmInvite, maxIntro, currentUserId, hostBridge, 
   }
 
   if (welcomeVisible) return <WelcomeSplash onComplete={finishWelcome} />
-  if (welcomeClaimError) return <main className="mx-auto min-h-screen min-h-dvh max-w-[var(--layout-max-width)] px-7 py-10" style={insetsStyle}><BrandLogo className="w-[148px]" /><div className="mt-8"><InlineError onRetry={() => { setWelcomeClaimError(false); setWelcomeClaimRetry((count) => count + 1) }} /></div></main>
+  if (welcomeClaimError) return <main className="entry-page" style={insetsStyle}><BrandLogo className="w-[148px]" /><div className="mt-8"><InlineError onRetry={() => { setWelcomeClaimError(false); setWelcomeClaimRetry((count) => count + 1) }} /></div></main>
   if (!welcomeGateComplete || invitePending) return <BootPreloader style={insetsStyle} />
   if (inviteIssue) return <IncomingInviteIssue code={inviteIssue} onMyFamilies={() => {
     setInviteHandled(true)
@@ -954,7 +956,7 @@ function FamilyController({ confirmInvite, maxIntro, currentUserId, hostBridge, 
       viewedFamily.current = familyResponse.family.id
       recordIntro(transport, { action: 'feed', familyId: familyResponse.family.id })
     }
-    if (selectedMembershipEpoch !== null) seenQueueRef.current?.enqueue({ accountId: currentUserId, familyId: familyResponse.family.id, membershipEpoch: selectedMembershipEpoch }, memoryId) }} openAddInitially={openAddFromFamily} onAccessLost={() => { seenQueueRef.current?.cancelFamily(familyResponse.family.id); returnHome('Доступ к этой семье закрыт.', familyResponse.family.id) }} onAllFamilies={() => returnHome()} onAlbums={() => { setOpenAddFromFamily(false); switchSurface('albums') }} onFamily={() => { setOpenAddFromFamily(false); switchSurface('family') }} onGifts={() => { setOpenAddFromFamily(false); switchSurface('gifts') }} onOpenChild={current?.isOwner ? () => { setChildEditor({ kind: 'edit', childId: familyResponse.child!.id }); setOpenAddFromFamily(false); switchSurface('family') } : undefined} onOpenSettings={() => { setFamilySettingsRequest((request) => request + 1); setOpenAddFromFamily(false); switchSurface('family') }} onFilterChange={setFilter} childProfiles={familyChildList} childFilter={childFilter} onChildFilterChange={setChildFilter} onChildFilterMissing={handleChildFilterMissing} childAvatarsEnabled={avatarScopeConfirmed} onOpenAlbum={(album) => { setAlbumOpenRequest((current) => ({ albumId: album.id, nonce: (current?.nonce ?? 0) + 1 })); setOpenAddFromFamily(false); switchSurface('albums') }} role={current?.role === 'full' ? 'full' : 'viewer'} transport={transport} unreadCount={home?.items.find((item) => item.familyId === familyResponse.family.id)?.unreadCount ?? null} unreadState={home?.items.find((item) => item.familyId === familyResponse.family.id)?.unreadState ?? 'unavailable'} /></div> : null}
+    if (selectedMembershipEpoch !== null) seenQueueRef.current?.enqueue({ accountId: currentUserId, familyId: familyResponse.family.id, membershipEpoch: selectedMembershipEpoch }, memoryId) }} openAddInitially={openAddFromFamily} onAccessLost={() => { seenQueueRef.current?.cancelFamily(familyResponse.family.id); returnHome('Доступ к этой семье закрыт.', familyResponse.family.id) }} onAllFamilies={() => returnHome()} onAlbums={() => { setOpenAddFromFamily(false); switchSurface('albums') }} onFamily={() => { setOpenAddFromFamily(false); switchSurface('family') }} onGifts={() => { setOpenAddFromFamily(false); switchSurface('gifts') }} onOpenChild={current?.isOwner ? (childId) => { setChildEditor({ kind: 'edit', childId }); setOpenAddFromFamily(false); switchSurface('family') } : undefined} onOpenSettings={() => { setFamilySettingsRequest((request) => request + 1); setOpenAddFromFamily(false); switchSurface('family') }} onFilterChange={setFilter} childProfiles={familyChildList} childFilter={childFilter} onChildFilterChange={setChildFilter} onChildFilterMissing={handleChildFilterMissing} childAvatarsEnabled={avatarScopeConfirmed} onOpenAlbum={(album) => { setAlbumOpenRequest((current) => ({ albumId: album.id, nonce: (current?.nonce ?? 0) + 1 })); setOpenAddFromFamily(false); switchSurface('albums') }} role={current?.role === 'full' ? 'full' : 'viewer'} transport={transport} unreadCount={home?.items.find((item) => item.familyId === familyResponse.family.id)?.unreadCount ?? null} unreadState={home?.items.find((item) => item.familyId === familyResponse.family.id)?.unreadState ?? 'unavailable'} /></div> : null}
     {familyResponse.child && familyMounted ? <div aria-hidden={!familyActive || globalEditorOpen} data-navigation-surface="family" hidden={!familyActive || globalEditorOpen} style={insetsStyle}><FamilyScreen onMax={openMax} active={familyActive} settingsRequest={familySettingsRequest} onSettingsRequestHandled={() => setFamilySettingsRequest(0)} canOpenInstall={isInstallOfferSupported(hostBridge)} installLabel={isMaxIos(hostBridge) ? 'Открыть в браузере' : 'Установить memoLy'} createInviteLink={hostBridge.inviteLink} maxBotUsername={import.meta.env.VITE_MAX_BOT_USERNAME} currentUserId={currentUserId} familyResponse={familyResponse} childAvatar={childAvatar} hostBridge={hostBridge} invites={invites} members={members} onAdd={openGlobalComposer} onAlbums={() => switchSurface('albums')} onAllFamilies={() => returnHome()} onEditChild={(childId) => setChildEditor({ kind: 'edit', childId })} onAddChild={() => setChildEditor({ kind: 'add' })} childAvatarsEnabled={avatarScopeConfirmed} membershipEpoch={selectedMembershipEpoch} onFeed={() => { setOpenAddFromFamily(false); switchSurface('feed') }} onGifts={() => { setOpenAddFromFamily(false); switchSurface('gifts') }} onOpenInstall={() => { setPwaInstallDismissed({ setItem: (key, value) => window.localStorage.setItem(key, value), removeItem: (key) => window.localStorage.removeItem(key) }, false); switchSurface('feed') }} onRefresh={refreshSelected} transport={transport} /></div> : null}
     {albumsMounted && selectedMembershipEpoch !== null ? <div aria-hidden={!albumsActive || globalEditorOpen} data-navigation-surface="albums" hidden={!albumsActive || globalEditorOpen} style={insetsStyle}><AlbumsPage accountId={currentUserId} active={albumsActive && !globalEditorOpen} child={familyResponse.child} childAvatar={childAvatar} childSubtitle={familyResponse.child ? feedChildSubtitle(familyResponse.child.birthDate, familyResponse.family.timezone) : 'Семейные истории'} childProfiles={familyChildList} childFilter={childFilter} childAvatarsEnabled={avatarScopeConfirmed} onOpenChild={(childId) => { setChildFilter(childId); switchSurface('feed') }} familyId={familyResponse.family.id} familyName={familyResponse.family.name} hostBridge={hostBridge} key={albumScope} membershipEpoch={selectedMembershipEpoch} onAccessLost={() => { seenQueueRef.current?.cancelFamily(familyResponse.family.id); returnHome('Доступ к этой семье закрыт.', familyResponse.family.id) }} onAdd={openGlobalComposer} onAllFamilies={() => returnHome()} onFamily={() => switchSurface('family')} onFeed={() => switchSurface('feed')} onGifts={() => switchSurface('gifts')} openAlbumRequest={albumOpenRequest} onOpenAlbumRequestHandled={() => setAlbumOpenRequest(null)} role={currentRole === 'full' ? 'full' : 'viewer'} timezone={familyResponse.family.timezone} transport={transport} /></div> : null}
     {giftsMounted && familyResponse.child ? <div aria-hidden={!giftsActive || globalEditorOpen} data-navigation-surface="gifts" hidden={!giftsActive || globalEditorOpen} style={insetsStyle}><GiftsPage key={familyResponse.family.id} {...(giftIntent?.familyId === familyResponse.family.id ? {
@@ -1043,13 +1045,13 @@ function BrowserLinkLogin({ style }: { style: CSSProperties }) {
     : null
   const expired = status === 'expired'
 
-  return <main className="mx-auto min-h-screen min-h-dvh max-w-[var(--layout-max-width)] px-7 py-10" style={style}>
-    <BrandLogo className="w-[148px]" />
-    <section className="mx-auto mt-12 max-w-md rounded-[var(--radius-card)] bg-card p-[var(--layout-card-padding)] shadow-[var(--shadow-card)]">
+  return <main className="entry-page" style={style}>
+    <BrandLogo />
+    <section className="entry-panel">
       <Typography variant="memoryScreen">Вход через MAX</Typography>
       <Typography className="mt-4" tone="muted" variant="memoryBody">Откройте MAX, подтвердите этот код и вернитесь сюда. После подтверждения вход сохранится в браузере.</Typography>
       {challenge && !expired ? <>
-        <Typography align="center" className="mt-8" style={{ letterSpacing: '0.35em' }} variant="h1">{challenge.displayCode}</Typography>
+        <Typography as="p" className="entry-code" variant="h1">{challenge.displayCode}</Typography>
         {maxLink ? <Button asChild className="mt-8 min-h-12 w-full"><a href={maxLink} rel="noreferrer" target="_blank"><Typography variant="memoryButton">Открыть MAX</Typography></a></Button> : <Typography className="mt-6 text-destructive" role="alert" variant="memoryMeta">Не настроена ссылка на MAX-бота.</Typography>}
         <Typography className="mt-4 text-center" tone="muted" variant="memoryMeta">{isRedeeming ? 'Завершаем вход…' : 'Ожидаем подтверждение…'}</Typography>
       </> : null}
@@ -1062,9 +1064,9 @@ function BrowserLinkLogin({ style }: { style: CSSProperties }) {
 }
 
 function MaxBrowserLinkAuthFailure({ onRetry, style }: { onRetry: () => void; style: CSSProperties }) {
-  return <main className="mx-auto min-h-screen min-h-dvh max-w-[var(--layout-max-width)] px-7 py-10" style={style}>
-    <BrandLogo className="w-[148px]" />
-    <section className="mx-auto mt-12 max-w-md rounded-[var(--radius-card)] bg-card p-[var(--layout-card-padding)] shadow-[var(--shadow-card)]">
+  return <main className="entry-page" style={style}>
+    <BrandLogo />
+    <section className="entry-panel">
       <Typography variant="memoryScreen">Не удалось подтвердить MAX</Typography>
       <Typography className="mt-4" tone="muted" variant="memoryBody">Откройте ссылку из браузера ещё раз, чтобы получить новый код.</Typography>
       <Button className="mt-8 min-h-12 w-full" onClick={onRetry} type="button"><Typography variant="memoryButton">Повторить</Typography></Button>
@@ -1079,13 +1081,13 @@ function MaxBrowserLinkApproval({ challengeId, initData, style }: { challengeId:
   const [error, setError] = useState<string | null>(null)
   const displayCode = challengeId.slice(0, 6)
 
-  return <main className="mx-auto min-h-screen min-h-dvh max-w-[var(--layout-max-width)] px-7 py-10" style={style}>
-    <BrandLogo className="w-[148px]" />
-    <section className="mx-auto mt-12 max-w-md rounded-[var(--radius-card)] bg-card p-[var(--layout-card-padding)] shadow-[var(--shadow-card)]">
+  return <main className="entry-page" style={style}>
+    <BrandLogo />
+    <section className="entry-panel">
       <Typography variant="memoryScreen">Подтвердить вход</Typography>
       {approved ? <Typography className="mt-5" variant="memoryBody">Вход в браузере подтверждён. Можно вернуться в браузер и закрыть это окно.</Typography> : <>
         <Typography className="mt-4" tone="muted" variant="memoryBody">Подтверждайте только если вы сами начали вход в браузере и этот код совпадает с кодом на экране браузера:</Typography>
-        <Typography align="center" className="mt-8" style={{ letterSpacing: '0.35em' }} variant="h1">{displayCode}</Typography>
+        <Typography as="p" className="entry-code" variant="h1">{displayCode}</Typography>
         {error ? <Typography className="mt-6 text-destructive" role="alert" variant="memoryMeta">{error}</Typography> : null}
         <Button className="mt-8 min-h-12 w-full" disabled={busy || !auth} onClick={() => void (async () => {
           if (!auth) return

@@ -4,6 +4,7 @@ import { useRef, useState, type CSSProperties, type FormEvent } from 'react'
 
 import { WebpIcon } from '@/components/WebpIcon'
 import { BrandLogo } from '@/components/BrandLogo'
+import { Button } from '@/components/ui/button'
 import { InlineError } from '@/features/feed'
 import { inviteIssueMessage } from './model'
 import './invitation-screens.css'
@@ -59,10 +60,16 @@ export function InviteFlow({ busy, errorMessage, hasError, onBack, onCreate, onR
         <label className="invitation-name-label" htmlFor="invitee-display-name">Имя в семье</label>
         <input autoComplete="off" className="invitation-name-input" id="invitee-display-name" maxLength={64} onChange={(event) => setName(event.target.value)} placeholder="Например, Бабушка Оля" value={name} />
       </section>
-      <h2 className="invitation-section-title">Доступ</h2>
-      <div className="invitation-roles">
-        <label className="invitation-role"><input checked={role === 'full'} disabled={busy} id="simpleRoleFull" name="invite-role" onChange={() => setRole('full')} type="radio" /><span className="invitation-role-icon"><WebpIcon decorative name="star" size={18} /></span><span><strong>Полный доступ</strong><small>{roleDescription('full')}</small></span></label>
-        <label className="invitation-role"><input checked={role === 'viewer'} disabled={busy} id="simpleRoleView" name="invite-role" onChange={() => setRole('viewer')} type="radio" /><span className="invitation-role-icon"><WebpIcon decorative name="info" size={18} /></span><span><strong>Просмотр</strong><small>{roleDescription('viewer')}</small></span></label>
+      <h2 className="invitation-section-title" id="invitation-access-title">Доступ</h2>
+      <div aria-labelledby="invitation-access-title" className="invitation-roles" role="radiogroup">
+        <label>
+          <input checked={role === 'full'} disabled={busy} id="simpleRoleFull" name="invite-role" onChange={() => setRole('full')} type="radio" />
+          <span>Полный доступ</span>
+        </label>
+        <label>
+          <input checked={role === 'viewer'} disabled={busy} id="simpleRoleView" name="invite-role" onChange={() => setRole('viewer')} type="radio" />
+          <span>Просмотр</span>
+        </label>
       </div>
       <button className="invitation-primary" disabled={busy} type="submit">{busy ? 'Создаём ссылку…' : 'Создать приглашение'}</button>
       <p className="invitation-note">Ссылка приватная. Семейные материалы станут доступны только после вступления.</p>
@@ -130,14 +137,14 @@ export function IncomingInvite({ preview, style, onAccept, onDecline }: { onDecl
   return <main className="invitation-screen invitation-incoming" style={style}>
     <BrandLogo className="invitation-brand" />
     <div className="invitation-result-symbol" aria-hidden="true"><WebpIcon decorative name="family" size={40} /></div>
-    <h2>Вас приглашают в семью</h2>
+    <h1>Вас приглашают в семью</h1>
     <p className="invitation-incoming-summary">«{preview.family.name}» · доступ: <strong>{preview.role === 'full' ? 'Полный' : 'Просмотр'}</strong></p>
     <p className="invitation-role-explanation">{roleDescription(preview.role)}</p>
     <p className="invitation-incoming-privacy">До вступления семейные фотографии и другие закрытые материалы не показываются.</p>
     <p className="invitation-expiry">Ссылка действует до {new Date(preview.expiresAt).toLocaleString('ru-RU')}</p>
     {failed ? <p className="invitation-alert" role="alert">Не удалось присоединиться. Проверьте приглашение и повторите.</p> : null}
-    {!opened ? <button className="invitation-primary" type="button" onClick={() => setOpened(true)}>Посмотреть приглашение</button> : <button ref={acceptButton} className="invitation-primary" disabled={busy} onClick={() => { if (accepting.current) return; accepting.current = true; setBusy(true); setFailed(false); void onAccept().catch(() => setFailed(true)).finally(() => { accepting.current = false; setBusy(false) }) }} type="button">{busy ? 'Присоединяемся…' : 'Присоединиться'}</button>}
-    {onDecline && <button className="invitation-secondary" type="button" disabled={busy} onClick={onDecline}>Позже</button>}
+    {!opened ? <Button type="button" onClick={() => setOpened(true)}>Посмотреть приглашение</Button> : <Button ref={acceptButton} disabled={busy} onClick={() => { if (accepting.current) return; accepting.current = true; setBusy(true); setFailed(false); void onAccept().catch(() => setFailed(true)).finally(() => { accepting.current = false; setBusy(false) }) }} type="button">{busy ? 'Присоединяемся…' : 'Присоединиться'}</Button>}
+    {onDecline && <Button variant="secondary" type="button" disabled={busy} onClick={onDecline}>Позже</Button>}
   </main>
 }
 
@@ -146,5 +153,5 @@ const terminalCodes = new Set(['OTHER_FAMILY', 'ALREADY_IN_FAMILY', 'INVITE_EXPI
 export function IncomingInviteIssue({ code, onRetry, onMyFamilies, style }: { code: string; onRetry: () => Promise<void>; onMyFamilies: () => void; style: CSSProperties }) {
   const [busy, setBusy] = useState(false)
   const title = code === 'INVITE_EXPIRED' ? 'Ссылка устарела' : code === 'INVITE_REVOKED' ? 'Приглашение отозвано' : code === 'OTHER_FAMILY' || code === 'ALREADY_IN_FAMILY' ? 'Вы уже в семье' : 'Приглашение недоступно'
-  return <main className="invitation-screen invitation-incoming" style={style}><BrandLogo className="invitation-brand" /><div className="invitation-result-symbol" aria-hidden="true"><WebpIcon decorative name="lock" size={40} /></div><h2>{title}</h2><p className="invitation-result-copy">{inviteIssueMessage(code)}</p>{!terminalCodes.has(code) ? <button className="invitation-primary" disabled={busy} onClick={() => { setBusy(true); void onRetry().finally(() => setBusy(false)) }} type="button">{busy ? 'Проверяем…' : 'Повторить'}</button> : null}<button className="invitation-secondary" onClick={onMyFamilies} type="button">Мои семьи</button></main>
+  return <main className="invitation-screen invitation-incoming" style={style}><BrandLogo className="invitation-brand" /><div className="invitation-result-symbol" aria-hidden="true"><WebpIcon decorative name="lock" size={40} /></div><h1>{title}</h1><p className="invitation-result-copy">{inviteIssueMessage(code)}</p>{!terminalCodes.has(code) ? <Button disabled={busy} onClick={() => { setBusy(true); void onRetry().finally(() => setBusy(false)) }} type="button">{busy ? 'Проверяем…' : 'Повторить'}</Button> : null}<Button variant={terminalCodes.has(code) ? "primary" : "secondary"} onClick={onMyFamilies} type="button">Мои семьи</Button></main>
 }

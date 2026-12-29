@@ -12,6 +12,8 @@ import { createHostBridge } from './platform/telegram'
 import { installPwaPromptListeners } from './platform/pwa-install'
 import './production.css'
 
+if (!/^\/admin(?:\/|$)/i.test(location.pathname)) document.documentElement.dataset.cinema = ''
+
 window.__MEMOLY_DIAGNOSTICS__?.record('module-ready')
 const removeAppZoomPrevention = installAppZoomPrevention(document)
 if (import.meta.hot) import.meta.hot.dispose(removeAppZoomPrevention)

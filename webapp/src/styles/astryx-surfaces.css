@@ -250,12 +250,19 @@ html:root [data-slot='drawer-overlay']:has(+ [data-memoly-bottom-sheet='true']) 
 }
 .memoly-wordmark {
   display: block;
-  width: fit-content;
-  color: var(--astryx-text);
-  font-size: 1.375rem;
-  font-weight: 750;
-  line-height: 1.15;
-  letter-spacing: -.04em;
+  width: 148px;
+  max-width: 100%;
+  min-width: 0;
+}
+.memoly-wordmark > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+}
+.memoly-wordmark.astryx-header-brand,
+.memoly-wordmark.astryx-nav-brand {
+  width: 84px;
 }
 
 .astryx-nav-style-settings {

@@ -1,0 +1,208 @@
+html[data-cinema] .ml-settings-sheet {
+  overflow-wrap: anywhere;
+  .astryx-settings-title { padding: 0 0 12px; font-size: var(--cinema-screen); }
+  .ml-settings-heading { font-size: var(--cinema-section); font-weight: 800; }
+  .ml-settings-copy { padding: 0; box-shadow: none; line-height: 1.5; }
+  .ml-settings-copy h2 { margin: 18px 0 4px; font-size: var(--cinema-section); font-weight: 700; }
+  .ml-settings-copy p { margin-bottom: 12px; color: var(--cinema-muted); }
+  .astryx-nav-style-settings {
+    margin: 0;
+    padding-block: 14px;
+    border-block-start: 1px solid var(--cinema-border);
+  }
+  .astryx-nav-style-settings > p,
+  .cinema-accents legend span { color: var(--cinema-text); font-size: var(--cinema-body); font-weight: 700; }
+  .astryx-nav-style-options {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  }
+  .astryx-nav-style-options button { border-color: var(--cinema-field-border); overflow-wrap: anywhere; }
+  .astryx-nav-style-options button[aria-pressed='true'] {
+    border-color: var(--cinema-primary);
+    color: var(--cinema-on-primary);
+    background: var(--cinema-primary);
+  }
+}
+
+html[data-cinema] :is(.family-overview-body, .ml-settings-sheet) .ml-sheet-row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 12px 0;
+  border: 0;
+  border-block-start: 1px solid var(--cinema-border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--cinema-text);
+  box-shadow: none;
+  strong { font-size: var(--cinema-body); line-height: 1.3; }
+  small { margin-top: 2px; color: var(--cinema-muted); font-size: var(--cinema-caption); }
+  .ml-sheet-row-chevron { color: var(--cinema-muted); }
+  &:is(:hover, :focus-visible) { color: var(--cinema-primary); }
+}
+
+html[data-cinema] .cinema-accents {
+  min-width: 0;
+  padding-block: 14px;
+  border-block-start: 1px solid var(--cinema-border);
+  legend { float: left; margin-right: 8px; }
+  .cinema-accent-name { float: right; color: var(--cinema-primary); }
+  p, .cinema-accent-name { font-size: var(--cinema-caption); line-height: 1.45; }
+  .cinema-swatches {
+    clear: both;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding-block: 10px;
+    place-items: center;
+  }
+  label { position: relative; display: grid; width: 100%; min-height: 48px; place-items: center; }
+  input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  label span {
+    display: grid;
+    width: min(80%, 40px);
+    aspect-ratio: 1;
+    place-items: center;
+    border-radius: 50%;
+    pointer-events: none;
+  }
+  input:checked + span { outline: 2px solid var(--cinema-text); outline-offset: 3px; }
+  input:checked + span::before {
+    content: '';
+    width: 9px;
+    height: 16px;
+    margin-bottom: 4px;
+    border: solid var(--cinema-on-primary);
+    border-width: 0 3px 3px 0;
+    transform: rotate(45deg);
+  }
+  input:focus-visible + span { outline: 3px double var(--cinema-focus); outline-offset: 4px; }
+}
+
+html[data-cinema] .memoly-app-root .family-overview-host {
+  .ui-v2-child-header-frame, .family-overview-body {
+    max-width: 480px;
+    padding-inline: max(var(--cinema-gutter), var(--host-inset-left, 0px)) max(var(--cinema-gutter), var(--host-inset-right, 0px));
+    background: transparent;
+    border: 0;
+  }
+  .ui-v2-child-header { padding: 8px 0 16px; }
+  .ui-v2-child-subtitle { font-size: var(--cinema-caption); }
+  /* The same child profiles are already available in the larger grid below. */
+  &:has(.family-children .family-list) .ui-v2-family-children { display: none; }
+  .cinema-family-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    overflow-wrap: anywhere;
+    h1 { margin-inline-end: auto; font-size: var(--cinema-screen); line-height: 1.15; font-weight: 800; }
+    p { width: 100%; font-size: var(--cinema-section); }
+    button { min-width: 44px; min-height: 44px; font-size: var(--cinema-caption); font-weight: 700; }
+    button:hover { color: var(--cinema-primary); }
+    .ui-v2-settings { display: grid; place-items: center; }
+  }
+  .family-overview-body {
+    padding-top: 0;
+    .family-section-head { margin: 20px 0 8px; font-size: var(--cinema-section); line-height: 1.3; font-weight: 800; }
+    .family-count, .family-max-channel h2, .family-max-channel-row > p, .family-overview-privacy-note,
+    .family-management-invites-link small, .family-usage span { font-size: var(--cinema-caption); line-height: 1.4; }
+    .family-member-row { grid-template-columns: 52px minmax(0, 1fr) auto; gap: 12px; }
+    .family-member-avatar { width: 52px; height: 52px; }
+    .family-member-copy strong, .family-max-channel-row p strong,
+    .family-management-invites-link strong, .family-usage strong {
+      font-size: var(--cinema-body);
+      line-height: 1.3;
+      font-weight: 700;
+      white-space: normal;
+    }
+    .family-member-copy span { font-size: var(--cinema-caption); line-height: 1.35; }
+    .family-invite-btn {
+      margin: 12px 0;
+      font-size: var(--cinema-body);
+      border: 0;
+      background: var(--cinema-soft);
+    }
+    .family-invite-btn:active { background: var(--cinema-raised); }
+    .family-children .family-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px 10px;
+    }
+    .family-child-row {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 8px 4px;
+      border: 0;
+      align-content: start;
+      padding: 0;
+      .family-role { color: var(--cinema-text); font-size: var(--cinema-section); }
+    }
+    .family-child-avatar {
+      grid-column: 1 / -1;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 1;
+      border-radius: var(--cinema-cover-radius);
+      :is([data-slot='child-avatar'], [data-slot='avatar-letter'], [data-slot='child-avatar-loading']),
+      img, [data-slot='avatar-fallback'] { width: 100%; height: 100%; border-radius: inherit; }
+      [data-slot='avatar-fallback'] { font-size: var(--cinema-screen); }
+      > [data-slot]::after { border: 0; }
+    }
+    .family-max-channel { margin-block: 16px; }
+    .family-max-channel-row { margin-top: 0; }
+    .family-usage-bar { background: var(--cinema-raised); }
+  }
+}
+
+html[data-cinema] .memoly-app-root .member-profile-screen {
+  overflow-wrap: anywhere;
+  .member-profile-card, .member-profile-hero {
+    padding: 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+  }
+  .member-profile-hero {
+    grid-template-columns: 76px minmax(0, 1fr);
+    width: 100%;
+    .member-profile-avatar-wrap { grid-row: 1 / 4; border-radius: 50%; overflow: hidden; }
+    .member-profile-avatar-wrap[data-slot='button'] { width: 76px; height: 76px; padding: 0; border-radius: 50%; }
+    .member-profile-avatar { display: grid; width: 100%; height: 100%; border: 0; place-items: center; }
+    [data-slot='avatar-fallback'] [data-slot='typography'] { align-self: center; margin: 0; font-size: var(--cinema-section); }
+    h2 { line-height: 1.2; font-size: var(--cinema-section); font-weight: 800; }
+    > p { font-size: var(--cinema-caption); line-height: 1.4; }
+    .member-profile-role-badge {
+      grid-column: 2;
+      grid-row: 3;
+      padding: 0;
+      color: var(--cinema-primary);
+      background: none;
+      font-size: var(--cinema-caption);
+      white-space: normal;
+    }
+  }
+  .member-account-card, .member-profile-card > div { min-width: 0; }
+  .member-account-card { gap: 20px; }
+  .member-account-form { gap: 10px; }
+  .member-account-form label, .member-profile-section-title, .member-profile-card strong { font-size: var(--cinema-body); line-height: 1.35; }
+  .member-profile-card small { font-size: var(--cinema-caption); line-height: 1.4; }
+  .member-account-form input, .member-profile-field { border: 1px solid var(--cinema-field-border); }
+  .member-profile-section-title { margin: 22px 0 8px; color: var(--cinema-text); }
+  .member-role-options { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+  .member-role-option:has(input:focus-visible) { outline: 2px solid var(--cinema-focus); }
+  .member-profile-error { color: var(--cinema-error); background: var(--cinema-error-soft); }
+  .member-profile-success { color: var(--cinema-success); }
+}
+
+html[data-cinema] .memoly-app-root .family-management-page {
+  .family-management-fields label, .family-management-fields input, .family-management-fields select,
+  .family-management-invite-row strong, .family-management-primary, .family-management-secondary {
+    font-size: var(--cinema-body);
+    line-height: 1.35;
+  }
+  .family-management-fields input, .family-management-fields select { border: 1px solid var(--cinema-field-border); }
+  .family-management-fields p, .family-management-card small, .family-archive-card p,
+  .family-management-invite-row small, .family-management-footnote, .family-archive-meta div,
+  .family-management-status, .family-management-success, .family-management-error { font-size: var(--cinema-caption); line-height: 1.4; }
+  .family-management-error { color: var(--cinema-error); background: var(--cinema-error-soft); }
+  .family-management-error button, .family-management-invite-row button { color: var(--cinema-error); font-size: var(--cinema-caption); }
+  .family-archive-number { flex-wrap: wrap; }
+  .family-archive-progress { background: var(--cinema-raised); }
+}

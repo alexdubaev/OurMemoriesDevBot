@@ -1,6 +1,7 @@
 import type { Ref } from 'react'
 
 import { Typography } from '@/components/typography'
+import { BrandLogo } from '@/components/BrandLogo'
 import { LiquidNavbarSurface, type NimbusFx } from '@/components/ui/liquid-glass-navbar'
 import { WebpIcon, type WebpIconName } from '@/components/WebpIcon'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -55,11 +56,12 @@ export function BottomNavigation({
       data-slot="bottom-navigation"
       data-testid="bottom-navigation"
     >
-      <Typography aria-hidden="true" as="span" className="astryx-nav-brand" variant="memoryScreen">memoLy</Typography>
+      <BrandLogo aria-hidden="true" className="astryx-nav-brand" />
       <LiquidNavbarSurface
         active={columns[active]}
         className="astryx-nav-list"
         enabled={glass}
+        tone="dark"
         fromIndex={moving ? columns[moving.from] : undefined}
         onSettled={() => { if (moving) navAppearance?.finishMotion(moving) }}
       >

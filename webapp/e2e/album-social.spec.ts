@@ -165,7 +165,7 @@ test('MAX album-only three-photo story shares durable comments, exact retries an
 test('album text story removes old drafts and cached discussion on account switch', async ({ page }) => {
   await page.goto('/e2e/selected-family-app.harness.html?albums=24')
   await page.getByRole('button', { name: 'Альбомы', exact: true }).click()
-  await page.getByRole('button', { name: 'Первые открытия 2 историй', exact: true }).click()
+  await page.getByRole('button', { name: 'Первые открытия 2 истории', exact: true }).click()
   await page.getByRole('button', { name: 'Первая улыбка', exact: true }).click()
   await page.getByRole('button', { name: 'Комментарии · 0', exact: true }).click()
   await page.getByRole('textbox', { name: 'Написать комментарий' }).fill('Черновик прежнего аккаунта')

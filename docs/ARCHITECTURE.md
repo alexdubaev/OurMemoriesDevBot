@@ -128,6 +128,14 @@ after a password reset and a session response uses the role current at issuance.
 
 ## Frontend
 
+### memoLy Cinema
+
+`webapp/src/main.tsx` sets `html[data-cinema]` outside `/admin` and its subpaths, including the guest `/wishlist` entry. Cinema styles the existing React screens. The navigation shell mounts `CinemaAccent`, which reads the signed-in user's browser preference and sets `data-cinema-accent`. The five shell colors are independent of the avatar theme. Changing the accent sends no request.
+
+In `webapp/src/features/feed`, `FeedPage.tsx` supplies the video aspect ratio to CSS. `presentation/cinema-feed.css` pins the existing feed header and `presentation/cinema-video.css` fits video within the available height. A mixed post keeps one viewport across slides. The existing carousel, viewer and player retain gesture handling, playback and media cleanup.
+
+### Upstream frontend conventions
+
 There are two browser surfaces, split by whether the pages need SEO. `website` (Astro, SSG by default, SSR/hybrid only when needed) owns public, search-indexable, and link-previewed pages: landing, marketing, content, and the public catalog of a storefront or marketplace. `webapp` (React CSR) owns screens that live behind sign-in and need no SEO: buyer account, seller/admin panels, checkout/account workflows, dashboards, settings, and authenticated tools. A marketplace normally uses both surfaces, sharing `@web-app-demo/contracts`. The decision rule the installing agent should apply is in the root [README.md](../README.md) under "Choosing `webapp` vs `website`"; the mandatory data/cart/payment ownership contract is [WEB_SURFACES.md](WEB_SURFACES.md).
 
 Browser commerce has one authenticated checkout in `webapp`: `website` may provide public product

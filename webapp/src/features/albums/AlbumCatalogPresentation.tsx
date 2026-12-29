@@ -2,9 +2,12 @@
 import type { ReactNode } from 'react'
 import type { AlbumDto } from '@web-app-demo/contracts'
 
+import { Button } from '@/components/ui/button'
+import { WebpIcon } from '@/components/WebpIcon'
+import './cinema-albums.css'
 import type { AlbumFilter } from './api'
 import type { AlbumGroup } from './child-groups'
-import { kindNames } from './model'
+import { countLabel, kindNames } from './model'
 
 export type AlbumCardPresentationProps = {
   album: AlbumDto
@@ -19,7 +22,7 @@ export function AlbumCardPresentation({ album, cover, onOpen }: AlbumCardPresent
       {cover ?? <span>{kindNames[album.kind]}</span>}
     </span>
     <strong>{album.title}</strong>
-    <small>{album.entryCount}{album.kind === 'year' ? ' из 12 месяцев' : album.kind === 'workshop' ? ' работ' : ' историй'}</small>
+    <small>{album.kind === 'year' ? `${album.entryCount} из 12 месяцев` : countLabel(album.entryCount, album.kind === 'workshop' ? ['работа', 'работы', 'работ'] : ['история', 'истории', 'историй'])}</small>
   </button>
 }
 
@@ -46,14 +49,14 @@ export function AlbumCatalogPresentation({ albums, catalogCursor = null, error =
   return <>
     <div className="albums-heading">
       <h1>Альбомы</h1>
-      {role === 'full' ? <button aria-label="Создать альбом" className="albums-icon-button" onClick={onCreate} type="button">Создать альбом</button> : null}
+      {role === 'full' ? <Button aria-label="Создать альбом" onClick={onCreate} type="button" variant="link"><WebpIcon decorative name="plus" size={20} />Создать</Button> : null}
     </div>
     <div aria-label="Фильтр альбомов" className="albums-chips">
       {(['all', 'template', 'custom'] as const).map((value, index) => <button aria-pressed={filter === value} key={value} onClick={() => onFilterChange(value)} type="button">{['Все', 'По шаблону', 'Свои'][index]}</button>)}
     </div>
     {loading ? <Loading /> : groups ? <div className="albums-groups">{groups.map((group) => <section aria-label={group.title} className="albums-group" data-albums-group={group.childId ?? 'family'} key={group.key}><h2 className="albums-group-title">{group.title}</h2><div className="albums-catalog">{group.albums.map(albumCard)}</div></section>)}</div> : <div className="albums-catalog">{albums.map(albumCard)}</div>}
-    {!loading && !error && !albums.length ? <div className="albums-empty"><h2>Соберите свою первую историю</h2><p>Здесь будут моменты первого года, открытия и маленькие творения.</p>{role === 'full' ? <button className="albums-primary" onClick={onCreate} type="button">Создать альбом</button> : <p>Альбомы появятся, когда семья их создаст.</p>}</div> : null}
-    {catalogCursor && !loading ? <button className="albums-secondary" disabled={loadingMore || refreshing} onClick={onLoadMore} type="button">Ещё альбомы</button> : null}
+    {!loading && !error && !albums.length ? <div className="albums-empty"><h2>Соберите свою первую историю</h2><p>Здесь будут моменты первого года, открытия и маленькие творения.</p>{role === 'full' ? <Button onClick={onCreate} type="button">Создать альбом</Button> : <p>Альбомы появятся, когда семья их создаст.</p>}</div> : null}
+    {catalogCursor && !loading ? <Button disabled={refreshing} loading={loadingMore} onClick={onLoadMore} type="button" variant="secondary">Ещё альбомы</Button> : null}
   </>
 }
 

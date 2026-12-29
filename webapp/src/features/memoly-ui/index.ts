@@ -2,3 +2,4 @@ export { AddSheetPanel, AddSheetPresentation, VoiceOrVideoPanel } from './AddShe
 export { FeedMemoryList } from './FeedPresentation'
 export { FamilyPresentation, type FamilyMemberActions } from './FamilyPresentation'
 export { SettingsSheet } from './SettingsSheet'
+export { CinemaAccent } from './CinemaAccent'

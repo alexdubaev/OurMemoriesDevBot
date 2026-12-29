@@ -252,13 +252,13 @@ test('event guests keep their input on a competing pledge and lose access on rev
   await page.goto('/e2e/gift-free.harness.html#event=' + token)
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   await expect(page.locator('.memoly-app-root')).toBeVisible()
-  await expect(button('Участвовать')).toHaveCSS('background-color', 'rgb(27, 27, 27)')
+  await expect(button('Участвовать')).toHaveCSS('background-color', 'rgb(255, 153, 92)')
   await expect(page.locator('.wish-invitation canvas')).toHaveAccessibleName(/QR-код/)
   await page.screenshot({ path: info.outputPath('guest-open.png'), fullPage: true })
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.reload()
   await expect(page.locator('.wish-invitation canvas')).toHaveAccessibleName(/QR-код/)
-  await expect(button('Участвовать')).toHaveCSS('background-color', 'rgb(27, 27, 27)')
+  await expect(button('Участвовать')).toHaveCSS('background-color', 'rgb(255, 153, 92)')
   await page.screenshot({ path: info.outputPath('guest-dark.png'), fullPage: true })
   await page.emulateMedia({ colorScheme: 'light' })
   await button('Участвовать').click({ timeout: 5000 })
@@ -429,7 +429,10 @@ async function openTestFamily(page: Page, baseURL: string, free = false, origin 
 test('family birthday invitation uses the last day of February in a non-leap year', async ({ page, baseURL }) => {
   await page.clock.setFixedTime(new Date('2027-02-28T15:00:00Z'))
   await openTestFamily(page, baseURL!)
+  // Let the first wishlist render complete before disposing the intercepted asset responses.
+  await expect(page.locator('.gift-card img')).toBeVisible()
   const dates = await page.evaluate(async () => {
+    await document.fonts.ready
     const path = '/src/features/gifts/event-api.ts'
     const { nextBirthday } = await import(path) as typeof import('../src/features/gifts/event-api')
     return [nextBirthday('2024-02-29', 'Europe/Moscow'), nextBirthday('2024-02-29', 'Asia/Tokyo')]
@@ -454,8 +457,8 @@ for (const width of [320, 390, 430]) for (const scheme of ['light', 'dark'] as c
       await page.screenshot({ path: info.outputPath(`${scheme}-${width === 390 ? '' : width + '-'}${name}.png`) })
     }
     await page.getByRole('group', { name: 'Чей вишлист' }).getByRole('button', { name: 'Миша' }).click()
-    await expect(button('Добавить подарок')).toHaveCSS('background-color', 'rgb(27, 27, 27)')
-    await expect(button('Пригласить гостей')).toHaveCSS('border-radius', '8px')
+    await expect(button('Добавить подарок')).toHaveCSS('background-color', 'rgb(255, 153, 92)')
+    await expect(button('Пригласить гостей')).toHaveCSS('border-radius', '12px')
     await expect(button('Поделиться вишлистом')).toBeInViewport({ ratio: 1 })
     expect(await page.locator('.wish-toolbar').evaluate(toolbar => {
       const [a, b] = Array.from(toolbar.children, el => el.getBoundingClientRect())
@@ -598,7 +601,7 @@ for (const width of [320, 390, 430]) for (const scheme of ['light', 'dark'] as c
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(button('Отправить приглашение')).toBeEnabled()
     await expect(button('Отправить приглашение')).toBeInViewport({ ratio: 1 })
-    await expect(button('Основной список')).toBeInViewport({ ratio: 1 })
+    await expect(button('К вишлисту')).toBeInViewport({ ratio: 1 })
     await expect(page.locator('.wish-ready canvas')).toHaveAccessibleName(/Миша.*4 года/s)
     await expect(page.locator('.gifts-page')).not.toContainText(/Europe|Опубликовано|PNG|SVG|Управление событием|Скопировать ссылку|Приоритет/)
     await expect(button('Забронирую')).toHaveCount(0)
@@ -607,7 +610,7 @@ for (const width of [320, 390, 430]) for (const scheme of ['light', 'dark'] as c
     await expect(button('Забронирую')).toBeVisible()
     await expect(button('Подарить вместе')).toBeVisible()
     await button('Действия с подарком «Паровоз»').click()
-    await button('Основной список').click()
+    await button('К вишлисту').click()
     await expect(button('Добавить подарок')).toBeVisible()
     await expect(page.locator('.gift-card')).toContainText('Паровоз')
     await snapshot('08-main')
@@ -798,4 +801,122 @@ for (const [width, height] of [[1280, 720], [320, 568]]) test(`manual family ent
   const evidence = await page.evaluate(() => (window as typeof window & { __selectedFamilyGiftEvidence: GiftEvidence }).__selectedFamilyGiftEvidence)
   expect(evidence.metadataRequests).toHaveLength(0)
   expect(evidence.createBodies[0]).toMatchObject({ title: 'Игра', priority: 'high' })
+})
+
+test('wishlist carousel keeps the full list and returns to the selected invitation', async ({ page, baseURL, browserName }, info) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  const unexpected = await localOrigin(page, baseURL!, appOrigin)
+  const gifts = ['Ночник', 'Лисёнок', 'Домик', 'Книга'].map((title, i) => ({
+    id: '00000000-0000-4000-8000-00000000000' + i, title, price: null, status: 'free', priority: 'normal',
+    url: 'https://shop.example/' + i,
+  }))
+  const items = gifts.map(gift => ({ ...gift, version: 1, mine: null, plan: null, pledges: [], familyGift: null, freePhoto: null, basePriority: 'normal' }))
+  const events = Array.from({ length: 12 }, (_, i) => ({
+    id: '11111111-1111-4111-8111-1111111111' + String(i).padStart(2, '0'), title: 'Праздник №' + (i + 1),
+    date: '2027-01-' + (12 + i), version: 1, state: 'published', active: true, count: 2,
+  }))
+  let count = 0
+  let requests = 0
+  await page.route('**/free-wishlist/list', route => route.fulfill({ json: {
+    title: 'Вишлист Лилии', version: 1, expiresAt: '9026-12-28T00:00:00.000Z', link: 'C'.repeat(43),
+    items: gifts.map(gift => ({ ...gift, photo: null })), nextCursor: null,
+  } }))
+  await page.route('**/free-wishlist/events', route => {
+    requests++
+    const { eventId } = route.request().postDataJSON()
+    const active = events.find(item => item.id === eventId)
+    return route.fulfill({ json: {
+      events: events.slice(0, count).reverse(), nextCursor: null, gifts: active ? items.slice(0, 2) : items,
+      event: active ? { ...active, card: { title: active.title, date: active.date, age: 3, occasion: 'birthday',
+        message: '', templateId: 'birthday-1', photo: null }, items: gifts.slice(0, 2).map(gift => ({ giftId: gift.id, priority: null })),
+        timezone: 'Europe/Moscow', token: 'P'.repeat(43), photoConsent: false } : null,
+    } })
+  })
+  await page.goto(appOrigin + '/wishlist')
+  const cover = page.getByRole('region', { name: 'Праздники' })
+  const dots = cover.getByRole('group', { name: 'Выбор праздника' }).getByRole('button')
+  const card = cover.getByRole('button', { name: /Открыть праздник/ })
+  const list = page.getByRole('listitem')
+  await expect(list).toHaveCount(4)
+  await expect(cover).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Пригласить гостей' })).toBeVisible()
+  const refresh = page.getByRole('button', { name: 'Обновить подарки' })
+  count = 1
+  await refresh.click()
+  await expect(card).toContainText('Праздник №1')
+  await expect(dots).toHaveCount(0)
+  count = 2
+  await refresh.click()
+  await expect(dots).toHaveCount(2)
+  await dots.last().click()
+  await expect(card).toContainText('Праздник №2')
+  await expect(list).toHaveCount(4)
+  count = 12
+  await refresh.click()
+  await expect(card).toHaveAccessibleName(/2 из 12/)
+  const before = requests
+  await card.press('ArrowRight')
+  await expect(card).toHaveAccessibleName(/3 из 12/)
+  const box = (await card.boundingBox())!
+  await page.mouse.move(box.x + 185, box.y + 40)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 60, box.y + 42, { steps: 8 })
+  await page.mouse.up()
+  await expect(card).toContainText('Праздник №4')
+  await expect(list).toHaveCount(4)
+  await expect(dots).toHaveCount(5)
+  await expect(cover.getByRole('button', { pressed: true })).toHaveAccessibleName(/4 из 12/)
+  if (browserName === 'chromium') {
+    const cdp = await page.context().newCDPSession(page)
+    const swipe = async (dx: number, dy: number) => {
+      for (let step = 0; step <= 6; step++) {
+        await cdp.send('Input.dispatchTouchEvent', { type: step ? 'touchMove' : 'touchStart', touchPoints: [{
+          x: box.x + 135 + dx * step / 6, y: box.y + 65 + dy * step / 6, id: 1,
+        }] })
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+    await swipe(100, 0)
+    await expect(card).toContainText('Праздник №3')
+    await swipe(-100, 0)
+    await expect(card).toContainText('Праздник №4')
+    await swipe(0, -80)
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+    // Let inertial scrolling finish before setting the exact position to restore.
+    let previousY = -1
+    await expect.poll(async () => {
+      const y = await page.evaluate(() => window.scrollY)
+      const settled = y === previousY
+      previousY = y
+      return settled
+    }).toBe(true)
+    await expect(card).toContainText('Праздник №4')
+    await cdp.detach()
+  }
+  expect(requests).toBe(before)
+  await page.evaluate(() => window.scrollTo(0, 40))
+  await page.screenshot({ path: info.outputPath('carousel.png') })
+  expect(await page.evaluate(() => window.scrollY)).toBe(40)
+  await card.click()
+  await expect(list).toHaveCount(2)
+  await expect(cover).toHaveCount(0)
+  await expect(page.locator('.wish-ready canvas')).toHaveAccessibleName(/Праздник №4/)
+  await expect(page.getByRole('button', { name: 'Редактировать приглашение' })).toBeVisible()
+  events[0].date = '2027-02-01'
+  await page.getByRole('button', { name: 'К вишлисту' }).click()
+  await expect(card).toHaveAccessibleName(/Праздник №4.*3 из 12/)
+  await expect(list).toHaveCount(4)
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(40)
+  await expect(card).toBeFocused()
+  await page.route('**/free-wishlist/invitation', route => route.fulfill({ json: {
+    card: { title: 'Праздник №4', date: '2027-01-15', age: 3, occasion: 'birthday', message: '', templateId: 'birthday-1', photo: null },
+    gifts: gifts.slice(0, 2).map(gift => ({ ...gift, version: 1, mine: null, plan: null })), nextCursor: null,
+  } }))
+  await page.goto(appOrigin + '/wishlist#event=' + 'P'.repeat(43))
+  await expect(page.locator('.wish-invitation canvas')).toHaveAccessibleName(/Праздник №4/)
+  await expect(list).toHaveCount(2)
+  await expect(page.getByText('Домик')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Редактировать приглашение' })).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath('guest-selected.png'), fullPage: true })
+  expect(unexpected).toEqual([])
 })

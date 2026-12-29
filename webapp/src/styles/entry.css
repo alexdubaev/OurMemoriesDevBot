@@ -1,0 +1,41 @@
+.entry-page {
+  width: min(100%, var(--layout-max-width));
+  min-height: 100dvh;
+  margin-inline: auto;
+  padding: calc(var(--ui-v2-space-xl) + max(var(--host-inset-top, 0px), env(safe-area-inset-top)))
+    max(var(--cinema-gutter), var(--host-inset-right, 0px), env(safe-area-inset-right))
+    calc(var(--ui-v2-space-xl) + max(var(--host-inset-bottom, 0px), env(safe-area-inset-bottom)))
+    max(var(--cinema-gutter), var(--host-inset-left, 0px), env(safe-area-inset-left));
+  color: var(--cinema-text);
+  overflow-wrap: anywhere;
+}
+
+.entry-panel {
+  margin-top: clamp(var(--ui-v2-space-xl), 10svh, 6rem);
+}
+
+.entry-panel h1 {
+  font-size: var(--cinema-screen);
+  line-height: 1.15;
+  font-weight: 800;
+  text-wrap: balance;
+}
+
+.entry-page [data-variant='memoryMeta'] {
+  font-size: var(--cinema-caption);
+  line-height: 1.45;
+}
+
+.entry-panel .entry-code {
+  margin-top: var(--ui-v2-space-xl);
+  padding-block: var(--ui-v2-space-lg);
+  padding-inline-start: .22em;
+  border-radius: var(--cinema-cover-radius);
+  background: var(--cinema-soft);
+  color: var(--cinema-primary);
+  font-size: min(10vw, var(--cinema-screen));
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .22em;
+  text-align: center;
+}

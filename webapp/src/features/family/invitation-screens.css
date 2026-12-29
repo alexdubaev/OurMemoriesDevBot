@@ -20,23 +20,54 @@
 .invitation-card-heading span { padding: 4px 8px; border-radius: 999px; color: var(--astryx-muted); background: var(--astryx-surface); font-size: 11px; }
 .invitation-name-label { display: block; margin: 0 2px 6px; font-size: 12px; font-weight: 760; }
 .invitation-name-input { box-sizing: border-box; width: 100%; min-height: 50px; padding: 0 14px; border: 1px solid var(--astryx-surface); border-radius: 18px; outline: none; color: inherit; background: var(--astryx-surface); font-size: 16px; }
-.invitation-name-input:focus-visible, .invitation-screen button:focus-visible, .invitation-role:focus-within { outline: 2px solid var(--astryx-accent); outline-offset: 2px; }
+.invitation-name-input:focus-visible, .invitation-screen button:focus-visible { outline: 2px solid var(--astryx-accent); outline-offset: 2px; }
 .invitation-section-title { margin: 17px 3px 8px; }
-.invitation-roles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.invitation-role { display: grid; grid-template-columns: 18px 30px minmax(0, 1fr); align-items: center; gap: 7px; min-height: 72px; padding: 8px; border: 1.5px solid transparent; border-radius: 18px; background: var(--astryx-surface); box-shadow: var(--ui-v2-shadow-surface); cursor: pointer; }
-.invitation-role:has(input:checked) { border-color: var(--astryx-accent); background: var(--astryx-surface); }
-.invitation-role input { width: 17px; height: 17px; margin: 0; accent-color: var(--astryx-accent); }
-.invitation-role-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 10px; color: var(--astryx-accent); background: var(--astryx-accent-soft); }
-.invitation-role strong, .invitation-role small { display: block; }
-.invitation-role strong { font-size: 12px; line-height: 1.2; }
-.invitation-role small { margin-top: 3px; color: var(--astryx-muted); font-size: 10px; line-height: 1.3; }
+.invitation-roles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(min-content, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--cinema-cover-radius);
+  background: var(--cinema-raised);
+}
+.invitation-roles label { position: relative; display: grid; }
+.invitation-roles input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.invitation-roles span {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 4px;
+  border-radius: var(--cinema-radius);
+  color: var(--cinema-text);
+  font-size: var(--cinema-caption);
+  font-weight: 800;
+  text-align: center;
+}
+.invitation-roles input:checked + span {
+  color: var(--cinema-on-primary);
+  background: var(--cinema-primary);
+}
+.invitation-roles input:focus-visible + span { outline: 2px solid var(--cinema-focus); outline-offset: 2px; }
+.invitation-roles input:disabled { cursor: default; }
+.invitation-roles input:disabled + span { opacity: .7; }
+@media (forced-colors: active) {
+  .invitation-roles input:checked + span { border: 2px solid Highlight; }
+}
 .invitation-primary, .invitation-secondary { display: block; box-sizing: border-box; width: 100%; min-height: 50px; padding: 10px 14px; border: 0; border-radius: 20px; font-size: 14px; font-weight: 760; text-align: center; }
 .invitation-primary { margin-top: 14px; color: white; background: var(--astryx-accent); }
 .invitation-secondary { margin-top: 10px; color: inherit; background: var(--astryx-surface); box-shadow: var(--ui-v2-shadow-surface); }
 .invitation-note { margin: 16px 3px; color: var(--astryx-muted); font-size: 11px; line-height: 1.4; text-align: center; }
 .invitation-ready, .invitation-incoming { text-align: center; }
 .invitation-result-symbol { display: grid; place-items: center; width: 94px; height: 94px; margin: 30px auto 18px; border-radius: 50%; color: var(--astryx-accent); background: var(--astryx-surface); box-shadow: var(--ui-v2-shadow-surface); }
-.invitation-ready h2, .invitation-incoming h2 { margin: 0 0 8px; font-size: 24px; line-height: 1.15; }
+.invitation-ready h2 { margin: 0 0 8px; font-size: 24px; line-height: 1.15; }
 .invitation-result-copy { margin: 0 8px 22px; color: var(--astryx-muted); font-size: 14px; line-height: 1.42; }
 .invitation-recipient { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 10px; margin: 0 0 22px; padding: 10px 12px; border-radius: 20px; background: var(--astryx-surface); text-align: left; }
 .invitation-recipient-avatar { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; color: var(--astryx-accent); background: var(--astryx-accent-soft); font-weight: 800; }
@@ -57,15 +88,45 @@
 .invitation-alert { color: var(--astryx-danger); }
 .invitation-alert button { border: 0; color: inherit; background: none; text-decoration: underline; }
 .invitation-family-name { display: block; overflow-wrap: anywhere; font-size: 20px; }
-.invitation-incoming .invitation-card p { margin: 10px 0 5px; }
-.invitation-incoming .invitation-card small { color: var(--astryx-muted); }
-.invitation-incoming { display: flex; flex-direction: column; align-items: stretch; padding: 48px 36px calc(70px + env(safe-area-inset-bottom)); }
-.invitation-brand { width: 155px; margin: 0 auto; }
-.invitation-incoming .invitation-result-symbol { margin: 46px auto 18px; }
-.invitation-incoming h2 { font-size: 18px; }
-.invitation-incoming-summary { margin: 0 0 24px; color: var(--astryx-muted); font-size: 13px; line-height: 1.35; }
-.invitation-role-explanation { margin: -14px 0 20px; color: var(--astryx-muted); font-size: 12px; line-height: 1.4; }
-.invitation-incoming-privacy { margin: 0; padding: 18px 20px; border-radius: 22px; color: var(--astryx-muted); background: var(--astryx-surface); font-size: 12px; line-height: 1.45; }
-.invitation-expiry { margin: 12px 0 0; color: var(--astryx-muted); font-size: 11px; }
-.invitation-incoming .invitation-primary { margin-top: auto; }
-@media (max-width: 355px) { .invitation-screen { padding-right: 10px; padding-left: 10px; } .invitation-create .invitation-header h1 { white-space: normal; } .invitation-role { grid-template-columns: 17px minmax(0, 1fr); gap: 5px; } .invitation-role-icon { display: none; } }
+.invitation-screen.invitation-incoming {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--ui-v2-space-md);
+  overflow-wrap: anywhere;
+  padding: calc(var(--ui-v2-space-xl) + max(var(--host-inset-top, 0px), env(safe-area-inset-top)))
+    max(var(--cinema-gutter), var(--host-inset-right, 0px), env(safe-area-inset-right))
+    calc(var(--ui-v2-space-xl) + max(var(--host-inset-bottom, 0px), env(safe-area-inset-bottom)))
+    max(var(--cinema-gutter), var(--host-inset-left, 0px), env(safe-area-inset-left));
+}
+.invitation-incoming .invitation-result-symbol {
+  width: 80px;
+  height: 80px;
+  margin: clamp(0px, 6svh, 3rem) auto var(--ui-v2-space-sm);
+  background: var(--cinema-soft);
+  box-shadow: none;
+}
+.invitation-incoming h1 {
+  margin: 0;
+  font-size: var(--cinema-story);
+  font-weight: 800;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.invitation-incoming p {
+  margin: 0;
+  color: var(--cinema-muted);
+  font-size: var(--cinema-body);
+  line-height: 1.45;
+}
+.invitation-incoming .invitation-incoming-summary { color: var(--cinema-text); }
+.invitation-incoming .invitation-incoming-privacy {
+  padding: var(--ui-v2-space-lg);
+  border-radius: var(--cinema-cover-radius);
+  background: var(--cinema-surface);
+  font-size: var(--cinema-caption);
+}
+.invitation-incoming .invitation-expiry { font-size: var(--cinema-caption); }
+.invitation-incoming .invitation-alert { color: var(--cinema-error); }
+.invitation-incoming p + button { margin-top: var(--ui-v2-space-md); }
+@media (max-width: 355px) { .invitation-screen { padding-right: 10px; padding-left: 10px; } .invitation-create .invitation-header h1 { white-space: normal; } }

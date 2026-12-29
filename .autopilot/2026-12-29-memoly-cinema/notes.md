@@ -1,0 +1,32 @@
+# Карта реализации Cinema: исходное состояние dd54b0c5
+
+## Границы и решения
+ТЗ и carried.md: TEST только; вход не менять, MAX и Telegram не объединять, сохранять Owner/Full/Viewer, пять пунктов навигации и акварельные альбомы. Нет разрешения на PROD. После предыдущей сборки: #329 выпуск MAX, #330 все 22 дизайна и общая ссылка до отзыва, #331 упрощение приглашения и видимый возврат в основной вишлист. Не переносить старые сценарии из snapshot и архивов.
+
+## Экраны и переходы
+- webapp/src/App.tsx: FamilyController.screen = hub | family | feed | albums | gifts. Hub → FamilyHubPage → selectFamily; при наличии child → feed, иначе family. switchSurface сохраняет прокрутку; возврат returnHome. Уже посещённые поверхности могут оставаться mounted и hidden. Навигация также открывает глобальный composer и редактор ребёнка.
+- FeedPage: лента, фильтры, полноэкранная карусель, детали, реакции, комментарии; действия edit/delete по MemoryDto.capabilities. composer-routing.ts: ComposerMode photo | note | video, composerModeForAdd требует childId. AddSheet → фото / заметка / голос или видео; AddSheetPresentation, VoiceOrVideoPanel, PhotoComposer, NoteComposer, MemoryEditor. Для голоса есть переход в бот. Свайп с видео листает, тап запускает.
+- FamilyScreen → профиль ребёнка, участники, MemberProfile, FamilySettingsPage, FamilyInvitesPage, FamilyArchivePage, FamilyLeavePage, настройки, помощь, вид внешнего оформления. AccessRole = OWNER | FULL | VIEWER; реальные capabilities и memberActions определяют доступные действия. MemberProfileChange: familyDisplayName, role; FamilySettingsChange: name, timezone. Фото взрослого общее для семей; смена фото отдельно от сохранения имени.
+- AlbumsPage.Route = free-add | stories | catalog | create | album | overview | entry | edit-entry | edit-album | cover | month-cover | month-add | month-photo-remove. Каталог → альбом → запись/месяц → детали, AlbumEntrySocial; обсуждения записей независимы от обсуждений историй.
+- GiftsPage → основной вишлист → событие → приглашение/открытка; возврат к основной карточке и позиции списка. PostcardEditor → DesignPicker / PhotoChooser → публикация; гостевая страница по ссылке показывает только опубликованное и выбранные подарки. Все дизайны доступны. См. features/postcards и features/gifts.
+- routes.tsx: /, /login, /signup, /forgot-password, /reset-password, /app, /app/profile, /app/settings; /admin исключён из оформления. platform/app-routes.ts: TEST /api/v1/auth/preview?wishlist#event=…; PROD /wishlist#event=…; isEventUrl проверяет префикс и 43 символа токена.
+
+## Фото и коллаж
+- PhotoComposer: files, caption, selectedChildIds, occurredDate; 1–10 фото/видео, для альбома только фото. SaveStage reserve | upload | finalize | create | album_attach. status idle | saving | error | success; при saving/createUncertain отмена блокируется.
+- MonthAddPhotos: mode choose | memories | device; SourcePicker (photosOnly/monthPhotos) хранит selected Map по sourceKey, фильтрует доступные источники, страницы по 24; выбор из воспоминаний или системного файла. С устройства uploadAlbumPhoto через createMonthPhotoQueue, прогресс, остановка, повтор и завершение batch. AlbumDevicePhotos — отдельный прямой путь загрузки.
+- MonthPhotoCollage → monthCollageLayout(pages,width,hasCover): gap 2 px, пропорции attachment.width/height с ограничением; каждая страница пакуется отдельно, индекс учитывает cover. Тап открывает оригинал через onOpen. Не скруглять боковые края, сохранять размеры и промежутки. PhotoChooser открытки берёт устройство либо доступные семейные снимки; действие «Добавить в открытку» достаточно.
+
+## Стиль и порталы
+- styles/astryx-tokens.css, styles/tokens.css: --astryx-* → --ui-v2-* и роли shadcn; существующие варианты Button (components/ui/button.tsx, buttonVariants: default, outline, secondary, ghost, destructive, link; size default/sm/lg/xs/icon), UiV2Button (primary, secondary, quiet, danger). Встречаются локальные albums-primary/secondary и feature CSS. При унификации не терять disabled/focus/loading и доступные подписи.
+- ThemeProvider: MEMOLY_THEMES mint/rose/sky/lavender/apricot/sand, serverTheme из auth.user.theme, setTheme оптимистично вызывает auth.updateTheme с очередью; document.documentElement.dataset.memolyTheme и memoly-app-root. Это шесть текущих тем, Cinema требует пять акцентов на тёмном фоне. Проверить наследование токенов на document.body: Radix DialogPrimitive.Portal, SheetPrimitive.Portal, SelectPrimitive.Portal; dialog/sheet/select допускают portalContainer. MemolyBottomSheet управляет возвратом фокуса и dismissible. App устанавливает --host-inset-* на html.
+- Настройки: SettingsSheet/SettingsMenu/AppearanceChoices; AddSheetPresentation, FeedPresentation, FamilyPresentation, FamilySettingsPage, MemberProfile, MonthPhotoCollage — точки привязки оформления.
+
+## Риски и приёмка
+- Не менять контракты, права, приватные медиа и auth ради оформления. Проверять порталы, focus return, безопасные отступы MAX/Telegram, 320px и широкое окно, русские подписи и увеличенный текст. Реальные iPhone/Android нужны для pinch/swipe и системного выбора; браузерная эмуляция их не подтверждает.
+- Не менять геометрию коллажей, просмотр оригинала, группировку и состояние списков. Сохранять введённое имя при смене фото, исключать двойное сохранение. Учитывать смену семьи, ошибки и отмену upload.
+- Документированные проверки: git diff --check для документации; для допустимого UI FRONTEND по docs/development/SELECTEL_RELEASE.md; защищённые изменения FULL по docs/development/SMALL_CHANGE_WORKFLOW.md. При реальном выпуске действуют guards, host lock и evidence; только TEST в этой задаче. Проверки приложения здесь не запускались.
+
+## Адреса для работы
+- webapp/src/features/gifts/GiftsPage.tsx, FreeWishlist.tsx, EventBoard.tsx, EventEditor.tsx, Invitation.tsx, GuestGiftsPage.tsx, GiftForm.tsx, GiftCard.tsx, GiftSharing.tsx, EventControls.tsx; экран открытки: features/postcards/PostcardScreen.tsx, PostcardEditor.tsx, DesignPicker.tsx, PhotoChooser.tsx.
+- webapp/src/components/ui/{button,dialog,sheet,select,drawer}.tsx; drawer используется MemolyBottomSheet. Темы: features/theme/ThemeProvider.tsx, theme.ts, styles/astryx-tokens.css, styles/tokens.css. Проверить и documentElement, и элементы вне .memoly-app-root.
+- Из корня: bun run typecheck:webapp; bun run test:webapp; bun run build:webapp; bun run storybook:webapp (порт 6006); bun run storybook:build:webapp. Это доступные команды, выбор обязательных проверок определяется риском и релизным workflow.

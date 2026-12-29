@@ -87,7 +87,7 @@ git diff --stat origin/main...HEAD
 Не требовать бесконечной самоидентификации модели. Достаточно записанного orchestration call с `model = gpt-6-luna` и `reasoning_effort = high`; фактический уровень подтверждения модели указывать честно.
 
 ## 6. Реализация и проверки
-Для memoLy поддерживаются только MAX Bot, MAX Mini App, Web/PWA с MAX authentication и browser-link MAX. Другие мессенджеры не входят в разработку или критерии тестирования. Исторический код сохраняется; не удаляй его без отдельной задачи.
+По решению владельца от 29.12.2026 в разработку и приёмку memoLy входят MAX Bot, MAX Mini App, Telegram Mini App, Web/PWA с MAX authentication и browser-link MAX. Сохраняй работу существующего входа Telegram. Не объединяй аккаунты мессенджеров автоматически. Изменения конфигурации ботов и реальные отправки требуют отдельного поручения.
 Сохраняй Bun/Hono/Prisma, React/Vite и модульный монолит выбранного Vibe. Общие публичные контракты — отдельный пакет. Не импортируй внутренности соседнего домена.
 Для малых известных изменений достаточно кратко записать сценарий и выбрать один затронутый осмысленный check. Для значимых изменений сохраняй test-first там, где тест предотвращает реальный регресс; визуальная работа может требовать целевой визуальной приёмки.
 Для обычной разработки используй применимый профиль и команды из `docs/TESTING.md`; generic `bun run verify:local` остаётся строгим, когда выбран. Для известного малого изменения используй отдельный документированный targeted checkset из `docs/development/SMALL_CHANGE_WORKFLOW.md`, а не несвязанный auto plan. Dry-run не является PASS.
@@ -118,7 +118,7 @@ git push --set-upstream origin feat/t03-private-media
 PR сохраняет base `main`, task ID, пользовательский результат, границы и фактические проверки/ограничения. Используй компактный small-change вариант шаблона для малых задач; скриншоты, миграции и rollback детали прикладывай, когда применимы. Self-review не считается независимым.
 
 ## 7A. MAX development-бот и секреты
-Для memoLy проверяются только MAX Bot, MAX Mini App, Web/PWA с MAX authentication и browser-link MAX. Другие мессенджеры исключены из разработки и критериев тестирования; исторический код не удалять без отдельной задачи. MAX tokens и webhook secrets существуют только в environment/secret store. Не выводить секреты в debug output, command arguments, screenshots или PR. Если секрет попал в историю Git — остановить работу и потребовать rotation; не пытаться «спрятать» только новым commit.
+Проверяй применимые сценарии в MAX Bot, MAX Mini App, Telegram Mini App, Web/PWA с MAX authentication и browser-link MAX. Отдельно указывай синтетические проверки, эмуляцию и фактические проверки на телефоне. Токены MAX и Telegram и секреты webhook существуют только в environment/secret store. Не выводить секреты в debug output, command arguments, screenshots или PR. Если секрет попал в историю Git — остановить работу и потребовать rotation; не пытаться «спрятать» только новым commit.
 
 ## 8. Слияние
 Merge выполняет назначенный интегратор либо ведущий агент задачи, если отдельный интегратор не назначен. GitHub PR → **Squash and merge**. Владелец заранее разрешил merge при выполнении всех gates: применимый риск-профиль PASS на точном актуальном source SHA с evidence в PR, независимое техническое review, когда требуется риском или применимым gate, отсутствие открытых P0/P1/P2, конфликтов и нерешённых вопросов, требующих решения владельца. Отдельное одобрение владельца на нажатие merge для такого PR не нужно. Если после review изменён код, перепроверь затронутые риски и необходимость узкого повторного review. Перед production deploy нужен применимый FRONTEND/FULL по правилу 2026-10-22 с evidence для итогового релизного SHA; перенос evidence допускается только по разделу «Перенос source-bound evidence после squash». Прямой запрет merge в конкретной задаче сохраняет силу до его отмены владельцем.
@@ -249,6 +249,8 @@ bun run --cwd webapp e2e --config=e2e/memoly-v4.playwright.config.ts -g postcard
 
 Последняя команда сама запускает Vite на порту 5224 и проверяет редактор, экспорт и QR в Chromium. Эти команды не заменяют обязательные проверки по §6.
 
+Для Cinema из `webapp` запусти `bun test tests/cinema.test.tsx` и `bunx playwright test --config e2e/memoly-v4.playwright.config.ts --grep Cinema --workers 1`. Эта конфигурация выбирает только `memoly-v4.spec.ts`. Прокрутку, размеры видео и свайпы смешанной записи проверяй отдельно в `e2e/video-lifecycle.spec.ts`.
+
 ### Окружение
 
 - `DATABASE_URL` определяет, куда Prisma применит миграции. Для локальных тестов укажи ту же изолированную базу PostgreSQL 18 на loopback с суффиксом `_test`, что и в `TEST_DATABASE_URL`.
@@ -258,6 +260,7 @@ bun run --cwd webapp e2e --config=e2e/memoly-v4.playwright.config.ts -g postcard
 
 ### Где что
 
+- Для Cinema см. `webapp/src/main.tsx` и `webapp/src/styles/cinema-tokens.css`. Стили ограничивай `html[data-cinema]`, чтобы они не затрагивали админку. `webapp/src/features/memoly-ui/CinemaAccent.tsx` сохраняет акцент оболочки в браузере отдельно для каждого аккаунта. Сохраняй независимую тему аватара.
 - Контракты событий и диалога MAX лежат в `packages/contracts/src/gifts-events.ts` и `packages/contracts/src/max-intro.ts`. Базовые правила ссылок и подарков см. в `packages/contracts/src/gifts.ts`.
 - В `backend/src/modules/gifts` маршруты событий собраны в `transport/events.ts`, работа с приглашениями в `infrastructure/prisma-gift-events.ts`, блокировки и покупки в `infrastructure/event-list.ts` и `infrastructure/event-purchase.ts`.
 - В `webapp/src/features/gifts` редактор открывается через `EventBoard.tsx`, гостевой экран через `FreeWishlist.tsx` и `Invitation.tsx`. Для запросов используй `event-api.ts`.
@@ -269,6 +272,7 @@ bun run --cwd webapp e2e --config=e2e/memoly-v4.playwright.config.ts -g postcard
 
 ### Подводные камни
 
+- В ленте Cinema закрепляй существующую `.astryx-feed-identity` без второго аватара. Для смешанной записи сохраняй высоту области при смене кадра и проверяй положение подписи после свайпов в обе стороны. Свободное место заполняй средствами CSS без повторной загрузки постера.
 - Гостевой токен читай из фрагмента `#event=` и передавай только в теле POST. Не включай его в query string, метрики или логи. Формат ссылки в `event-api.ts` и проверка QR должны совпадать.
 - После HTTP 409 заново открой список и запроси подтверждение. Сохраняй `requestId` только для точного повтора запроса. Цены и доли передавай целым числом копеек.
 - При пагинации `gifts` содержит текущую страницу, а `event.items` — весь выбор события. Сохраняй выбор за пределами видимой страницы.
