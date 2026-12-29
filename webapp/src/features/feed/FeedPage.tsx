@@ -696,7 +696,8 @@ function MixedMediaCarousel({ hostBridge, initialIndex, memory, onIndexChange, o
   }} onPointerDownCapture={(event) => { pointerGesture.current = event.button === 0 && event.isPrimary !== false ? { pointerId: event.pointerId, x: event.clientX, y: event.clientY, moved: false } : null }} onPointerMoveCapture={(event) => { const gesture = pointerGesture.current; if (gesture?.pointerId === event.pointerId && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 10) gesture.moved = true }} onPointerCancelCapture={(event) => { if (pointerGesture.current?.pointerId === event.pointerId) pointerGesture.current = null }} ref={root} role="group" tabIndex={0}>
     <div className="memoly-mixed-viewport" data-media-stage={isCarousel ? 'feed' : undefined} ref={isCarousel ? viewportRef : undefined} style={{ '--memoly-active-media-aspect': mediaFrameRatio, '--memoly-carousel-aspect': mediaFrameRatio } as CSSProperties}>
       <div className="memoly-mixed-track">
-        {memory.attachments.map((attachment, position) => <div aria-hidden={position !== index} aria-label={position === index ? `${position + 1} из ${memory.attachments.length}, ${attachment.kind === 'photo' ? 'фото' : attachment.kind === 'voice' ? 'голосовое' : 'видео'}` : undefined} className="memoly-mixed-slide" data-carousel-active={position === index} data-carousel-position={position + 1} data-media-kind={attachment.kind} inert={position !== index} key={attachment.id} role={position === index ? 'group' : undefined}>
+        {memory.attachments.map((attachment, position) => <div aria-hidden={position !== index} aria-label={position === index ? `${position + 1} из ${memory.attachments.length}, ${attachment.kind === 'photo' ? 'фото' : attachment.kind === 'voice' ? 'голосовое' : 'видео'}` : undefined} className="memoly-mixed-slide" data-carousel-active={position === index} data-carousel-position={position + 1} data-media-kind={attachment.kind} inert={position !== index} key={attachment.id} role={position === index ? 'group' : undefined}
+          style={isCarousel && attachment.kind === 'video' ? { '--cinema-video-aspect': mediaAspectRatio(attachment.width, attachment.height) } as CSSProperties : undefined}>
           {position === index || position === settledIndex || (Math.abs(position - index) === 1 && (attachment.kind === 'photo' || attachment.kind === 'video'))
             ? <MixedSlideMedia active={position === index} attachment={attachment} hostBridge={hostBridge} memory={memory} multi={isCarousel} onOpen={(trigger, photoUrl) => open(position, trigger, photoUrl)} onPhotoUrlChange={onPhotoUrlChange} transport={transport} />
             : <span aria-hidden="true" className="memoly-mixed-placeholder" />}
@@ -1063,7 +1064,7 @@ export function MemoryList({ familyTimezone, items, inlineDates, renderCard }: {
 }) {
   return <>{items.map((memory, index) => {
     const date = dayLabel(memory.occurredAt, familyTimezone)
-    const previousDate = index > 0 ? dayLabel(items[index - 1]!.occurredAt, familyTimezone) : null
+    const previousDate = !inlineDates && index > 0 ? dayLabel(items[index - 1]!.occurredAt, familyTimezone) : null
     const first = memory.attachments[0]
     const lead = index === 0 && inlineDates && (first?.kind === 'photo' || first?.kind === 'video')
     const videoStyle = first?.kind === 'video' && memory.attachments.length === 1
@@ -1071,7 +1072,7 @@ export function MemoryList({ familyTimezone, items, inlineDates, renderCard }: {
       : undefined
     return <section className="feed-section" data-kind={memory.kind} data-first-photo={lead || undefined} key={memory.id} style={videoStyle}>
       {!inlineDates && date !== previousDate ? <Typography as="h2" className="date-heading" data-slot="date-heading" variant="memoryDate">{date}</Typography> : null}
-      {renderCard(memory, inlineDates && date !== previousDate ? date : undefined)}
+      {renderCard(memory, inlineDates ? date : undefined)}
     </section>
   })}</>
 }
