@@ -64,7 +64,8 @@
 .gifts-page .wish-save button.gift-button { padding-inline: 6px; }
 .wish-details > .pc-scroll { display: grid; grid-template-rows: auto minmax(0,1fr); gap: 10px; overflow: hidden; }
 .wish-details .pc-print { width: min(46%, 17dvh); margin-inline: auto; }
-.wish-details > .pc-scroll > .wish-fields { overflow: auto; overscroll-behavior: contain; scroll-padding-block: 8px; padding: 4px; }
+.wish-details > .pc-scroll > .wish-fields { align-content: start; overflow: auto; overscroll-behavior: contain; scroll-padding-block: 8px; padding: 4px; }
+.wish-details:not(:has(.pc-row)) .pc-print { width: min(62%, 27dvh); }
 .wish-details[data-compact] > .pc-scroll { grid-template-rows: minmax(0,1fr); }
 .wish-details[data-compact] .pc-print { display: none; }
 .wish-library .wish-album { display: grid; grid-template-columns: 58px minmax(0,1fr) 24px; align-items: center; gap: 12px; text-align: left; padding: 8px; }

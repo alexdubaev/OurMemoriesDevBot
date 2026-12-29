@@ -342,8 +342,8 @@ for (const withPhoto of [false, true]) test(`free organizer publishes an invitat
     const [date, age] = Array.from(row.querySelectorAll('input'), el => el.getBoundingClientRect())
     return date.bottom <= age.top || date.right <= age.left
   })).toBe(true)
-  await page.getByLabel(/У меня сейчас/).check()
   await page.screenshot({ path: test.info().outputPath('manual-fields.png') })
+  await page.getByLabel(/У меня сейчас/).check()
   await button('Готово').click()
   await expect(button('Создать приглашение')).toBeDisabled()
   await button('Выбрать желания').click()
@@ -471,6 +471,8 @@ for (const width of [320, 390, 430]) for (const scheme of ['light', 'dark'] as c
     await button('Подписать открытку').click({ timeout: 2500 })
     const age = page.getByLabel('Возраст, по желанию')
     await expect(age).toHaveCount(0)
+    await expect(page.getByLabel('Имя на открытке')).toHaveValue('Миша')
+    expect(await page.getByLabel('Имя на открытке').evaluate(el => el.getBoundingClientRect().height)).toBeLessThan(60)
     const date = page.getByLabel('Дата', { exact: true })
     await expect(date).toHaveCount(0)
     const fields = page.locator('.pc-fields')
