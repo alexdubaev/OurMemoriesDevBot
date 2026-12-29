@@ -1,9 +1,9 @@
 # 03 — Цвет аккаунта и личная диагностика
 
 **Требования:** R11, R12, R13, R14, R58, R59, R60
-**Зависит от:** 01
-**Зона:** `backend/src/` · `packages/contracts/src/` · `webapp/src/features/theme/` · `webapp/src/platform/diagnostics/` · `webapp/src/features/app/`
-**Волна:** 2
+**Зависит от:** —
+**Зона:** `backend/src/modules/users/` · `backend/src/app.ts` · `packages/contracts/src/users.ts` · `webapp/src/features/theme/` · `webapp/src/platform/diagnostics/` · `webapp/src/features/app/`
+**Волна:** 1
 **Ревью:** да — защита данных
 **Модель:** сильная
 

@@ -11,9 +11,9 @@ window.STATE =
   "memoryFile": "AGENTS.md",
   "memoryOwner": "autopilot",
   "skillDir": "C:\\Users\\Alexandr\\.codex\\skills\\autopilot",
-  "baseCommit": null,
+  "baseCommit": "4529ff11",
   "startedAt": "2026-12-29T10:15:30+03:00",
-  "updatedAt": "2026-12-29T10:22:57+03:00",
+  "updatedAt": "2026-12-29T10:32:18+03:00",
   "finishedAt": null,
   "stages": [
     {
@@ -42,12 +42,14 @@ window.STATE =
     },
     {
       "id": "plan",
-      "status": "active",
-      "startedAt": "2026-12-29T10:21:55+03:00"
+      "status": "done",
+      "startedAt": "2026-12-29T10:21:55+03:00",
+      "finishedAt": "2026-12-29T10:23:29+03:00"
     },
     {
       "id": "build",
-      "status": "pending"
+      "status": "active",
+      "startedAt": "2026-12-29T10:23:29+03:00"
     },
     {
       "id": "review",
@@ -59,9 +61,9 @@ window.STATE =
     }
   ],
   "requirements": {
-    "total": 73,
+    "total": 79,
     "done": 0,
-    "inTicket": 73,
+    "inTicket": 79,
     "inSpec": 0,
     "placeholder": 0,
     "deferred": 0,
@@ -72,6 +74,10 @@ window.STATE =
       "id": "01",
       "title": "Общая тема, компоненты, лента и альбомы",
       "requirements": [
+        "G05",
+        "G06",
+        "G03",
+        "G04",
         "R01",
         "R02",
         "R03",
@@ -110,7 +116,8 @@ window.STATE =
       ],
       "review": "да — фундамент",
       "model": "сильная",
-      "status": "pending",
+      "status": "in-progress",
+      "startedAt": "2026-12-29T10:23:30+03:00",
       "retries": 0,
       "repairs": 0
     },
@@ -159,20 +166,20 @@ window.STATE =
         "R59",
         "R60"
       ],
-      "blockedBy": [
-        "01"
-      ],
-      "wave": 2,
+      "blockedBy": [],
+      "wave": 1,
       "zone": [
-        "backend/src/",
-        "packages/contracts/src/",
+        "backend/src/modules/users/",
+        "backend/src/app.ts",
+        "packages/contracts/src/users.ts",
         "webapp/src/features/theme/",
         "webapp/src/platform/diagnostics/",
         "webapp/src/features/app/"
       ],
       "review": "да — защита данных",
       "model": "сильная",
-      "status": "pending",
+      "status": "in-progress",
+      "startedAt": "2026-12-29T10:28:23+03:00",
       "retries": 0,
       "repairs": 0
     },
@@ -180,6 +187,7 @@ window.STATE =
       "id": "04",
       "title": "Семья, редактирование фото и настройки",
       "requirements": [
+        "G02",
         "R10",
         "R42",
         "R43",
@@ -200,7 +208,8 @@ window.STATE =
       ],
       "blockedBy": [
         "01",
-        "03"
+        "03",
+        "07"
       ],
       "wave": 3,
       "zone": [
@@ -219,6 +228,7 @@ window.STATE =
       "id": "05",
       "title": "Семейное приглашение и первый вход",
       "requirements": [
+        "G01",
         "R61",
         "R62",
         "R63",
@@ -247,6 +257,12 @@ window.STATE =
       "id": "06",
       "title": "Проверки Cinema и передача на TEST",
       "requirements": [
+        "G05",
+        "G06",
+        "G01",
+        "G02",
+        "G03",
+        "G04",
         "R70",
         "R71",
         "R72",
@@ -265,6 +281,28 @@ window.STATE =
       "review": "нет",
       "model": "обычная",
       "status": "pending",
+      "retries": 0,
+      "repairs": 0
+    },
+    {
+      "id": "07",
+      "title": "Отзывное разрешение на общее фото",
+      "requirements": [
+        "G02",
+        "R42",
+        "R50"
+      ],
+      "blockedBy": [],
+      "wave": 1,
+      "zone": [
+        "backend/src/modules/uploads/",
+        "packages/contracts/src/uploads.ts",
+        "webapp/src/features/avatar/delegation-api.ts"
+      ],
+      "review": "да — права и приватное фото",
+      "model": "сильная",
+      "status": "in-progress",
+      "startedAt": "2026-12-29T10:27:28+03:00",
       "retries": 0,
       "repairs": 0
     }
@@ -294,9 +332,16 @@ window.STATE =
     "2026-12-29T10:21:55+03:00",
     "2026-12-29T10:21:56+03:00",
     "2026-12-29T10:22:27+03:00",
-    "2026-12-29T10:22:57+03:00"
+    "2026-12-29T10:22:57+03:00",
+    "2026-12-29T10:23:29+03:00",
+    "2026-12-29T10:23:30+03:00",
+    "2026-12-29T10:27:27+03:00",
+    "2026-12-29T10:27:28+03:00",
+    "2026-12-29T10:28:21+03:00",
+    "2026-12-29T10:28:23+03:00",
+    "2026-12-29T10:32:18+03:00"
   ],
-  "rev": 15,
+  "rev": 27,
   "waiting": null,
   "waits": [
     {
@@ -386,6 +431,72 @@ window.STATE =
     },
     {
       "t": "2026-12-29T10:22:57+03:00",
+      "k": "gate",
+      "g": "G3",
+      "ok": true,
+      "problems": 0
+    },
+    {
+      "t": "2026-12-29T10:23:29+03:00",
+      "k": "stage",
+      "id": "build",
+      "act": "start"
+    },
+    {
+      "t": "2026-12-29T10:23:30+03:00",
+      "k": "ticket",
+      "ids": [
+        "01"
+      ],
+      "act": "start"
+    },
+    {
+      "t": "2026-12-29T10:27:27+03:00",
+      "k": "tickets",
+      "n": 7
+    },
+    {
+      "t": "2026-12-29T10:27:27+03:00",
+      "k": "gate",
+      "g": "G3",
+      "ok": true,
+      "problems": 0
+    },
+    {
+      "t": "2026-12-29T10:27:28+03:00",
+      "k": "ticket",
+      "ids": [
+        "07"
+      ],
+      "act": "start"
+    },
+    {
+      "t": "2026-12-29T10:28:21+03:00",
+      "k": "tickets",
+      "n": 7
+    },
+    {
+      "t": "2026-12-29T10:28:21+03:00",
+      "k": "gate",
+      "g": "G3",
+      "ok": true,
+      "problems": 0
+    },
+    {
+      "t": "2026-12-29T10:28:23+03:00",
+      "k": "ticket",
+      "ids": [
+        "03"
+      ],
+      "act": "start"
+    },
+    {
+      "t": "2026-12-29T10:32:18+03:00",
+      "k": "tickets",
+      "n": 7
+    },
+    {
+      "t": "2026-12-29T10:32:18+03:00",
       "k": "gate",
       "g": "G3",
       "ok": true,
@@ -757,6 +868,36 @@ window.STATE =
       "id": "R73",
       "text": "«только на тестовый наш, ну наш тестовый сайт»",
       "status": "in-ticket"
+    },
+    {
+      "id": "G01",
+      "text": "«Включить также Telegram и изменить это правило»",
+      "status": "in-ticket"
+    },
+    {
+      "id": "G02",
+      "text": "«Сам человек и владелец семьи с его явным отзывным разрешением»",
+      "status": "in-ticket"
+    },
+    {
+      "id": "G03",
+      "text": "«фотографией на всю ширину под логотипом и аватаркой»",
+      "status": "in-ticket"
+    },
+    {
+      "id": "G04",
+      "text": "«справа там иконка аватарка ребенка, через которую мы должны будем попасть в настройки ребенка»",
+      "status": "in-ticket"
+    },
+    {
+      "id": "G05",
+      "text": "«У нас нижнее меню должно сохраниться как сейчас есть. Вот этот вот стеклянный гласс эффект.»",
+      "status": "in-ticket"
+    },
+    {
+      "id": "G06",
+      "text": "«Просто если это добавить в новое вспоминание, то такая логика нас не устраивает.»",
+      "status": "in-ticket"
     }
   ],
   "gates": {
@@ -775,7 +916,7 @@ window.STATE =
     },
     "G3": {
       "ok": true,
-      "at": "2026-12-29T10:22:57+03:00",
+      "at": "2026-12-29T10:32:18+03:00",
       "problems": 0
     }
   },
