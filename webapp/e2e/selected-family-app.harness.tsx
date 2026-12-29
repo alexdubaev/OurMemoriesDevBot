@@ -36,7 +36,30 @@ const giftEvidence = { shareBodies: [] as Array<Record<string, unknown>>, metada
 const albums = params.has('albums') ? albumFixture(familyId, childId, userId, params) : null
 // Opt in only on the local demo server with native MP4 range responses.
 const videoDemo = params.has('cinemaDemo') && params.get('cinemaVideos')
-const videoPosters = new Map<string, string>()
+const videoPosters = new Map<string, { width: number; height: number }>()
+
+// Match the 80 px corner markers of both local MP4 fixtures without loading a video before play.
+async function videoPoster({ width, height }: { width: number; height: number }) {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const context = canvas.getContext('2d')!
+  context.fillStyle = '#fdfd00'
+  context.fillRect(0, 0, width, height)
+  const size = 80
+  for (const [color, x, y] of [
+    ['#fd0000', 0, 0], ['#0000fe', width - size, 0],
+    ['#007f00', 0, height - size], ['#7f007e', width - size, height - size],
+  ] as const) {
+    context.fillStyle = color
+    context.fillRect(x, y, size, size)
+  }
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(value => value ? resolve(value) : reject(new Error('Cannot create video poster')), 'image/webp', 1)
+  })
+  return new Response(blob)
+}
+
 if (videoDemo && albums) {
   const feed = albums.feedMemories
   const video = (index: number) => {
@@ -44,10 +67,11 @@ if (videoDemo && albums) {
     const id = `a8000000-0000-4000-8000-00000000000${index}`
     const path = `/api/v1/families/${familyId}/media/${id}/content`
     const previewPath = path + '?variant=preview'
-    videoPosters.set(previewPath, `/e2e/fixtures/${portrait ? 'portrait' : 'landscape'}-edges.png`)
+    const dimensions = portrait ? { width: 360, height: 640 } : { width: 640, height: 360 }
+    videoPosters.set(previewPath, dimensions)
     return {
       id, source: 'private_storage' as const, kind: 'video' as const,
-      width: portrait ? 360 : 640, height: portrait ? 640 : 360,
+      ...dimensions,
       durationMs: 2000, renditionStatus: 'ready' as const, waveform: null,
       previewPath, displayPath: null, playbackPath: path + '?variant=playback', originalDownloadPath: path + '?variant=original',
     }
@@ -326,7 +350,7 @@ const transport = {
   raw: async (path: string) => {
     rawPaths.push(path)
     const poster = videoPosters.get(path)
-    if (poster) return fetch(poster)
+    if (poster) return videoPoster(poster)
     const albumImage = await albums?.raw(path)
     if (albumImage) return albumImage
     if ((child.avatarMediaId && path.startsWith(`/api/v1/families/${familyId}/media/${child.avatarMediaId}/content?variant=display`)) || path.startsWith(`/api/v1/families/${secondFamilyId}/media/${secondChild.avatarMediaId}/content?variant=display`)) {
