@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { GiftEventPage, GiftPriority } from '@web-app-demo/contracts'
 import { GiftFailure } from './errors'
 
@@ -42,9 +43,25 @@ export function itemOrder(a: Item, b: Item) {
   return availability[a.status] - availability[b.status] || priorityRank[a.priority] - priorityRank[b.priority]
 }
 
+// The public cursor is an opaque UUID. Bind the offset to the ordered IDs:
+// a booking or a priority edit can move a gift across the page boundary.
+export function pageCursor(offset: number, order: string) {
+  return [offset.toString(16).padStart(8, '0'), order.slice(0, 4), '8' + order.slice(4, 7),
+    '8' + order.slice(7, 10), order.slice(10, 22)].join('-')
+}
+
+export function pageOffset(cursor?: string) {
+  if (!cursor) return 0
+  const offset = Number.parseInt(cursor.slice(0, 8), 16)
+  if (!offset) throw conflict()
+  return offset
+}
+
 export function pageOf<T extends { id: string }>(items: T[], cursor?: string, limit = 30) {
-  const start = cursor ? items.findIndex(item => item.id === cursor) + 1 : 0
-  if (cursor && !start) throw conflict()
+  const start = pageOffset(cursor)
+  const order = createHash('sha256').update(items.map(item => item.id).join(',')).digest('hex')
+  if (cursor && (start >= items.length || cursor !== pageCursor(start, order))) throw conflict()
   const gifts = items.slice(start, start + limit)
-  return { gifts, nextCursor: start + gifts.length < items.length ? gifts.at(-1)!.id : null }
+  const end = start + gifts.length
+  return { gifts, nextCursor: end < items.length ? pageCursor(end, order) : null }
 }

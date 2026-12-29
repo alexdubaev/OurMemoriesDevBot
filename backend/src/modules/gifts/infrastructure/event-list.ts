@@ -2,7 +2,7 @@ import type { GiftEventPage, GiftPriority } from '@web-app-demo/contracts'
 import type { FreeWishlist, Gift, GiftEvent } from '../../../generated/prisma/client'
 import type { PrismaTransactionClient as Tx } from '../../../idempotency'
 import type { FamilyScope } from '../../families'
-import { conflict, itemOrder, pageOf, statusOf, toPledge, unavailable } from '../domain/gift-event-rules'
+import { conflict, itemOrder, pageCursor, pageOf, pageOffset, statusOf, toPledge, unavailable } from '../domain/gift-event-rules'
 import { project } from './prisma-gift-repository'
 import { freeItems, lockFreeList } from './wishlist-store'
 
@@ -53,7 +53,8 @@ type DisplayGift = GiftEventPage['gifts'][number]
 
 /** Page in SQL before resolving family members or loading individual commitments. */
 async function familyPage(tx: Tx, source: Source, { eventId, cursor, limit = 30, visitor }: Options) {
-  const result = await tx.$queryRaw<{ id: string; priority: GiftPriority }[]>`
+  const start = pageOffset(cursor)
+  const result = await tx.$queryRaw<{ id: string; priority: GiftPriority; fingerprint: string }[]>`
     WITH scoped AS (
       SELECT g.id, g.created_at, COALESCE(i.priority,g.priority) AS priority,
         CASE WHEN g.bought_at IS NOT NULL OR p.gifted_at IS NOT NULL THEN 2
@@ -73,21 +74,19 @@ async function familyPage(tx: Tx, source: Source, { eventId, cursor, limit = 30,
       SELECT id, priority, row_number() OVER (ORDER BY occupied,
         CASE priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,
         created_at DESC, id DESC) AS position FROM scoped
+    ), ordering AS (
+      SELECT encode(sha256(convert_to(string_agg(id::text, ',' ORDER BY position), 'UTF8')), 'hex') AS fingerprint
+      FROM ranked
     )
-    SELECT id, priority FROM ranked
-    WHERE position > CASE WHEN ${cursor ?? null}::uuid IS NULL THEN 0
-      ELSE (SELECT position FROM ranked WHERE id=${cursor ?? null}::uuid) END
-    ORDER BY position LIMIT ${limit + 1}`
-  if (cursor && !result.length) {
-    const exists = await tx.gift.findFirst({ where: { id: cursor, familyId: source.familyId!, childId: source.childId! } })
-    if (!exists) throw conflict()
-  }
+    SELECT id, priority, fingerprint FROM ranked CROSS JOIN ordering
+    WHERE position > ${start} ORDER BY position LIMIT ${limit + 1}`
+  if (cursor && (!result[0] || cursor !== pageCursor(start, result[0].fingerprint))) throw conflict()
   const ids = result.slice(0, limit).map(item => item.id)
   const rows = await tx.gift.findMany({ where: { id: { in: ids }, familyId: source.familyId!, childId: source.childId! },
     include: { guestReservation: true, plan: { include: { pledges: { orderBy: { id: 'asc' } } } } } })
   const byId = new Map(rows.map(row => [row.id, row]))
   return { rows: result.slice(0, limit).map(({ id, priority }) => ({ row: byId.get(id)!, priority })).filter(x => x.row),
-    nextCursor: result.length > limit ? ids.at(-1)! : null }
+    nextCursor: result.length > limit ? pageCursor(start + limit, result[0]!.fingerprint) : null }
 }
 
 function fields(item: Pick<Gift, 'id' | 'title' | 'url' | 'price'>, priority: GiftPriority, version: number) {

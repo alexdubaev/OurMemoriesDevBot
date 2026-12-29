@@ -127,7 +127,8 @@ function dateParts(now: Date, timezone: string): CalendarDate {
 
 function completedMonths(birth: CalendarDate, today: CalendarDate) {
   let months = (today.year - birth.year) * 12 + today.month - birth.month
-  if (today.day < birth.day) months -= 1
+  const lastDay = new Date(Date.UTC(today.year, today.month, 0)).getUTCDate()
+  if (today.day < Math.min(birth.day, lastDay)) months -= 1
   return months
 }
 

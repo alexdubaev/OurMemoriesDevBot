@@ -180,17 +180,20 @@ export function createMonthPhotoQueue(selection: readonly Selection[]) {
         current = null
         notify()
       }
-      if (signal.aborted || stale || !ops.complete || completionDone || !jobs.some((job) => job.saved)) return
+      if (stale || !ops.complete || completionDone || !jobs.some((job) => job.saved)) return
       if (jobs.some((job) => !job.saved && job.failure?.retryable !== false)) return
+      // The final attachment can finish at the same time as cancellation.
+      // Keep its batch retryable until the server confirms completion.
+      completionPending = true
       try {
         await retryRateLimited(() => ops.complete!(batchId, signal))
         completionDone = true
         completionPending = false
       } catch (error) {
-        if (signal.aborted) return
-        if (scopeChanged(error)) stale = true
-        else {
-          completionPending = true
+        if (scopeChanged(error)) {
+          stale = true
+          completionPending = false
+        } else {
           queueError = 'Фотографии сохранены, но уведомление не подтверждено. Повторите завершение.'
         }
       }

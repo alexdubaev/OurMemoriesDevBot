@@ -57,8 +57,15 @@ export function Invitation({ token }: { token: string }) {
       let next: GiftInvitationPage
       let collided = false
       if (action === 'more' && page?.nextCursor) {
-        next = await open(page.nextCursor)
-        next.gifts = appendPage(page.gifts, next.gifts)
+        try {
+          next = await open(page.nextCursor)
+          next.gifts = appendPage(page.gifts, next.gifts)
+        } catch (error) {
+          if (statusOf(error) !== 409) throw error
+          next = await open()
+          collided = true
+          setIssue(conflict)
+        }
       } else {
         try {
           next = action && action !== 'more' ? await visit(action, signal) : await open()

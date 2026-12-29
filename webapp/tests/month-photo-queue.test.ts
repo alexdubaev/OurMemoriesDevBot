@@ -235,3 +235,27 @@ test('one notification batch ID is reused across the 48-item request chunks', as
   expect(queue.batchId).toMatch(/^[0-9a-f-]{36}$/i)
   expect(received).toEqual(Array(50).fill(queue.batchId))
 })
+
+test('interruption at the last attachment or while completing keeps the same batch available for confirmation', async () => {
+  for (const stage of ['attach', 'complete']) {
+    const queue = createMonthPhotoQueue([{ source: source('one') }])
+    const controller = new AbortController()
+    const batches: string[] = []
+    let attached = 0
+    const ops = {
+      upload: async () => { throw new Error('Already uploaded') },
+      attachPhoto: async () => { attached++; if (stage === 'attach') controller.abort() },
+      complete: async (id: string, signal: AbortSignal) => {
+        batches.push(id)
+        if (stage === 'complete') controller.abort()
+        signal.throwIfAborted()
+      },
+    }
+    await queue.run(ops, controller.signal, () => {})
+    expect(queue.snapshot()).toMatchObject({ saved: 1, completionPending: true, running: false })
+    await queue.run(ops, new AbortController().signal, () => {})
+    expect(queue.snapshot()).toMatchObject({ saved: 1, completionPending: false, queueError: null })
+    expect(attached).toBe(1)
+    expect(batches).toEqual(stage === 'complete' ? [queue.batchId, queue.batchId] : [queue.batchId])
+  }
+})

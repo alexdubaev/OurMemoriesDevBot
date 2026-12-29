@@ -663,6 +663,30 @@ describe('Gift wishlist API', () => {
     expect(reused.status).toBe(422)
   })
 
+  test('a reservation moving the last visible wish rejects a stale page and permits a fresh traversal', async () => {
+    const { owner, viewer, family } = await familyWithMembers()
+    const assets = [randomUUID(), randomUUID()]
+    await prisma.mediaAsset.createMany({ data: assets.map(id => storedGiftAsset(id, family.id, owner.userId)) })
+    const ids = [randomUUID(), randomUUID()]
+    await prisma.gift.createMany({ data: assets.map((photoMediaId, index) => ({
+      id: ids[index]!, familyId: family.id, childId: family.childId, title: `Подарок ${index}`, url: 'https://shop.example/',
+      photoMediaId, createdByUserId: owner.userId,
+    })) })
+    const preview = previewApp()
+    const open = (cursor?: string) => api(owner, 'POST', '/api/v1/gift-events/' + family.id,
+      { action: 'open', childId: family.childId, limit: 1, cursor }, undefined, {}, preview)
+    const page = await open()
+    expect(page.status).toBe(200)
+    expect(page.body.nextCursor).toBeTruthy()
+    const id = page.body.gifts[0].id
+    expect((await api(viewer, 'POST', reservation(family.id, id), { expectedVersion: 1 })).status).toBe(200)
+    expect((await open(page.body.nextCursor)).status).toBe(409)
+    const fresh = await open()
+    const last = await open(fresh.body.nextCursor)
+    expect([fresh.body.gifts[0].id, last.body.gifts[0].id]).toEqual([ids.find(value => value !== id), id])
+    expect(last.body.nextCursor).toBeNull()
+  })
+
   test('family gifts include the 201st active item and page without omissions', async () => {
     const { owner, family } = await familyWithMembers()
     const assets = Array.from({ length: 200 }, () => randomUUID())
