@@ -118,7 +118,7 @@ button.family-child-row { cursor: pointer; }
 @media (max-width: 369px) {
   .family-overview-host .ui-v2-child-header:has(> .family-children) { grid-template-columns: minmax(0, 1fr) min-content; }
 }
-.family-children .family-add-child-btn {
+:root .memoly-app-root .family-add-child-btn {
   display: flex;
   align-items: center;
   gap: 4px;
