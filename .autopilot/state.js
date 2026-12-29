@@ -13,7 +13,7 @@ window.STATE =
   "skillDir": "C:\\Users\\Alexandr\\.codex\\skills\\autopilot",
   "baseCommit": "4529ff11",
   "startedAt": "2026-12-29T10:15:30+03:00",
-  "updatedAt": "2026-12-29T10:52:38+03:00",
+  "updatedAt": "2026-12-29T11:15:37+03:00",
   "finishedAt": null,
   "stages": [
     {
@@ -61,12 +61,12 @@ window.STATE =
     }
   ],
   "requirements": {
-    "total": 86,
-    "done": 0,
-    "inTicket": 80,
+    "total": 89,
+    "done": 38,
+    "inTicket": 44,
     "inSpec": 0,
     "placeholder": 0,
-    "deferred": 6,
+    "deferred": 7,
     "dropped": 0
   },
   "tickets": [
@@ -74,6 +74,7 @@ window.STATE =
       "id": "01",
       "title": "Общая тема, компоненты, лента и альбомы",
       "requirements": [
+        "G14",
         "G11",
         "G09",
         "G07",
@@ -120,10 +121,19 @@ window.STATE =
       ],
       "review": "да — фундамент",
       "model": "сильная",
-      "status": "in-progress",
+      "status": "done",
       "startedAt": "2026-12-29T10:23:30+03:00",
+      "finishedAt": "2026-12-29T11:15:01+03:00",
       "retries": 0,
-      "repairs": 0
+      "repairs": 1,
+      "repairFindings": [
+        "С фильтром дат все фото в одной колонке, в группах сохранить края снимков"
+      ],
+      "tests": {
+        "passed": 2,
+        "failed": 0
+      },
+      "commit": "f08622b0"
     },
     {
       "id": "02",
@@ -155,9 +165,16 @@ window.STATE =
       ],
       "review": "нет",
       "model": "обычная",
-      "status": "pending",
+      "status": "done",
+      "startedAt": "2026-12-29T10:57:06+03:00",
+      "finishedAt": "2026-12-29T11:13:50+03:00",
       "retries": 0,
-      "repairs": 0
+      "repairs": 0,
+      "tests": {
+        "passed": 24,
+        "failed": 0
+      },
+      "commit": "bc95e52a"
     },
     {
       "id": "04",
@@ -192,11 +209,15 @@ window.STATE =
         "webapp/src/features/avatar/",
         "webapp/src/features/family/",
         "webapp/src/features/memoly-ui/",
-        "webapp/src/platform/app-zoom.ts"
+        "webapp/src/components/NavigationAppearance.tsx",
+        "webapp/e2e/albums.spec.ts",
+        "webapp/e2e/memoly-v4.spec.ts",
+        "webapp/e2e/max-family-audit.max-e2e.ts"
       ],
       "review": "нет",
       "model": "обычная",
-      "status": "pending",
+      "status": "in-progress",
+      "startedAt": "2026-12-29T11:03:16+03:00",
       "retries": 0,
       "repairs": 0
     },
@@ -208,7 +229,6 @@ window.STATE =
         "G01",
         "R61",
         "R62",
-        "R63",
         "R64",
         "R65",
         "R66",
@@ -221,11 +241,14 @@ window.STATE =
       "zone": [
         "webapp/src/App.tsx",
         "webapp/src/features/welcome/",
-        "webapp/src/features/auth/"
+        "webapp/src/features/family/InvitationScreens.tsx",
+        "webapp/src/features/family/invitation-screens.css",
+        "webapp/e2e/children.spec.ts"
       ],
       "review": "да — вход",
       "model": "сильная",
-      "status": "pending",
+      "status": "in-progress",
+      "startedAt": "2026-12-29T11:13:27+03:00",
       "retries": 0,
       "repairs": 0
     },
@@ -233,6 +256,9 @@ window.STATE =
       "id": "06",
       "title": "Проверки Cinema и передача на TEST",
       "requirements": [
+        "G16",
+        "G15",
+        "G14",
         "G11",
         "G12",
         "G13",
@@ -271,6 +297,9 @@ window.STATE =
       "id": "08",
       "title": "Видео от края до края",
       "requirements": [
+        "G16",
+        "G15",
+        "G14",
         "G11",
         "G12",
         "G10",
@@ -288,13 +317,20 @@ window.STATE =
       ],
       "review": "нет",
       "model": "сильная",
-      "status": "pending",
+      "status": "done",
+      "startedAt": "2026-12-29T10:57:06+03:00",
+      "finishedAt": "2026-12-29T11:15:07+03:00",
       "retries": 0,
-      "repairs": 0
+      "repairs": 0,
+      "tests": {
+        "passed": 30,
+        "failed": 0
+      },
+      "commit": "d5d462de"
     }
   ],
   "tests": {
-    "passed": 40,
+    "passed": 30,
     "failed": 0
   },
   "debt": {
@@ -338,9 +374,27 @@ window.STATE =
     "2026-12-29T10:47:28+03:00",
     "2026-12-29T10:47:39+03:00",
     "2026-12-29T10:48:41+03:00",
-    "2026-12-29T10:52:38+03:00"
+    "2026-12-29T10:52:38+03:00",
+    "2026-12-29T10:54:42+03:00",
+    "2026-12-29T10:54:43+03:00",
+    "2026-12-29T10:56:56+03:00",
+    "2026-12-29T10:57:06+03:00",
+    "2026-12-29T11:00:35+03:00",
+    "2026-12-29T11:03:16+03:00",
+    "2026-12-29T11:03:48+03:00",
+    "2026-12-29T11:04:24+03:00",
+    "2026-12-29T11:04:25+03:00",
+    "2026-12-29T11:05:51+03:00",
+    "2026-12-29T11:07:30+03:00",
+    "2026-12-29T11:07:31+03:00",
+    "2026-12-29T11:13:27+03:00",
+    "2026-12-29T11:13:50+03:00",
+    "2026-12-29T11:15:01+03:00",
+    "2026-12-29T11:15:02+03:00",
+    "2026-12-29T11:15:07+03:00",
+    "2026-12-29T11:15:37+03:00"
   ],
-  "rev": 41,
+  "rev": 64,
   "waiting": null,
   "waits": [
     {
@@ -606,53 +660,231 @@ window.STATE =
       "g": "G3",
       "ok": true,
       "problems": 0
+    },
+    {
+      "t": "2026-12-29T10:54:42+03:00",
+      "k": "tickets",
+      "n": 6
+    },
+    {
+      "t": "2026-12-29T10:54:43+03:00",
+      "k": "gate",
+      "g": "G3",
+      "ok": true,
+      "problems": 0
+    },
+    {
+      "t": "2026-12-29T10:56:56+03:00",
+      "k": "ticket",
+      "ids": [
+        "01"
+      ],
+      "act": "done",
+      "tests": {
+        "passed": 11,
+        "failed": 0
+      }
+    },
+    {
+      "t": "2026-12-29T10:56:56+03:00",
+      "k": "ticket",
+      "ids": [
+        "01"
+      ],
+      "act": "review"
+    },
+    {
+      "t": "2026-12-29T10:57:06+03:00",
+      "k": "ticket",
+      "ids": [
+        "02",
+        "08"
+      ],
+      "act": "start"
+    },
+    {
+      "t": "2026-12-29T11:00:35+03:00",
+      "k": "ticket",
+      "ids": [
+        "01"
+      ],
+      "act": "repair",
+      "note": "С фильтром дат все фото в одной колонке, в группах сохранить края снимков"
+    },
+    {
+      "t": "2026-12-29T11:03:16+03:00",
+      "k": "ticket",
+      "ids": [
+        "04"
+      ],
+      "act": "start"
+    },
+    {
+      "t": "2026-12-29T11:03:48+03:00",
+      "k": "ticket",
+      "ids": [
+        "01"
+      ],
+      "act": "done",
+      "tests": {
+        "passed": 2,
+        "failed": 0
+      }
+    },
+    {
+      "t": "2026-12-29T11:03:48+03:00",
+      "k": "ticket",
+      "ids": [
+        "01"
+      ],
+      "act": "review"
+    },
+    {
+      "t": "2026-12-29T11:04:24+03:00",
+      "k": "tickets",
+      "n": 6
+    },
+    {
+      "t": "2026-12-29T11:04:25+03:00",
+      "k": "gate",
+      "g": "G3",
+      "ok": true,
+      "problems": 0
+    },
+    {
+      "t": "2026-12-29T11:05:51+03:00",
+      "k": "tickets",
+      "n": 6
+    },
+    {
+      "t": "2026-12-29T11:05:51+03:00",
+      "k": "gate",
+      "g": "G3",
+      "ok": true,
+      "problems": 0
+    },
+    {
+      "t": "2026-12-29T11:07:30+03:00",
+      "k": "tickets",
+      "n": 6
+    },
+    {
+      "t": "2026-12-29T11:07:31+03:00",
+      "k": "gate",
+      "g": "G3",
+      "ok": true,
+      "problems": 0
+    },
+    {
+      "t": "2026-12-29T11:13:27+03:00",
+      "k": "ticket",
+      "ids": [
+        "05"
+      ],
+      "act": "start"
+    },
+    {
+      "t": "2026-12-29T11:13:50+03:00",
+      "k": "ticket",
+      "ids": [
+        "02"
+      ],
+      "act": "done",
+      "tests": {
+        "passed": 24,
+        "failed": 0
+      }
+    },
+    {
+      "t": "2026-12-29T11:15:01+03:00",
+      "k": "ticket",
+      "ids": [
+        "01"
+      ],
+      "act": "done"
+    },
+    {
+      "t": "2026-12-29T11:15:02+03:00",
+      "k": "tickets",
+      "n": 6
+    },
+    {
+      "t": "2026-12-29T11:15:02+03:00",
+      "k": "gate",
+      "g": "G3",
+      "ok": true,
+      "problems": 0
+    },
+    {
+      "t": "2026-12-29T11:15:07+03:00",
+      "k": "ticket",
+      "ids": [
+        "08"
+      ],
+      "act": "done",
+      "tests": {
+        "passed": 30,
+        "failed": 0
+      }
+    },
+    {
+      "t": "2026-12-29T11:15:37+03:00",
+      "k": "tickets",
+      "n": 6
+    },
+    {
+      "t": "2026-12-29T11:15:37+03:00",
+      "k": "gate",
+      "g": "G3",
+      "ok": false,
+      "problems": 2
     }
   ],
   "reqList": [
     {
       "id": "R01",
       "text": "«Сохранить семейные истории, привычные действия и доступы»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R02",
       "text": "«Мобильное приложение в MAX и Telegram, браузер и PWA»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R03",
       "text": "«Служебное администрирование, сайт, сообщения бота и внутренние инструменты не переоформлять»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R04",
       "text": "«Короткий брендбук с удачными и ошибочными примерами»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R05",
       "text": "«Сохранить рабочую основу memoLy»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R06",
       "text": "«Не хранить вручную синхронизируемые копии значений»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R07",
       "text": "«Применять тему к корню документа»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R08",
       "text": "«Пользователь выбирает один акцент»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R09",
       "text": "«Ошибка, удаление, успех, реальные фото, обложки и рисунки сохраняют смысл и цвет»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R10",
@@ -683,137 +915,137 @@ window.STATE =
     {
       "id": "R15",
       "text": "«Проверить их на русском языке, узком телефоне и увеличенном тексте»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R16",
       "text": "«Целевые значения контраста для Cinema»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R17",
       "text": "«Свести Button, UiV2Button и обёртки вишлиста к одной реализации»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R18",
       "text": "«Повторный тап во время сохранения не создаёт дубликат»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R19",
       "text": "«Каталог Storybook»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R20",
       "text": "«Сохранить дату, автора, отметки детей, реакции, комментарии и доступные действия»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R21",
       "text": "«Сохранить полноэкранный просмотр»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R22",
       "text": "«Сохранить доступные пути добавления фото, видео и заметки»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R23",
       "text": "«каждый доступный сегодня сценарий остаётся достижимым»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R24",
       "text": "«Убрать верхний переключатель «Все желания / День рождения»»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R25",
       "text": "«Список под ними остаётся полным»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R26",
       "text": "«После жеста прокрутки ложное нажатие исключено»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R27",
       "text": "«Переход к соответствующему событию без открытия»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R28",
       "text": "«Восстановлены ребёнок, карточка по её идентификатору и позиция основного списка»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R29",
       "text": "«Не запускать автопрокрутку»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R30",
       "text": "«Смена ребёнка сразу убирает содержимое предыдущего списка»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R31",
       "text": "«На ней только выбранный праздник и относящиеся к нему подарки»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R32",
       "text": "«Не запрашивать дату и возраст повторно»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R33",
       "text": "«Сохранить выбор желаний, черновики, существующие шаблоны»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R34",
       "text": "«Гость по ссылке видит только опубликованную открытку и выбранные подарки»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R35",
       "text": "«Общая бронь одного подарка учитывается во всех событиях»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R36",
       "text": "«Не терять редактирование, отзыв, замену ссылки и архивирование»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R37",
       "text": "«Не добавлять скругления по бокам»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R38",
       "text": "«Сохранить текущие размеры, отступы между снимками»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R39",
       "text": "«Сохранить переход к оригиналу»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R40",
       "text": "«Комментарии и реакции истории альбома не смешивать»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R41",
       "text": "«До изменения стилей сохранить проверочные снимки»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R42",
@@ -927,7 +1159,8 @@ window.STATE =
     {
       "id": "R63",
       "text": "«Открыть «Мои семьи»»",
-      "status": "in-ticket"
+      "status": "deferred",
+      "why": "§28. Прежняя навигация открывает выбранную семью и при нескольких членствах"
     },
     {
       "id": "R64",
@@ -952,12 +1185,12 @@ window.STATE =
     {
       "id": "R68",
       "text": "«Карта макетов и исключений»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R69",
       "text": "«Собрать карту экранов, ролей и переходов»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R70",
@@ -1044,6 +1277,21 @@ window.STATE =
       "id": "G13",
       "text": "«аватар там загружался на каждой фотографии у нас там через 30 секунд просто вылетало приложение»",
       "status": "in-ticket"
+    },
+    {
+      "id": "G14",
+      "text": "«чтобы это было красиво без скакания такого интерфейса»",
+      "status": "in-ticket"
+    },
+    {
+      "id": "G15",
+      "text": "«вертикальный должен быть таким, чтобы он попадал в высоту нашего интерфейса»",
+      "status": "in-ticket"
+    },
+    {
+      "id": "G16",
+      "text": "«видео горизонтальное и вертикальное, а следующее в этой, в карусели фото горизонтальное и вертикальное»",
+      "status": "in-ticket"
     }
   ],
   "gates": {
@@ -1061,9 +1309,9 @@ window.STATE =
       "deferred": 0
     },
     "G3": {
-      "ok": true,
-      "at": "2026-12-29T10:52:38+03:00",
-      "problems": 0
+      "ok": false,
+      "at": "2026-12-29T11:15:37+03:00",
+      "problems": 2
     }
   },
   "result": null

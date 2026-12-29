@@ -1,8 +1,8 @@
 # 05 — Семейное приглашение и первый вход
 
-**Требования:** G11, G01, R61, R62, R63, R64, R65, R66, R67
+**Требования:** G11, G01, R61, R62, R64, R65, R66, R67
 **Зависит от:** 01
-**Зона:** `webapp/src/App.tsx` · `webapp/src/features/welcome/` · `webapp/src/features/auth/`
+**Зона:** `webapp/src/App.tsx` · `webapp/src/features/welcome/` · `webapp/src/features/family/InvitationScreens.tsx` · `webapp/src/features/family/invitation-screens.css` · `webapp/e2e/children.spec.ts`
 **Волна:** 3
 **Ревью:** да — вход
 **Модель:** сильная
