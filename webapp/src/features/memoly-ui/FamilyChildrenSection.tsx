@@ -2,6 +2,7 @@
 import type { ChildDto } from '@web-app-demo/contracts'
 import type { ReactNode } from 'react'
 
+import { WebpIcon } from '@/components/WebpIcon'
 import { ChildAvatar, feedChildSubtitle, hasManyChildren } from '@/features/family'
 
 /**
@@ -18,12 +19,15 @@ export function FamilyChildrenSection({ childList, canEdit, timezone, onAddChild
 }) {
   const many = hasManyChildren(childList)
   if (!many && !onAddChild) return null
+  const addButton = onAddChild ? <button className="family-add-child-btn" onClick={onAddChild} title="Добавить ребёнка" type="button">
+    <WebpIcon decorative name="plus" size={20} />
+    <span className="sr-only">Добавить ребёнка</span>
+  </button> : null
   return <section aria-label="Дети" className="family-children" data-slot="family-children">
     {many ? <>
-      <div className="family-section-head"><h2>Дети</h2><span className="family-count">{childList.length}</span></div>
+      <div className="family-section-head"><h2>Дети</h2><span className="family-count">{childList.length}</span>{addButton}</div>
       <div className="family-list">{childList.map((child) => <FamilyChildRow key={child.id} canEdit={canEdit} child={child} onOpen={onEditChild} renderAvatar={renderAvatar} timezone={timezone} />)}</div>
-    </> : null}
-    {onAddChild ? <button className="family-invite-btn family-add-child-btn" onClick={onAddChild} type="button"><span aria-hidden="true" className="family-invite-plus">+</span><span>Добавить ребёнка</span></button> : null}
+    </> : addButton}
   </section>
 }
 

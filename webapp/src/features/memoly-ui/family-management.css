@@ -108,4 +108,24 @@
 .family-child-row { cursor: default; }
 button.family-child-row { cursor: pointer; }
 :root .memoly-app-root .family-overview-body .family-children .family-list { margin-bottom: 0; }
-:root .memoly-app-root .family-overview-body .family-children > .family-add-child-btn:first-child { margin-top: 0; }
+.family-overview-host .ui-v2-child-header:has(> .family-children) {
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: center;
+}
+.family-overview-host .ui-v2-child-header > .cinema-family-header { grid-column: 1 / -1; }
+.family-overview-host .ui-v2-child-header:has(> .family-children) .ui-v2-child-identity { min-width: 0; }
+.family-children .family-add-child-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  padding: 0;
+  margin-inline-start: auto;
+  border: 0;
+  border-radius: 50%;
+  color: var(--cinema-primary, var(--astryx-accent));
+  background: var(--cinema-soft, var(--astryx-accent-soft));
+}
+.family-children .family-add-child-btn:active { background: var(--cinema-raised, var(--astryx-pressed)); }
+.family-children .family-add-child-btn:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }

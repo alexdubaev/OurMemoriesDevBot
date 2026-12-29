@@ -17,12 +17,13 @@ export type ChildHeaderProps = {
   theme: MemolyTheme
   mode: 'feed' | 'family'
   feedAction?: ReactNode
+  children?: ReactNode
   onAllFamilies?: () => void
   onOpenChild?: () => void
   onOpenSettings?: () => void
 }
 
-export function ChildHeader({ childAvatarCrop = null, childAvatarStatus, childAvatarUrl = null, childName, childSubtitle, mode, onAllFamilies, onOpenChild, onOpenSettings, theme, feedAction }: ChildHeaderProps) {
+export function ChildHeader({ childAvatarCrop = null, childAvatarStatus, childAvatarUrl = null, childName, childSubtitle, mode, onAllFamilies, onOpenChild, onOpenSettings, theme, feedAction, children }: ChildHeaderProps) {
   return (
     <div className="memoly-child-header-frame ui-v2-child-header-frame">
       <section aria-label="Профиль ребёнка" className="ui-v2-child-header" data-child-header-mode={mode} data-theme={theme}>
@@ -38,6 +39,7 @@ export function ChildHeader({ childAvatarCrop = null, childAvatarStatus, childAv
           <span className="ui-v2-child-avatar"><ChildAvatar avatarCrop={childAvatarCrop} avatarUrl={childAvatarUrl} status={childAvatarStatus} name={childName} size="feed-header" /></span>
           <span className="ui-v2-child-copy"><Typography as="span" className="ui-v2-child-name" variant="memoryChild">{childName}</Typography><Typography as="span" className="ui-v2-child-subtitle" variant="memoryMeta">{childSubtitle}</Typography></span>
         </div>}
+        {children}
       </section>
     </div>
   )
