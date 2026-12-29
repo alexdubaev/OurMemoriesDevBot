@@ -42,8 +42,15 @@ function startDiagnostics(storage: { getItem: (key: string) => string | null; se
   }
   class FakeImage { complete = true; naturalWidth = 1; currentSrc = ''; src = '' }
   class FakeMedia { readyState = 2; currentSrc = ''; src = '' }
+  let lastWrite = ''
   const window = {
-    localStorage: storage,
+    localStorage: {
+      getItem: storage.getItem,
+      setItem(key: string, value: string) {
+        lastWrite = value
+        storage.setItem(key, value)
+      },
+    },
     performance: { timeOrigin: 100000, getEntriesByType: (type: string) => type === 'navigation' ? [{ type: 'reload' }] : [] },
     addEventListener: (name: string, listener: (event: unknown) => void) => {
       const entries = listeners.get(name) ?? []
@@ -73,8 +80,10 @@ function startDiagnostics(storage: { getItem: (key: string) => string | null; se
     try { return readFileSync(sourcePath, 'utf8') } catch { return '' }
   })()
   new Function('window', 'document', 'Date', 'HTMLImageElement', 'HTMLMediaElement', 'MutationObserver', 'navigator', source)(window, document, { now: () => clock }, FakeImage, FakeMedia, FakeMutationObserver, { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15', standalone: true })
+  const diagnostics = (window as typeof window & { __MEMOLY_DIAGNOSTICS__?: { record: (...args: unknown[]) => void; recordReactError?: (error: unknown, componentStack?: string) => void; updateState: (area: 'auth' | 'cache', value: Record<string, boolean>) => void; flush: () => boolean } }).__MEMOLY_DIAGNOSTICS__
   return {
-    diagnostics: (window as typeof window & { __MEMOLY_DIAGNOSTICS__?: { record: (...args: unknown[]) => void; recordReactError?: (error: unknown, componentStack?: string) => void; updateState: (area: 'auth' | 'cache', value: Record<string, boolean>) => void; report: () => string } }).__MEMOLY_DIAGNOSTICS__,
+    diagnostics,
+    sample: () => { diagnostics!.flush(); return lastWrite },
     advance: (milliseconds: number) => {
       clock += milliseconds
       const pending = [...timers.values()]
@@ -103,15 +112,28 @@ function startDiagnostics(storage: { getItem: (key: string) => string | null; se
   }
 }
 
+test('startup and client-side auth events never expose a report through the global object', () => {
+  const { diagnostics } = startDiagnostics({ getItem: () => null, setItem: () => undefined })
+  expect(diagnostics).toBeDefined()
+  expect(diagnostics).not.toHaveProperty('report')
+  diagnostics!.updateState('auth', { bootstrapping: false, authenticated: true })
+  diagnostics!.record('react-boundary', 'mounted')
+  expect(diagnostics).not.toHaveProperty('report')
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+  expect(html).toContain('Повторить')
+  expect(html).not.toContain('отчёт об ошибке')
+  expect(html).not.toContain('clipboard')
+})
+
 test('diagnostics rotate the previous run and discard unapproved stored fields', () => {
   const stored = JSON.stringify({
     current: { startedAt: 8, phase: 'mounted', lastFailure: { kind: 'error', at: 11, phase: 'mounted', message: 'private', url: 'https://private' }, events: [{ kind: 'error', at: 10, phase: 'mounted', message: 'family text', token: 'secret' }], counts: { images: 4, videos: 1, audio: 0, blobs: 0 }, secret: 'private' },
     previous: { startedAt: 7, phase: 'hidden', events: [], counts: {} },
   })
-  const { diagnostics } = startDiagnostics({ getItem: () => stored, setItem: () => undefined })
+  const { diagnostics, sample } = startDiagnostics({ getItem: () => stored, setItem: () => undefined })
 
   expect(diagnostics).toBeDefined()
-  const report = JSON.parse(diagnostics!.report())
+  const report = JSON.parse(sample())
   expect(report.previous.events[0]).toEqual({ kind: 'error', at: 10, phase: 'mounted' })
   expect(report.previous.secret).toBeUndefined()
   expect(report.previous.events[0].message).toBeUndefined()
@@ -142,12 +164,13 @@ test('diagnostics bound event history, counts, serialized storage and writes', (
 
 test('a startup failure survives a media-load burst and reports fresh timestamped counts', () => {
   const harness = startDiagnostics({ getItem: () => null, setItem: () => undefined })
+  const { sample } = harness
   const diagnostics = harness.diagnostics
   expect(diagnostics).toBeDefined()
 
   diagnostics!.record('error', 'mounted')
   for (let index = 0; index < 100; index += 1) { harness.tick(2001); diagnostics!.record('media-load') }
-  let report = JSON.parse(diagnostics!.report())
+  let report = JSON.parse(sample())
   expect(report.current.lastFailure).toEqual({ kind: 'error', at: 100000, phase: 'mounted' })
   expect(report.current.events.length).toBeLessThanOrEqual(24)
   expect(report.current.events.some((event: { kind: string }) => event.kind === 'error')).toBe(false)
@@ -155,7 +178,7 @@ test('a startup failure survives a media-load burst and reports fresh timestampe
   expect(report.current.counts.images).toBe(0)
   expect(harness.scanCount()).toBe(3)
   harness.setLoadedImages(7)
-  report = JSON.parse(diagnostics!.report())
+  report = JSON.parse(sample())
   expect(report.current.counts.images).toBe(7)
   expect(report.current.countsSampledAt).toBeGreaterThan(0)
   const scansBeforeBurst = harness.scanCount()
@@ -167,6 +190,7 @@ test('a startup failure survives a media-load burst and reports fresh timestampe
 
 test('consecutive media-load events coalesce and retain the latest timestamp', () => {
   const harness = startDiagnostics({ getItem: () => null, setItem: () => undefined })
+  const { sample } = harness
   const diagnostics = harness.diagnostics
   expect(diagnostics).toBeDefined()
 
@@ -177,7 +201,7 @@ test('consecutive media-load events coalesce and retain the latest timestamp', (
   harness.tick(500)
   diagnostics!.record('media-load')
 
-  const mediaLoads = JSON.parse(diagnostics!.report()).current.events.filter((event: { kind: string }) => event.kind === 'media-load')
+  const mediaLoads = JSON.parse(sample()).current.events.filter((event: { kind: string }) => event.kind === 'media-load')
   expect(mediaLoads).toHaveLength(1)
   expect(mediaLoads[0].at).toBe(101500)
 })
@@ -188,29 +212,31 @@ test('storage failures never prevent diagnostics startup or report generation', 
     getItem: () => { throw new Error('private raw exception') },
     setItem: () => { writes += 1; throw new Error('storage unavailable') },
   })
+  const { sample } = harness
   const diagnostics = harness.diagnostics
 
   expect(diagnostics).toBeDefined()
   expect(() => diagnostics!.record('error', 'mounted')).not.toThrow()
-  expect(diagnostics!.report()).not.toContain('private raw exception')
   harness.dispatch('error', { message: 'family note and signed media URL' })
   harness.dispatch('unhandledrejection', { reason: 'private token' })
-  expect(diagnostics!.report()).not.toContain('family note')
-  expect(diagnostics!.report()).not.toContain('signed media URL')
-  expect(diagnostics!.report()).not.toContain('private token')
   for (let index = 0; index < 40; index += 1) diagnostics!.record('scroll')
   expect(writes).toBe(1)
   harness.advance(2000)
   expect(writes).toBe(2)
+  const attempted = sample()
+  for (const secret of ['private raw exception', 'family note', 'signed media URL', 'private token']) {
+    expect(attempted).not.toContain(secret)
+  }
+  expect(diagnostics!.flush()).toBe(false)
 })
 
 test('React boundary records only allowlisted class and same-origin bundle coordinates', () => {
-  const { diagnostics } = startDiagnostics({ getItem: () => null, setItem: () => undefined })
+  const { diagnostics, sample } = startDiagnostics({ getItem: () => null, setItem: () => undefined })
   const thrown = new TypeError('PRIVATE_COMMENT private-token https://cdn.test/private.jpg?sig=secret')
   thrown.stack = 'TypeError: PRIVATE_COMMENT\n    at render (https://app.test/assets/index-AbCdEf123456.js:41:9)\n    at render (https://evil.test/assets/vendor-AbCdEf123456.js:8:2)\n    at render (//evil.test/assets/vendor-AbCdEf123456.js:9:2)'
 
   diagnostics!.recordReactError!(thrown, '\n    at CommentsPanel (https://app.test/assets/react-vendor-AbCdEf123456.js:82:17)')
-  const report = diagnostics!.report()
+  const report = sample()
 
   expect(JSON.parse(report).current.error).toEqual({
     errorClass: 'TypeError',
@@ -227,7 +253,7 @@ test('React boundary records only allowlisted class and same-origin bundle coord
 })
 
 test('React boundary ignores throwing getters and component stacks with query-bearing assets', () => {
-  const { diagnostics } = startDiagnostics({ getItem: () => null, setItem: () => undefined })
+  const { diagnostics, sample } = startDiagnostics({ getItem: () => null, setItem: () => undefined })
   let messageReads = 0
   const safeError = Object.defineProperties({}, {
     name: { value: 'RangeError' },
@@ -241,9 +267,9 @@ test('React boundary ignores throwing getters and component stacks with query-be
 
   diagnostics!.recordReactError!(safeError)
   expect(messageReads).toBe(0)
-  expect(JSON.parse(diagnostics!.report()).current.error).toEqual({ errorClass: 'RangeError', frames: [{ asset: 'chunk-Qwerty987654.js', line: 5, column: 6 }] })
+  expect(JSON.parse(sample()).current.error).toEqual({ errorClass: 'RangeError', frames: [{ asset: 'chunk-Qwerty987654.js', line: 5, column: 6 }] })
   expect(() => diagnostics!.recordReactError!(malformed, 'at CommentsPanel (https://app.test/assets/index-AbCdEf123456.js?token=private:3:4)')).not.toThrow()
-  const report = diagnostics!.report()
+  const report = sample()
 
   expect(JSON.parse(report).current.error).toEqual({ errorClass: 'Error', frames: [] })
   expect(report).not.toContain('private')
@@ -251,20 +277,21 @@ test('React boundary ignores throwing getters and component stacks with query-be
 })
 
 test('oversized stored values are ignored before they can become report content', () => {
-  const { diagnostics } = startDiagnostics({ getItem: () => 'x'.repeat(20000), setItem: () => undefined })
+  const { diagnostics, sample } = startDiagnostics({ getItem: () => 'x'.repeat(20000), setItem: () => undefined })
   expect(diagnostics).toBeDefined()
-  expect(diagnostics!.report()).not.toContain('x'.repeat(100))
+  expect(sample()).not.toContain('x'.repeat(100))
 })
 
 test('mounted screen watch ignores initial preloader and ordinary valid root replacement', () => {
   const harness = startDiagnostics({ getItem: () => null, setItem: () => undefined })
+  const { sample } = harness
   const diagnostics = harness.diagnostics!
   harness.setRoot(statusRoot('Загрузка memoLy…'))
-  expect(JSON.parse(diagnostics.report()).incident).toBeNull()
+  expect(JSON.parse(sample()).incident).toBeNull()
   harness.setRoot(statusRoot('Лента'))
   diagnostics.record('mounted', 'mounted')
   harness.setRoot(statusRoot('Семья'))
-  const report = JSON.parse(diagnostics.report())
+  const report = JSON.parse(sample())
   expect(report.current.rootState).toBe('present')
   expect(report.current.events.some((event: { kind: string }) => event.kind === 'root-replaced')).toBe(true)
   expect(report.incident).toBeNull()
@@ -283,8 +310,8 @@ test('mounted literal loading screen pins incident immediately and preserves it 
   const first = JSON.parse(saved!)
   expect(first.incident).toMatchObject({ kind: 'screen-loss', rootState: 'startup-placeholder' })
   expect(first.current.lastFailure.kind).toBe('screen-loss')
-  expect(JSON.parse(startDiagnostics(storage).diagnostics!.report()).incident.kind).toBe('screen-loss')
-  expect(JSON.parse(startDiagnostics(storage).diagnostics!.report()).incident.kind).toBe('screen-loss')
+  expect(JSON.parse(startDiagnostics(storage).sample()).incident.kind).toBe('screen-loss')
+  expect(JSON.parse(startDiagnostics(storage).sample()).incident.kind).toBe('screen-loss')
 })
 
 test('inferred unclosed incident refreshes to each latest eligible run but confirmed screen loss stays pinned', () => {
@@ -348,11 +375,12 @@ test('inferred evidence survives pagehide and same-source fallback without refre
 test('mounted root removal pins loss while hidden mutations wait until visible', () => {
   let saved = ''
   const harness = startDiagnostics({ getItem: () => null, setItem: (_key, value) => { saved = value } })
+  const { sample } = harness
   const diagnostics = harness.diagnostics!
   diagnostics.record('mounted', 'mounted')
   harness.setVisibility('hidden')
   harness.setRoot(null)
-  expect(JSON.parse(diagnostics.report()).incident).toBeNull()
+  expect(JSON.parse(sample()).incident).toBeNull()
   harness.setVisibility('visible')
   expect(JSON.parse(saved).incident).toMatchObject({ kind: 'screen-loss', rootState: 'missing' })
   const emptyHarness = startDiagnostics({ getItem: () => null, setItem: (_key, value) => { saved = value } })
@@ -387,14 +415,14 @@ test('global app loading is observed without pinning screen loss and lifecycle l
   }
   harness.setRoot(loadingRoot)
   harness.diagnostics!.record('mounted', 'mounted')
-  let report = JSON.parse(harness.diagnostics!.report())
+  let report = JSON.parse(harness.sample())
   expect(report.current.rootState).toBe('app-loading')
   expect(report.current.lastHealthyAt).toBe(0)
   expect(report.incident).toBeNull()
   expect(report.current.events.map((event: { kind: string }) => event.kind)).toContain('app-loading')
 
   harness.setRoot({ id: 'root', children: { length: 1 }, childNodes: [{ tagName: 'DIV', childNodes: [] }], firstElementChild: { tagName: 'DIV', childNodes: [] } })
-  report = JSON.parse(harness.diagnostics!.report())
+  report = JSON.parse(harness.sample())
   expect(report.current.rootState).toBe('present')
   expect(report.current.lastHealthyAt).toBeGreaterThan(0)
   expect(report.current.events.map((event: { kind: string }) => event.kind)).toContain('app-working')
@@ -403,7 +431,7 @@ test('global app loading is observed without pinning screen loss and lifecycle l
 
   harness.dispatch('pagehide', { persisted: true })
   harness.dispatch('pageshow', { persisted: true })
-  report = JSON.parse(harness.diagnostics!.report())
+  report = JSON.parse(harness.sample())
   expect(report.current.pagehidePersisted).toBe(true)
   expect(report.current.pageshowPersisted).toBe(true)
   expect(report.current.runId).toMatch(/^[a-f0-9-]{8,40}$/)
@@ -423,13 +451,13 @@ test('oversized numeric environment versions are dropped and pinned incident rem
   expect(saved.length).toBeLessThanOrEqual(8192)
   expect(snapshot.incident.kind).toBe('screen-loss')
   expect(snapshot.previous.environment.osVersion).toBeNull()
-  expect(harness.diagnostics!.report().length).toBeLessThanOrEqual(8192)
+  expect(harness.sample().length).toBeLessThanOrEqual(8192)
 })
 
 test('error and environment report only safe allowlisted fields', () => {
   const harness = startDiagnostics({ getItem: () => null, setItem: () => undefined })
   harness.dispatchError({ name: 'PrivateFamilyError', message: 'family name token=secret', stack: 'at x (https://app.test/assets/index-abcdef.js:12:3)\nat y (https://third.test/assets/index-zyxwvu.js:4:5)' })
-  const report = harness.diagnostics!.report()
+  const report = harness.sample()
   expect(report).toContain('"os":"ios"')
   expect(report).toContain('"osVersion":"17.2"')
   expect(report).toContain('"standalone":true')
@@ -443,11 +471,12 @@ test('error and environment report only safe allowlisted fields', () => {
 
 test('auth and cache state keep only the latest boolean transition', () => {
   const harness = startDiagnostics({ getItem: () => null, setItem: () => undefined })
+  const { sample } = harness
   const diagnostics = harness.diagnostics!
   diagnostics.updateState('auth', { bootstrapping: true, authenticated: false, token: true })
   diagnostics.updateState('auth', { bootstrapping: false, authenticated: true })
   diagnostics.updateState('cache', { hydrated: true, familyName: true })
-  const current = JSON.parse(diagnostics.report()).current
+  const current = JSON.parse(sample()).current
   expect(current.auth).toMatchObject({ bootstrapping: false, authenticated: true })
   expect(current.cache.hydrated).toBe(true)
   expect(JSON.stringify(current)).not.toContain('token')
@@ -467,8 +496,8 @@ test('two bounded worker records and pinned incident stay within the UTF-8 repor
     setItem: () => undefined,
   }
   const harness = startDiagnostics(storage, true)
-  const diagnostics = harness.diagnostics!
-  const initial = JSON.parse(diagnostics.report())
+  const { sample } = harness
+  const initial = JSON.parse(sample())
   const currentRunId = initial.current.runId
   const events = Array.from({ length: 6 }, (_, index) => ({ kind: 'media-load', at: 100000 + index, phase: 'mounted' }))
   const makeRecord = (runId: string) => {
@@ -487,7 +516,7 @@ test('two bounded worker records and pinned incident stay within the UTF-8 repor
   }
 
   harness.dispatchWorkerMessage({ type: 'ready', status: 'ready', records: [makeRecord(currentRunId), makeRecord(oldRunId), makeRecord('22222222-2222-4222-8222-222222222222')] })
-  const serialized = diagnostics.report()
+  const serialized = sample()
   const report = JSON.parse(serialized)
   expect(new TextEncoder().encode(serialized).byteLength).toBeLessThanOrEqual(8192)
   expect(report.witness.records.map((record: { runId: string }) => record.runId).sort()).toEqual([currentRunId, oldRunId].sort())

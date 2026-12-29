@@ -1,4 +1,6 @@
 import {
+  accountAccentSchema,
+  diagnosticsAccessSchema,
   adminDashboardResponseSchema,
   adminUserParamsSchema,
   adminUsersQuerySchema,
@@ -16,6 +18,7 @@ import type { MiddlewareHandler } from 'hono'
 import { validationErrorHook } from '../../../http/errors'
 import type { AuthHttpEnv } from '../../auth'
 import type { UsersService } from '../application/users-service'
+import type { createAccountAccents } from '../infrastructure/account-accents'
 import { executeUsers } from './errors'
 
 const errorContent = {
@@ -25,6 +28,16 @@ const errorContent = {
 }
 
 const bearerSecurity = [{ BearerAuth: [] }]
+
+const accentRoute = {
+  path: '/me/accent',
+  security: bearerSecurity,
+  responses: {
+    200: { content: { 'application/json': { schema: accountAccentSchema } }, description: 'Personal interface accent' },
+    401: { content: errorContent, description: 'Authentication required' },
+    422: { content: errorContent, description: 'Invalid accent' },
+  },
+} as const
 
 const updateProfileRoute = createRoute({
   method: 'patch',
@@ -127,6 +140,8 @@ const updateRoleRoute = createRoute({
 })
 
 type CreateUsersRoutesOptions = {
+  accents: ReturnType<typeof createAccountAccents>
+  diagnosticsOwner: string | undefined
   adminUsersReadRateLimit: MiddlewareHandler<AuthHttpEnv>
   requireAdmin: MiddlewareHandler<AuthHttpEnv>
   requireAuth: MiddlewareHandler<AuthHttpEnv>
@@ -134,6 +149,8 @@ type CreateUsersRoutesOptions = {
 }
 
 export function createUsersRoutes({
+  accents,
+  diagnosticsOwner,
   adminUsersReadRateLimit,
   requireAdmin,
   requireAuth,
@@ -144,6 +161,30 @@ export function createUsersRoutes({
   const adminRoutes = new OpenAPIHono<AuthHttpEnv>({ defaultHook: validationErrorHook })
 
   userRoutes.use('*', requireAuth)
+  userRoutes.openapi(createRoute({
+    method: 'get',
+    path: '/me/diagnostics',
+    security: bearerSecurity,
+    responses: {
+      200: { content: { 'application/json': { schema: diagnosticsAccessSchema } }, description: 'Personal diagnostics permission' },
+      401: { content: errorContent, description: 'Authentication required' },
+    },
+  }), (c) => {
+    c.header('Cache-Control', 'private, no-store')
+    return c.json({ userId: c.var.user.id, allowed: diagnosticsOwner === c.var.user.id }, 200)
+  })
+  userRoutes.openapi(createRoute({ ...accentRoute, method: 'get' }), async (c) => {
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(await accents.read(c.var.user.id), 200)
+  })
+  userRoutes.openapi(createRoute({
+    ...accentRoute,
+    method: 'patch',
+    request: { body: { required: true, content: { 'application/json': { schema: accountAccentSchema } } } },
+  }), async (c) => {
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(await accents.save(c.var.user.id, c.req.valid('json').accent), 200)
+  })
   userRoutes.openapi(updateProfileRoute, async (c) => {
     const result = await executeUsers(() =>
       service.updateProfile(c.var.user, c.req.valid('json')),

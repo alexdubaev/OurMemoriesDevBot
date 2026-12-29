@@ -126,7 +126,9 @@ export function createApp({
   })
   const users = createUsersModule({
     adminUsersReadRateLimit,
+    diagnosticsOwners: env.CONTROL_OWNER_USER_IDS,
     db: prisma,
+    storage: storage.storage,
     requireAdmin: auth.requireAdmin,
     requireAuth: auth.requireAuth,
   })

@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react'
 
 import { AuthContext } from '@/features/auth'
+import { AccentContext, useAccountAccent } from './account-accent'
 import { isMemolyTheme, type MemolyTheme } from './theme'
 
 type MemolyThemeContextValue = {
@@ -13,6 +14,7 @@ const MemolyThemeContext = createContext<MemolyThemeContextValue | null>(null)
 
 export function ThemeProvider({ children }: PropsWithChildren) {
   const auth = useContext(AuthContext)
+  const accent = useAccountAccent(auth)
   const serverTheme = isMemolyTheme(auth?.user?.theme) ? auth.user.theme : 'mint'
   const [theme, setThemeState] = useState<MemolyTheme>(serverTheme)
   const updateQueue = useRef<Promise<void>>(Promise.resolve())
@@ -47,7 +49,9 @@ export function ThemeProvider({ children }: PropsWithChildren) {
 
   return (
     <div className="memoly-app-root" data-memoly-theme={theme} data-slot="memoly-theme-root">
-      <MemolyThemeContext.Provider value={value}>{children}</MemolyThemeContext.Provider>
+      <AccentContext.Provider value={accent}>
+        <MemolyThemeContext.Provider value={value}>{children}</MemolyThemeContext.Provider>
+      </AccentContext.Provider>
     </div>
   )
 }

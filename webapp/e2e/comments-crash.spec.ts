@@ -122,9 +122,12 @@ for (const variant of ['A', 'B', 'C', 'D'] as const) {
 test('StartupBoundary records sanitized React error without breaking its fallback', async ({ page }) => {
   await page.goto('/e2e/comments-crash.harness.html?variant=A&boundary=1')
   await expect(page.getByRole('alert')).toContainText('Не удалось открыть приложение')
+  await expect(page.getByRole('button', { name: 'Повторить' })).toBeVisible()
+  await expect(page.getByText('Скопировать отчёт об ошибке')).toHaveCount(0)
+  await expect(page.locator('textarea')).toHaveCount(0)
   const report = await page.evaluate(() => {
-    const diagnostics = window.__MEMOLY_DIAGNOSTICS__ as { report: () => string } | undefined
-    return diagnostics?.report() ?? ''
+    window.__MEMOLY_DIAGNOSTICS__!.flush()
+    return localStorage.getItem('memoly:pwa-diagnostics:v1')!
   })
   const snapshot = JSON.parse(report)
   expect(snapshot.current.error.errorClass).toBe('TypeError')
@@ -136,7 +139,10 @@ test('StartupBoundary records sanitized React error without breaking its fallbac
 test('StartupBoundary still renders fallback when diagnostic callback throws', async ({ page }) => {
   await page.goto('/e2e/comments-crash.harness.html?variant=A&boundary=diagnostic-throws')
   await expect(page.getByRole('alert')).toContainText('Не удалось открыть приложение')
-  const snapshot = await page.evaluate(() => JSON.parse(window.__MEMOLY_DIAGNOSTICS__!.report()))
+  const snapshot = await page.evaluate(() => {
+    window.__MEMOLY_DIAGNOSTICS__!.flush()
+    return JSON.parse(localStorage.getItem('memoly:pwa-diagnostics:v1')!)
+  })
   expect(snapshot.current.lastFailure.kind).toBe('react-boundary')
   expect(JSON.stringify(snapshot)).not.toContain('private diagnostic failure')
 })
