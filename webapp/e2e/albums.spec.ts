@@ -64,6 +64,7 @@ test('free albums open a unified collage and add photos directly', async ({ page
   const files = (count: number) => Array.from({ length: count }, (_, index) => ({ name: `synthetic-${index}.png`, mimeType: 'image/png', buffer: solidPng(index * 18, 90, 140, index % 2 ? 120 : 180, index % 2 ? 180 : 120) }))
   await page.getByLabel('Выбрать фотографии с устройства').setInputFiles(files(25))
   await expect(page.getByRole('status').filter({ hasText: 'Выбрано: 25 · добавлено: 25' })).toBeVisible({ timeout: 120_000 })
+  const acknowledged = page.waitForResponse((response) => response.url().endsWith('/photo-uploads/complete') && response.request().method() === 'POST')
   await page.getByRole('button', { name: 'Повторить завершение', exact: true }).click()
   expect(reservations).toBe(25)
   expect(completionIds).toHaveLength(2)
@@ -88,6 +89,17 @@ test('free albums open a unified collage and add photos directly', async ({ page
   await page.getByRole('button', { name: 'Закрыть просмотр', exact: true }).click()
   await expect(second).toBeFocused()
   await page.screenshot({ path: testInfo.outputPath('free-album-collage.png') })
+// The next two batches share the same family API window with the first 25 photos.
+  // Leave the server limits and the exact reservation count intact on fast machines.
+  const completion = await acknowledged
+  expect(completion.status()).toBe(200)
+  const remaining = Number(completion.headers()['ratelimit-remaining'])
+  const resetAt = Number(completion.headers()['ratelimit-reset']) * 1000
+  expect(Number.isFinite(remaining)).toBe(true)
+  expect(Number.isFinite(resetAt)).toBe(true)
+  if (remaining < 30 && resetAt > Date.now()) {
+    await new Promise((resolve) => setTimeout(resolve, resetAt - Date.now()))
+  }
   // A pre-existing second story also contributes its photos to the same album surface.
   await showAlbumStories(page)
   await page.getByRole('button', { name: 'Добавить историю', exact: true }).click()
