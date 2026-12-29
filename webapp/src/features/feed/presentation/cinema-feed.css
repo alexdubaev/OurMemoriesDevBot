@@ -51,11 +51,11 @@ html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed {
   .ui-v2-header-actions .astryx-header-brand {
     display: block;
     margin-right: 8px;
-    font-size: clamp(1.375rem, 6.8vw, 1.875rem);
-    font-weight: 800;
-    line-height: 1.15;
-    letter-spacing: -.025em;
-    color: inherit;
+    width: clamp(5.26rem, 26.01vw, 7.172rem);
+  }
+  .astryx-header-brand > img {
+    /* Compensate for the artwork's transparent margins without resizing the trigger. */
+    transform: scale(1.12);
   }
 
   .ui-v2-child-identity {

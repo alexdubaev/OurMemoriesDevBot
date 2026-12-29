@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { ChildDto } from '@web-app-demo/contracts'
 
 import { Typography } from '@/components/typography'
+import { BrandLogo } from '@/components/BrandLogo'
 import { ChildAvatar } from '@/features/family'
 import type { MemolyTheme } from '@/features/theme'
 import { childCountLabel } from './child-count'
@@ -32,7 +33,7 @@ export function FamilyHeaderV2({ familyName, childList, renderChildAvatar, onSel
     <div className="memoly-child-header-frame ui-v2-child-header-frame">
       <section aria-label="Семья" className="ui-v2-child-header ui-v2-family-header" data-child-header-mode={mode} data-family-header="true" data-theme={theme}>
         {feedAction ?? <div className="ui-v2-header-actions">
-          <Typography as="span" className="astryx-header-brand" variant="memoryScreen">memoLy</Typography>
+          <BrandLogo className="astryx-header-brand" />
           {onAllFamilies ? <button aria-label="Мои семьи" className="ui-v2-families-action" onClick={onAllFamilies} type="button"><Typography as="span" className="ui-v2-families-label" variant="memoryButton">Мои семьи</Typography></button> : <span aria-hidden="true" />}
           {onOpenSettings ? <button aria-label="Настройки" className="ui-v2-settings" onClick={() => onOpenSettings()} type="button"><Typography as="span" variant="memoryButton">Настройки</Typography></button> : <span aria-hidden="true" />}
         </div>}

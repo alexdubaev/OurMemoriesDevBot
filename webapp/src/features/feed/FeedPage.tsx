@@ -6,6 +6,7 @@ import { Dialog as DialogPrimitive } from 'radix-ui'
 import useEmblaCarousel from 'embla-carousel-react'
 
 import { Button } from '@/components/ui/button'
+import { BrandLogo } from '@/components/BrandLogo'
 import { MemolyBottomSheet } from '@/components/MemolyBottomSheet'
 import { Typography } from '@/components/typography'
 import { WebpIcon } from '@/components/WebpIcon'
@@ -448,7 +449,7 @@ export function FeedPage({
   const feedMenu = <div className="ui-v2-header-actions cinema-feed-actions">
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger aria-label="Меню memoLy" ref={dateButtonRef}>
-        <Typography as="span" className="astryx-header-brand" variant="memoryScreen">memoLy</Typography>
+        <BrandLogo className="astryx-header-brand" />
       </DropdownMenuTrigger>
       <DropdownMenuContent aria-label="Меню ленты" className="cinema-feed-menu" collisionPadding={12}>
         <DropdownMenuItem onSelect={onAllFamilies}><WebpIcon decorative name="family" size={20} /><Typography as="span" variant="memoryBody">Мои семьи</Typography></DropdownMenuItem>

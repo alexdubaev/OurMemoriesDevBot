@@ -71,6 +71,9 @@ test('Cinema keeps each photo edge to edge, including the next slide and stale i
     }
     const menu = page.getByRole('button', { name: 'Меню memoLy' })
     await expect(menu).toBeInViewport()
+    const logo = menu.locator('img[src="/assets/brand/memoly-logo-correct.webp"]')
+    await expect(logo).toBeInViewport()
+    await expect(logo).toHaveJSProperty('naturalWidth', 1200)
     await menu.click()
     await expect(page.getByRole('menuitem', { name: 'Даты' })).toBeVisible()
     await page.keyboard.press('Escape')
