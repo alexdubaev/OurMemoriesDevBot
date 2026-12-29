@@ -50,6 +50,8 @@ import { invalidatePrivateChildAvatar } from '@/platform/media/use-private-image
 import { attachControlActivity } from '@/platform/control-activity'
 import { readHostLayout, sameHostLayout, subscribeHostLayoutRefresh, type HostLayoutSnapshot } from '@/platform/host-layout'
 
+import '@/features/auth/components/entry.css'
+
 const MaxIntroduction = lazy(loadIntroduction)
 
 export type AppProps = { hostBridge: HostBridge }
@@ -152,16 +154,16 @@ function AppContent({ hostBridge }: AppProps) {
     '--host-inset-top': `${insets.top}px`,
   } as CSSProperties
   if (!auth || auth.isBootstrapping || (hostAuthState && shouldKeepHostAuthPreloader(hostAuthState))) return <BootPreloader style={style} />
-  if (telegramLinkIntent && initData && hostAuthError) return <main className="mx-auto min-h-screen min-h-dvh max-w-[var(--layout-max-width)] px-7 py-10" role="alert" style={style}>
+  if (telegramLinkIntent && initData && hostAuthError) return <main className="entry-page" role="alert" style={style}>
     <BrandLogo className="w-[148px]" />
-    <section className="mx-auto mt-12 max-w-md rounded-[var(--radius-card)] bg-card p-[var(--layout-card-padding)] shadow-[var(--shadow-card)]">
+    <section className="entry-panel">
       <Typography variant="memoryScreen">Не удалось подключить Telegram</Typography>
       <Typography className="mt-4" tone="muted" variant="memoryBody">{telegramLinkAuthFailureMessage(hostAuthError)}</Typography>
     </section>
   </main>
-  if (auth.sessionError) return <main className="mx-auto min-h-screen min-h-dvh max-w-[var(--layout-max-width)] px-7 py-10" role="alert" style={style}>
+  if (auth.sessionError) return <main className="entry-page" role="alert" style={style}>
     <BrandLogo className="w-[148px]" />
-    <section className="mx-auto mt-12 max-w-md rounded-[var(--radius-card)] bg-card p-[var(--layout-card-padding)] shadow-[var(--shadow-card)]">
+    <section className="entry-panel">
       <Typography variant="memoryScreen">Не удалось восстановить вход</Typography>
       <Typography className="mt-4" tone="muted" variant="memoryBody">Проверьте соединение и повторите попытку.</Typography>
       <Button className="mt-8 min-h-12 w-full" onClick={() => {
@@ -170,7 +172,7 @@ function AppContent({ hostBridge }: AppProps) {
       }} type="button"><Typography variant="memoryButton">Повторить</Typography></Button>
     </section>
   </main>
-  if ((explicitInviteIntent || giftIntent) && initData && hostAuthError) return <main className="mx-auto min-h-screen min-h-dvh max-w-[var(--layout-max-width)] px-7 py-10" role="alert" style={style}>
+  if ((explicitInviteIntent || giftIntent) && initData && hostAuthError) return <main className="entry-page" role="alert" style={style}>
     <BrandLogo className="w-[148px]" />
     <div className="mt-8"><InlineError onRetry={resetHostAuth} /></div>
     <Typography className="mt-3" tone="muted" variant="memoryMeta">Не удалось подтвердить вход через MAX. Повторите попытку.</Typography>
@@ -180,7 +182,7 @@ function AppContent({ hostBridge }: AppProps) {
       return <BrowserLinkLogin style={style} />
     }
     return (
-      <main className="mx-auto min-h-screen min-h-dvh max-w-[var(--layout-max-width)] px-7 py-10" style={style}>
+      <main className="entry-page" style={style}>
         <BrandLogo className="w-[148px]" />
         <div className="mt-8"><InlineError onRetry={() => {
           resetHostAuth()
@@ -708,7 +710,7 @@ function FamilyController({ confirmInvite, maxIntro, currentUserId, hostBridge, 
       }
       if (cancelled) return
       setWelcomeClaimError(false)
-      if (showWelcome && !welcomeSeen.current && !maxIntro) {
+      if (showWelcome && !explicitInviteIntent && !welcomeSeen.current && !maxIntro) {
         await new Promise<void>((resolve) => {
           welcomeResolve.current = resolve
           setWelcomeVisible(true)
@@ -853,7 +855,7 @@ function FamilyController({ confirmInvite, maxIntro, currentUserId, hostBridge, 
   }
 
   if (welcomeVisible) return <WelcomeSplash onComplete={finishWelcome} />
-  if (welcomeClaimError) return <main className="mx-auto min-h-screen min-h-dvh max-w-[var(--layout-max-width)] px-7 py-10" style={insetsStyle}><BrandLogo className="w-[148px]" /><div className="mt-8"><InlineError onRetry={() => { setWelcomeClaimError(false); setWelcomeClaimRetry((count) => count + 1) }} /></div></main>
+  if (welcomeClaimError) return <main className="entry-page" style={insetsStyle}><BrandLogo className="w-[148px]" /><div className="mt-8"><InlineError onRetry={() => { setWelcomeClaimError(false); setWelcomeClaimRetry((count) => count + 1) }} /></div></main>
   if (!welcomeGateComplete || invitePending) return <BootPreloader style={insetsStyle} />
   if (inviteIssue) return <IncomingInviteIssue code={inviteIssue} onMyFamilies={() => {
     setInviteHandled(true)
@@ -1043,13 +1045,13 @@ function BrowserLinkLogin({ style }: { style: CSSProperties }) {
     : null
   const expired = status === 'expired'
 
-  return <main className="mx-auto min-h-screen min-h-dvh max-w-[var(--layout-max-width)] px-7 py-10" style={style}>
-    <BrandLogo className="w-[148px]" />
-    <section className="mx-auto mt-12 max-w-md rounded-[var(--radius-card)] bg-card p-[var(--layout-card-padding)] shadow-[var(--shadow-card)]">
+  return <main className="entry-page" style={style}>
+    <BrandLogo />
+    <section className="entry-panel">
       <Typography variant="memoryScreen">Вход через MAX</Typography>
       <Typography className="mt-4" tone="muted" variant="memoryBody">Откройте MAX, подтвердите этот код и вернитесь сюда. После подтверждения вход сохранится в браузере.</Typography>
       {challenge && !expired ? <>
-        <Typography align="center" className="mt-8" style={{ letterSpacing: '0.35em' }} variant="h1">{challenge.displayCode}</Typography>
+        <Typography as="p" className="entry-code" variant="h1">{challenge.displayCode}</Typography>
         {maxLink ? <Button asChild className="mt-8 min-h-12 w-full"><a href={maxLink} rel="noreferrer" target="_blank"><Typography variant="memoryButton">Открыть MAX</Typography></a></Button> : <Typography className="mt-6 text-destructive" role="alert" variant="memoryMeta">Не настроена ссылка на MAX-бота.</Typography>}
         <Typography className="mt-4 text-center" tone="muted" variant="memoryMeta">{isRedeeming ? 'Завершаем вход…' : 'Ожидаем подтверждение…'}</Typography>
       </> : null}
@@ -1062,9 +1064,9 @@ function BrowserLinkLogin({ style }: { style: CSSProperties }) {
 }
 
 function MaxBrowserLinkAuthFailure({ onRetry, style }: { onRetry: () => void; style: CSSProperties }) {
-  return <main className="mx-auto min-h-screen min-h-dvh max-w-[var(--layout-max-width)] px-7 py-10" style={style}>
-    <BrandLogo className="w-[148px]" />
-    <section className="mx-auto mt-12 max-w-md rounded-[var(--radius-card)] bg-card p-[var(--layout-card-padding)] shadow-[var(--shadow-card)]">
+  return <main className="entry-page" style={style}>
+    <BrandLogo />
+    <section className="entry-panel">
       <Typography variant="memoryScreen">Не удалось подтвердить MAX</Typography>
       <Typography className="mt-4" tone="muted" variant="memoryBody">Откройте ссылку из браузера ещё раз, чтобы получить новый код.</Typography>
       <Button className="mt-8 min-h-12 w-full" onClick={onRetry} type="button"><Typography variant="memoryButton">Повторить</Typography></Button>
@@ -1079,13 +1081,13 @@ function MaxBrowserLinkApproval({ challengeId, initData, style }: { challengeId:
   const [error, setError] = useState<string | null>(null)
   const displayCode = challengeId.slice(0, 6)
 
-  return <main className="mx-auto min-h-screen min-h-dvh max-w-[var(--layout-max-width)] px-7 py-10" style={style}>
-    <BrandLogo className="w-[148px]" />
-    <section className="mx-auto mt-12 max-w-md rounded-[var(--radius-card)] bg-card p-[var(--layout-card-padding)] shadow-[var(--shadow-card)]">
+  return <main className="entry-page" style={style}>
+    <BrandLogo />
+    <section className="entry-panel">
       <Typography variant="memoryScreen">Подтвердить вход</Typography>
       {approved ? <Typography className="mt-5" variant="memoryBody">Вход в браузере подтверждён. Можно вернуться в браузер и закрыть это окно.</Typography> : <>
         <Typography className="mt-4" tone="muted" variant="memoryBody">Подтверждайте только если вы сами начали вход в браузере и этот код совпадает с кодом на экране браузера:</Typography>
-        <Typography align="center" className="mt-8" style={{ letterSpacing: '0.35em' }} variant="h1">{displayCode}</Typography>
+        <Typography as="p" className="entry-code" variant="h1">{displayCode}</Typography>
         {error ? <Typography className="mt-6 text-destructive" role="alert" variant="memoryMeta">{error}</Typography> : null}
         <Button className="mt-8 min-h-12 w-full" disabled={busy || !auth} onClick={() => void (async () => {
           if (!auth) return
