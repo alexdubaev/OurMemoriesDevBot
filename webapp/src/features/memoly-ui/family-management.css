@@ -116,7 +116,7 @@ button.family-child-row { cursor: pointer; }
 .family-overview-host .ui-v2-child-header > .cinema-family-header { grid-column: 1 / -1; }
 .family-overview-host .ui-v2-child-header:has(> .family-children) .ui-v2-child-identity { min-width: 0; }
 @media (max-width: 369px) {
-  .ui-v2-child-header > .family-children { width: min-content; justify-self: end; }
+  .family-overview-host .ui-v2-child-header:has(> .family-children) { grid-template-columns: minmax(0, 1fr) min-content; }
 }
 .family-children .family-add-child-btn {
   display: flex;
