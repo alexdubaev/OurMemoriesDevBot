@@ -446,10 +446,14 @@ export class PrismaMemoryRepository implements MemoryRepository {
       await tx.$queryRaw<Array<{ acquired: boolean }>>`
         SELECT pg_advisory_xact_lock(hashtextextended(${lockName}, 0)) IS NULL AS acquired
       `
-      const memory = await tx.memory.findFirst({
-        where: { id: memoryId, familyId: scope.familyId, deletedAt: null, status: 'published' },
-        select: { id: true },
-      })
+      // Keep the publication live through the reaction write. A foreign key check
+      // alone cannot detect a soft deletion committed while we waited.
+      const [memory] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM memories
+         WHERE id=${memoryId}::uuid AND family_id=${scope.familyId}::uuid
+           AND deleted_at IS NULL AND status='published'
+         FOR SHARE
+      `
       if (!memory) throw new MemoryFailure('not_found', 'Воспоминание не найдено')
       if (reaction !== null) {
         await tx.memoryLike.upsert({
