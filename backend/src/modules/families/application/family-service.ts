@@ -41,6 +41,10 @@ import type { FamilyAccess, FamilyCreatePrincipal, FamilyScope, PersistenceError
 type Principal = FamilyScope['principal']
 type TransactionClient = Parameters<Parameters<DbClient['$transaction']>[0]>[0]
 
+// A protected send can hold the family lock for 15 s, including when a
+// previously committed removal is being confirmed again after a lost reply.
+const membershipRevocationOptions = { timeout: 20_000 } as const
+
 export class FamilyService {
   constructor(
     private readonly db: DbClient,
@@ -1146,7 +1150,7 @@ export class FamilyService {
         data: { reservedByUserId: null, reservedAt: null, version: { increment: 1 } },
       })
       return true
-    }, { timeout: 20_000 }) // A protected send in this family can hold the family lock for 15 s.
+    }, membershipRevocationOptions)
     if (revoked) {
       try {
         console.info('Family membership revoked', {
@@ -1172,7 +1176,7 @@ export class FamilyService {
         where: { familyId, userId, cancelledAt: null },
         data: { cancelledAt: this.now() },
       })
-    })
+    }, membershipRevocationOptions)
   }
 
 }

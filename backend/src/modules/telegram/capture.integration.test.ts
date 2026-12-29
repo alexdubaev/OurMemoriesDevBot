@@ -633,6 +633,16 @@ describe('Telegram durable capture', () => {
     const membership = await prisma.familyMember.create({
       data: { familyId: owner.familyId, userId: viewer.userId, role: 'viewer' },
     })
+    const former = await admittedUser('59108')
+    const previous = await prisma.familyMember.create({
+      data: { familyId: owner.familyId, userId: former.userId, role: 'viewer' },
+    })
+    const removeFormer = () => Promise.resolve(app.request(`/api/v1/families/${owner.familyId}/members/${former.userId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${owner.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expectedVersion: previous.version }),
+    }))
+    expect((await removeFormer()).status).toBe(204)
     const other = await familyOwner('59106')
     const otherMembership = await prisma.familyMember.create({
       data: { familyId: other.familyId, userId: viewer.userId, role: 'viewer' },
@@ -660,6 +670,7 @@ describe('Telegram durable capture', () => {
     await observer.connect()
     let deliveryResult: ReturnType<typeof delivery.deliverFromStart> | undefined
     let revokeRequest: Promise<Response> | undefined
+    let repeated: Promise<Response> | undefined
 
     try {
       const pendingDelivery = delivery.deliverFromStart(viewer.subject, viewer.subject, pointer, protectedApi, crypto)
@@ -691,17 +702,25 @@ describe('Telegram durable capture', () => {
 
       await waitForRevokeBlockedByDelivery(observer)
       expect(revokeSettled).toBe(false)
+      // A retry can queue behind the same protected send as a first removal.
+      // Keep that lock past Prisma's default 5 s interactive transaction limit.
+      repeated = removeFormer()
+      await Bun.sleep(6_500)
 
       releaseSend()
       expect(await pendingDelivery).toBe('delivered')
       expect((await pendingRevoke).status).toBe(204)
+      expect((await repeated).status).toBe(204)
+      expect(await prisma.familyMember.findUniqueOrThrow({
+        where: { familyId_userId: { familyId: owner.familyId, userId: former.userId } },
+      })).toMatchObject({ revokedAt: expect.any(Date), version: previous.version + 1 })
       expect(await prisma.familyMember.findUniqueOrThrow({
         where: { familyId_userId: { familyId: owner.familyId, userId: viewer.userId } },
       })).toMatchObject({ revokedAt: expect.any(Date), version: membership.version + 1 })
       expect(sentVideos).toEqual([{ chatId: viewer.subject, fileId: 'video-file-29' }])
     } finally {
       releaseSend()
-      await Promise.allSettled([deliveryResult, revokeRequest].filter((value) => value !== undefined))
+      await Promise.allSettled([deliveryResult, revokeRequest, repeated].filter((value) => value !== undefined))
       await observer.end()
     }
   })
