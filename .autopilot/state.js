@@ -13,7 +13,7 @@ window.STATE =
   "skillDir": "C:\\Users\\Alexandr\\.codex\\skills\\autopilot",
   "baseCommit": "4529ff11",
   "startedAt": "2026-12-29T10:15:30+03:00",
-  "updatedAt": "2026-12-29T11:15:37+03:00",
+  "updatedAt": "2026-12-29T11:15:58+03:00",
   "finishedAt": null,
   "stages": [
     {
@@ -207,7 +207,6 @@ window.STATE =
       "wave": 3,
       "zone": [
         "webapp/src/features/avatar/",
-        "webapp/src/features/family/",
         "webapp/src/features/memoly-ui/",
         "webapp/src/components/NavigationAppearance.tsx",
         "webapp/e2e/albums.spec.ts",
@@ -392,9 +391,10 @@ window.STATE =
     "2026-12-29T11:15:01+03:00",
     "2026-12-29T11:15:02+03:00",
     "2026-12-29T11:15:07+03:00",
-    "2026-12-29T11:15:37+03:00"
+    "2026-12-29T11:15:37+03:00",
+    "2026-12-29T11:15:58+03:00"
   ],
-  "rev": 64,
+  "rev": 66,
   "waiting": null,
   "waits": [
     {
@@ -838,6 +838,18 @@ window.STATE =
       "g": "G3",
       "ok": false,
       "problems": 2
+    },
+    {
+      "t": "2026-12-29T11:15:58+03:00",
+      "k": "tickets",
+      "n": 6
+    },
+    {
+      "t": "2026-12-29T11:15:58+03:00",
+      "k": "gate",
+      "g": "G3",
+      "ok": true,
+      "problems": 0
     }
   ],
   "reqList": [
@@ -1309,9 +1321,9 @@ window.STATE =
       "deferred": 0
     },
     "G3": {
-      "ok": false,
-      "at": "2026-12-29T11:15:37+03:00",
-      "problems": 2
+      "ok": true,
+      "at": "2026-12-29T11:15:58+03:00",
+      "problems": 0
     }
   },
   "result": null
