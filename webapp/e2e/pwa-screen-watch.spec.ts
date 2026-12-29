@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 test('mounted app pins a literal loading screen loss before any report is requested', async ({ page }) => {
   await page.goto('/')
   await page.waitForFunction(() => {
-    const report = localStorage.getItem('memoly:pwa-diagnostics:v1')
+    const report = (window as Window & { __MEMOLY_DIAGNOSTICS__?: { report: () => string } }).__MEMOLY_DIAGNOSTICS__?.report()
     return report ? JSON.parse(report).current.phase === 'mounted' : false
   })
 
@@ -32,19 +32,19 @@ test('mounted app pins a literal loading screen loss before any report is reques
 test('an independent witness persists a main response gap while the app thread is blocked', async ({ page }) => {
   await page.goto('/')
   await page.waitForFunction(() => {
-    const report = localStorage.getItem('memoly:pwa-diagnostics:v1')
+    const report = (window as Window & { __MEMOLY_DIAGNOSTICS__?: { report: () => string } }).__MEMOLY_DIAGNOSTICS__?.report()
     return report ? JSON.parse(report).current.phase === 'mounted' : false
   })
   await page.waitForFunction(() => {
-    const diagnostics = localStorage.getItem('memoly:pwa-diagnostics:v1')
+    const diagnostics = (window as Window & { __MEMOLY_DIAGNOSTICS__?: { report: () => string } }).__MEMOLY_DIAGNOSTICS__
     if (!diagnostics) return false
-    const report = JSON.parse(diagnostics)
+    const report = JSON.parse(diagnostics.report())
     return report.witness?.status === 'ready' && report.witness?.lastAckAt > 0
   }, undefined, { timeout: 5_000 })
 
   const runId = await page.evaluate(() => {
-    const diagnostics = localStorage.getItem('memoly:pwa-diagnostics:v1')
-    return diagnostics ? JSON.parse(diagnostics).current.runId : null
+    const diagnostics = (window as Window & { __MEMOLY_DIAGNOSTICS__?: { report: () => string } }).__MEMOLY_DIAGNOSTICS__
+    return diagnostics ? JSON.parse(diagnostics.report()).current.runId : null
   })
   expect(runId).toBeTruthy()
   const stall = page.evaluate(() => {
@@ -55,10 +55,8 @@ test('an independent witness persists a main response gap while the app thread i
   })
   const stallResult = await stall
   const reportBeforeReload = await page.evaluate(() => {
-    // Sample after the stall, before the next throttled storage write.
-    if (!window.__MEMOLY_DIAGNOSTICS__?.flush()) throw new Error('Diagnostics sample unavailable')
-    const diagnostics = localStorage.getItem('memoly:pwa-diagnostics:v1')
-    return diagnostics ? JSON.parse(diagnostics) : null
+    const diagnostics = (window as Window & { __MEMOLY_DIAGNOSTICS__?: { report: () => string } }).__MEMOLY_DIAGNOSTICS__
+    return diagnostics ? JSON.parse(diagnostics.report()) : null
   })
   const durableGap = reportBeforeReload?.witness?.records?.find((record: { runId: string }) => record.runId === runId)
   expect(durableGap).toMatchObject({ runId, evidence: { kind: 'main-response-gap', runId }, storage: { backend: 'opfs-sync' } })
@@ -72,32 +70,32 @@ test('an independent witness persists a main response gap while the app thread i
 
   await page.reload()
   await page.waitForFunction((expectedRunId) => {
-    const diagnostics = localStorage.getItem('memoly:pwa-diagnostics:v1')
-    const record = diagnostics && JSON.parse(diagnostics).witness?.records?.find((item: { runId: string }) => item.runId === expectedRunId)
+    const diagnostics = (window as Window & { __MEMOLY_DIAGNOSTICS__?: { report: () => string } }).__MEMOLY_DIAGNOSTICS__
+    const record = diagnostics && JSON.parse(diagnostics.report()).witness?.records?.find((item: { runId: string }) => item.runId === expectedRunId)
     return record?.evidence?.kind === 'main-response-gap' && record.storage?.backend === 'opfs-sync'
   }, runId, { timeout: 10_000 })
   const recovered = await page.evaluate((expectedRunId) => {
-    const diagnostics = localStorage.getItem('memoly:pwa-diagnostics:v1')
-    const record = diagnostics && JSON.parse(diagnostics).witness?.records?.find((item: { runId: string }) => item.runId === expectedRunId)
+    const diagnostics = (window as Window & { __MEMOLY_DIAGNOSTICS__?: { report: () => string } }).__MEMOLY_DIAGNOSTICS__
+    const record = diagnostics && JSON.parse(diagnostics.report()).witness?.records?.find((item: { runId: string }) => item.runId === expectedRunId)
     return record ?? null
   }, runId)
   expect(recovered).toMatchObject({ runId, evidence: { kind: 'main-response-gap', runId, evidenceAt: durableGap.evidence.evidenceAt }, storage: { backend: 'opfs-sync' } })
   expect(recovered.storage.gapReadBackAt).toBeGreaterThanOrEqual(durableGap.storage.gapReadBackAt)
-  expect(new TextEncoder().encode(await page.evaluate(() => localStorage.getItem('memoly:pwa-diagnostics:v1')!)).byteLength).toBeLessThanOrEqual(8192)
+  expect(new TextEncoder().encode(await page.evaluate(() => (window as Window & { __MEMOLY_DIAGNOSTICS__?: { report: () => string } }).__MEMOLY_DIAGNOSTICS__!.report())).byteLength).toBeLessThanOrEqual(8192)
 })
 
 test('a suspended witness records monitor lateness without labeling the responsive app as a main gap', async ({ page }) => {
   await page.goto('/')
   await page.waitForFunction(() => {
-    const diagnostics = localStorage.getItem('memoly:pwa-diagnostics:v1')
+    const diagnostics = (window as Window & { __MEMOLY_DIAGNOSTICS__?: { report: () => string } }).__MEMOLY_DIAGNOSTICS__
     if (!diagnostics) return false
-    const report = JSON.parse(diagnostics)
+    const report = JSON.parse(diagnostics.report())
     return report.current.phase === 'mounted' && report.witness?.status === 'ready' && report.witness?.lastAckAt > 0
   }, undefined, { timeout: 5_000 })
 
   const runId = await page.evaluate(() => {
-    const diagnostics = localStorage.getItem('memoly:pwa-diagnostics:v1')
-    return diagnostics ? JSON.parse(diagnostics).current.runId : null
+    const diagnostics = (window as Window & { __MEMOLY_DIAGNOSTICS__?: { report: () => string } }).__MEMOLY_DIAGNOSTICS__
+    return diagnostics ? JSON.parse(diagnostics.report()).current.runId : null
   })
   const worker = page.workers().find((candidate) => candidate.url().includes('/pwa-runtime-witness-v1.js'))
   expect(runId).toBeTruthy()
@@ -113,13 +111,13 @@ test('a suspended witness records monitor lateness without labeling the responsi
   await workerPause
 
   await page.waitForFunction((expectedRunId) => {
-    const diagnostics = localStorage.getItem('memoly:pwa-diagnostics:v1')
-    const record = diagnostics && JSON.parse(diagnostics).witness?.records?.find((item: { runId: string }) => item.runId === expectedRunId)
+    const diagnostics = (window as Window & { __MEMOLY_DIAGNOSTICS__?: { report: () => string } }).__MEMOLY_DIAGNOSTICS__
+    const record = diagnostics && JSON.parse(diagnostics.report()).witness?.records?.find((item: { runId: string }) => item.runId === expectedRunId)
     return record?.monitorGap?.elapsedMs > 3_000
   }, runId, { timeout: 5_000 })
   const report = await page.evaluate(() => {
-    const diagnostics = localStorage.getItem('memoly:pwa-diagnostics:v1')
-    return diagnostics ? JSON.parse(diagnostics) : null
+    const diagnostics = (window as Window & { __MEMOLY_DIAGNOSTICS__?: { report: () => string } }).__MEMOLY_DIAGNOSTICS__
+    return diagnostics ? JSON.parse(diagnostics.report()) : null
   })
   const record = report.witness.records.find((item: { runId: string }) => item.runId === runId)
   expect(record).toMatchObject({ runId, monitorGap: { elapsedMs: expect.any(Number) }, storage: { backend: 'opfs-sync' } })
@@ -139,15 +137,15 @@ test('witness OPFS storage denial is reported as unavailable without becoming an
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Вход через MAX' })).toBeVisible()
   await page.waitForFunction(() => {
-    const diagnostics = localStorage.getItem('memoly:pwa-diagnostics:v1')
+    const diagnostics = (window as Window & { __MEMOLY_DIAGNOSTICS__?: { report: () => string } }).__MEMOLY_DIAGNOSTICS__
     if (!diagnostics) return false
-    const report = JSON.parse(diagnostics)
+    const report = JSON.parse(diagnostics.report())
     return report.current.phase === 'mounted' && report.current.rootState === 'present' && report.witness?.status === 'storage-unavailable'
   }, undefined, { timeout: 5_000 })
 
   const report = await page.evaluate(() => {
-    const diagnostics = localStorage.getItem('memoly:pwa-diagnostics:v1')
-    return diagnostics ? JSON.parse(diagnostics) : null
+    const diagnostics = (window as Window & { __MEMOLY_DIAGNOSTICS__?: { report: () => string } }).__MEMOLY_DIAGNOSTICS__
+    return diagnostics ? JSON.parse(diagnostics.report()) : null
   })
   expect(report.witness.reason).toBe('storage-open-failed')
   expect(report.current.rootState).toBe('present')
@@ -166,14 +164,14 @@ test('unavailable OPFS API is reported while the app remains mounted', async ({ 
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Вход через MAX' })).toBeVisible()
   await page.waitForFunction(() => {
-    const diagnostics = localStorage.getItem('memoly:pwa-diagnostics:v1')
+    const diagnostics = (window as Window & { __MEMOLY_DIAGNOSTICS__?: { report: () => string } }).__MEMOLY_DIAGNOSTICS__
     if (!diagnostics) return false
-    const report = JSON.parse(diagnostics)
+    const report = JSON.parse(diagnostics.report())
     return report.current.phase === 'mounted' && report.current.rootState === 'present' && report.witness?.status === 'storage-unavailable'
   }, undefined, { timeout: 5_000 })
   const report = await page.evaluate(() => {
-    const diagnostics = localStorage.getItem('memoly:pwa-diagnostics:v1')
-    return diagnostics ? JSON.parse(diagnostics) : null
+    const diagnostics = (window as Window & { __MEMOLY_DIAGNOSTICS__?: { report: () => string } }).__MEMOLY_DIAGNOSTICS__
+    return diagnostics ? JSON.parse(diagnostics.report()) : null
   })
   expect(report.witness.reason).toBe('opfs-api-unavailable')
   expect(report.current.rootState).toBe('present')

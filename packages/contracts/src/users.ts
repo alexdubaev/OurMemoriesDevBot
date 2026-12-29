@@ -2,11 +2,6 @@ import { z } from 'zod'
 
 import { emailSchema, memolyThemeSchema, userRoleSchema, userSchema } from './auth'
 
-export const cinemaAccentSchema = z.enum(['orange', 'pink', 'green', 'blue', 'cyan'])
-export type CinemaAccent = z.infer<typeof cinemaAccentSchema>
-export const accountAccentSchema = z.object({ accent: cinemaAccentSchema }).strict()
-export const diagnosticsAccessSchema = z.object({ allowed: z.boolean(), userId: z.uuid() }).strict()
-
 export const updateProfileRequestSchema = z
   .object({
     displayName: z.union([z.string().trim().min(2).max(80), z.null()]).optional(),

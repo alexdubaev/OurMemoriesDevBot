@@ -1,8 +1,5 @@
 import { requireIntegrationDatabaseUrl } from '../../test-support/integration-database'
 import { createHash } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { Client } from 'pg'
 
@@ -14,7 +11,6 @@ import {
   userAuthorityTransitionTransactionOptions,
 } from '../../db'
 import { loadEnv } from '../../env'
-import { createPrivateStorage } from '../../storage'
 import {
   assertLoginCapableAdmin,
   bootstrapAdmin,
@@ -133,90 +129,6 @@ describe('users and admin API integration', () => {
       headers: authenticatedHeaders(session.accessToken),
     })
     expect((await secondContext.json()).user.theme).toBe('rose')
-  })
-
-  test('Cinema isolates the five accents, survives storage failures and keeps the legacy profile', async () => {
-    const first = await register('cinema-first@example.com')
-    const other = await register('cinema-other@example.com')
-    const root = await mkdtemp(join(tmpdir(), 'memoly-account-'))
-    const privateStorage = createPrivateStorage({ ...env, PRIVATE_STORAGE_LOCAL_ROOT: root })
-    const storage = privateStorage.storage
-    const api = createApp({ env, prisma, privateStorage })
-    const path = '/api/users/me/accent'
-    const read = async (token: string) => {
-      const response = await api.request(path, { headers: authenticatedHeaders(token) })
-      expect(response.status).toBe(200)
-      expect(response.headers.get('Cache-Control')).toContain('no-store')
-      return (await response.json()).accent
-    }
-    const save = (body: object) => api.request(path, {
-      method: 'PATCH', headers: authenticatedJsonHeaders(first.accessToken), body: JSON.stringify(body),
-    })
-    try {
-      expect((await api.request(path)).status).toBe(401)
-      expect(await read(first.accessToken)).toBe('orange')
-      expect(await storage.listObjects('account-accents')).toHaveLength(0)
-      expect((await save({ accent: 'rose' })).status).toBe(422)
-      expect((await save({ accent: 'pink', userId: other.user.id })).status).toBe(422)
-      await app.request('/api/users/me', {
-        method: 'PATCH', headers: authenticatedJsonHeaders(first.accessToken), body: JSON.stringify({ theme: 'rose' }),
-      })
-      for (const accent of ['pink', 'orange', 'blue', 'green', 'cyan']) {
-        expect((await save({ accent })).status).toBe(200)
-        expect(await read(first.accessToken)).toBe(accent)
-      }
-      expect(await read(other.accessToken)).toBe('orange')
-      const relogin = await login('cinema-first@example.com')
-      expect(await read(relogin.accessToken)).toBe('cyan')
-      expect(relogin.user.theme).toBe('rose')
-      const write = storage.writeObject.bind(storage)
-      storage.writeObject = async () => { throw new Error('test write failure') }
-      expect((await save({ accent: 'pink' })).ok).toBe(false)
-      expect(await read(first.accessToken)).toBe('cyan')
-      storage.writeObject = async (input) => {
-        await write(input)
-        throw new Error('test lost reply after durable write')
-      }
-      expect((await save({ accent: 'green' })).status).toBe(200)
-      expect(await read(first.accessToken)).toBe('green')
-      storage.writeObject = write
-      const remove = storage.deleteObject.bind(storage)
-      storage.deleteObject = async () => { throw new Error('test cleanup failure') }
-      expect((await save({ accent: 'blue' })).status).toBe(200)
-      expect(await read(first.accessToken)).toBe('blue')
-      storage.deleteObject = remove
-      const results = await Promise.all(['cyan', 'green', 'pink'].map((accent) => save({ accent })))
-      expect(results.every((result) => result.status === 200)).toBe(true)
-      expect(['cyan', 'green', 'pink']).toContain(await read(first.accessToken))
-      const versions = await storage.listObjects('account-accents')
-      expect(versions).toHaveLength(1)
-      expect(versions[0]!.key).not.toContain(first.user.id)
-    } finally {
-      await rm(root, { recursive: true, force: true })
-    }
-  })
-
-  test('Cinema diagnostics require a unique designated account regardless of role', async () => {
-    const first = await register('diagnostics-first@example.com')
-    const other = await register('diagnostics-other@example.com')
-    const path = '/api/users/me/diagnostics'
-    const one = first.user.id
-    const two = other.user.id
-    expect((await app.request(path)).status).toBe(401)
-    const check = async (owners: string[], token: string, expected: boolean) => {
-      const api = createApp({ env: { ...env, CONTROL_OWNER_USER_IDS: owners }, prisma })
-      const response = await api.request(path, { headers: authenticatedHeaders(token) })
-      expect(response.status).toBe(200)
-      expect(response.headers.get('Cache-Control')).toContain('no-store')
-      expect(await response.json()).toEqual({ userId: token === first.accessToken ? one : two, allowed: expected })
-    }
-    await check([], first.accessToken, false)
-    await check([one, two], first.accessToken, false)
-    await check([one], first.accessToken, true)
-    await check([one], other.accessToken, false)
-    await prisma.user.update({ where: { id: two }, data: { role: 'admin' } })
-    const admin = await login('diagnostics-other@example.com')
-    await check([one], admin.accessToken, false)
   })
 
   test('claims welcome once per account across retries and concurrent contexts', async () => {

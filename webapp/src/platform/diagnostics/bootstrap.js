@@ -521,16 +521,7 @@
       try { record('react-boundary', 'mounted', undefined, sanitizeError({ error }, componentStack)) } catch { /* diagnostics must not affect the React fallback */ }
     },
     updateState,
-    // Keep collection available at startup. Never hand a report to a global caller.
-    flush: () => {
-      sampleCounts('resource-sample', false)
-      try {
-        const serialized = serializeSnapshot()
-        if (serializedBytes(serialized) > maxBytes) return false
-        window.localStorage.setItem(storageKey, serialized)
-        return true
-      } catch { return false }
-    },
+    report: () => { sampleCounts('resource-sample', false); return serializeSnapshot() },
   }
   startWitness()
   record('app-entry')

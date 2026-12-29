@@ -37,7 +37,30 @@
           retry.textContent = 'Повторить'
           retry.style.cssText = 'min-height:48px;padding:0 20px;border:0;border-radius:14px;background:#efc9c0;color:#1f1f1f;font:inherit;font-weight:600'
           retry.addEventListener('click', () => window.location.reload())
-          main.append(message, retry)
+          const copy = document.createElement('button')
+          copy.type = 'button'
+          copy.textContent = 'Скопировать отчёт об ошибке'
+          copy.style.cssText = retry.style.cssText
+          copy.addEventListener('click', async () => {
+            const report = window.__MEMOLY_DIAGNOSTICS__?.report() ?? '{"error":"report-unavailable"}'
+            try {
+              if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable')
+              await navigator.clipboard.writeText(report)
+              copy.textContent = 'Отчёт скопирован'
+              fallback.hidden = true
+            } catch {
+              fallback.value = report
+              fallback.hidden = false
+              fallback.focus()
+              fallback.select()
+            }
+          })
+          const fallback = document.createElement('textarea')
+          fallback.setAttribute('aria-label', 'Отчёт об ошибке для ручного копирования')
+          fallback.readOnly = true
+          fallback.hidden = true
+          fallback.style.cssText = 'width:100%;min-height:120px;box-sizing:border-box;font:12px/1.4 monospace'
+          main.append(message, retry, copy, fallback)
           target.replaceChildren(main)
         }
         mountTimer = window.setTimeout(() => {
