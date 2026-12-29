@@ -1,0 +1,71 @@
+html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed .feed-section .memory-card {
+  --cinema-nav-space: var(--layout-bottom-nav);
+  --cinema-video-height: calc(100dvh - var(--cinema-nav-space) - var(--ui-v2-effective-bottom-inset) - 12px);
+  --cinema-video-matte: linear-gradient(var(--cinema-bg), var(--cinema-raised) 40%, var(--cinema-bg));
+  @media (min-width: 768px) {
+    /* At this breakpoint the navigation moves into the left rail. */
+    --cinema-nav-space: 0px;
+  }
+  .memory-media-slot.video-wrap, .video-wrap .ml-media-slot { border-radius: 0; }
+  .memory-media-slot.video-wrap, .memory-media-slot:has([data-media-kind='video']) {
+    background: var(--cinema-video-matte);
+  }
+  .video-wrap :is(.memoly-private-video-v2-frame, .memoly-video-viewer-v2-frame, button:has([data-slot='telegram-video-play-control'])):not(:fullscreen),
+  .memoly-mixed-carousel[data-carousel-multiple='false'] .memoly-mixed-viewport:has([data-media-kind='video']) {
+    /* Keep room for the controls even in a short landscape window. */
+    max-width: max(240px, calc(var(--cinema-video-height) * var(--cinema-video-aspect, .8)));
+    max-height: var(--cinema-video-height);
+    margin-inline: auto;
+  }
+
+  /* The single-video player sets its clamped ratio inline. */
+  .video-wrap :is(.memoly-private-video-v2-frame, .memoly-video-viewer-v2-frame, button:has([data-slot='telegram-video-play-control'])):not(:fullscreen) {
+    aspect-ratio: var(--cinema-video-aspect, .8) !important;
+    background: transparent;
+  }
+  .video-wrap .memoly-private-video-v2-poster { background: transparent; }
+  .memoly-mixed-carousel[data-carousel-multiple='false'] .memoly-mixed-viewport:has([data-media-kind='video']) {
+    aspect-ratio: var(--cinema-video-aspect, var(--memoly-active-media-aspect));
+  }
+  /* WebKit can resolve a percentage height against the unclamped aspect
+     ratio. Anchor the track to the final size of the viewport instead. */
+  .memoly-mixed-viewport:has([data-media-kind='video']) .memoly-mixed-track {
+    position: absolute;
+    inset: 0;
+    height: auto;
+  }
+
+  /* Keep the same carousel viewport for every slide. Paint only the space
+     around the contained media, without fetching a second poster. */
+  .memoly-mixed-carousel[data-carousel-multiple='true']:has([data-media-kind='video']) {
+    .memoly-mixed-viewport { max-height: calc(var(--cinema-video-height) - 44px); }
+    .memoly-mixed-dots { width: 100%; justify-content: safe center; }
+    .memoly-mixed-slide { background: var(--cinema-video-matte); }
+    .memoly-mixed-slide-poster > button, .ml-media-button,
+    .memoly-private-video-v2-frame, .memoly-private-video-v2-poster, .memoly-video-viewer-v2-frame {
+      background: transparent;
+    }
+    .memoly-mixed-count {
+      top: var(--cinema-counter-top, 12px);
+      bottom: auto;
+    }
+  }
+
+  .memoly-video-playback-controls {
+    background: linear-gradient(transparent, color-mix(in srgb, var(--cinema-scrim) 65%, transparent));
+  }
+  .memoly-video-control-row > [data-slot='typography'] {
+    flex: none;
+    margin-inline-start: auto;
+    padding: 3px 7px;
+    border-radius: var(--cinema-radius);
+    font-variant-numeric: tabular-nums;
+  }
+  .memoly-video-control, .memoly-private-video-v2-duration, .memoly-video-control-row > [data-slot='typography'] {
+    background: var(--cinema-scrim);
+    color: var(--cinema-on-photo);
+  }
+}
+html[data-cinema] .astryx-feed .feed-section[data-first-photo] {
+  --cinema-counter-top: calc(max(env(safe-area-inset-top), var(--host-inset-top)) + 76px);
+}

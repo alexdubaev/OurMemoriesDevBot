@@ -11,6 +11,7 @@ import './memoly-feed.css'
 import './child-pages.css'
 import './astryx-feed.css'
 import './cinema-feed.css'
+import './cinema-video.css'
 
 export type FeedFilter = 'all' | 'photo' | 'video' | 'voice' | 'note'
 

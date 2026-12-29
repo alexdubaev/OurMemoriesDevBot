@@ -1063,8 +1063,12 @@ export function MemoryList({ familyTimezone, items, inlineDates, renderCard }: {
   return <>{items.map((memory, index) => {
     const date = dayLabel(memory.occurredAt, familyTimezone)
     const previousDate = index > 0 ? dayLabel(items[index - 1]!.occurredAt, familyTimezone) : null
-    const lead = index === 0 && inlineDates && memory.attachments[0]?.kind === 'photo'
-    return <section className="feed-section" data-kind={memory.kind} data-first-photo={lead || undefined} key={memory.id}>
+    const first = memory.attachments[0]
+    const lead = index === 0 && inlineDates && (first?.kind === 'photo' || first?.kind === 'video')
+    const videoStyle = first?.kind === 'video' && memory.attachments.length === 1
+      ? { '--cinema-video-aspect': mediaAspectRatio(first.width, first.height) } as CSSProperties
+      : undefined
+    return <section className="feed-section" data-kind={memory.kind} data-first-photo={lead || undefined} key={memory.id} style={videoStyle}>
       {!inlineDates && date !== previousDate ? <Typography as="h2" className="date-heading" data-slot="date-heading" variant="memoryDate">{date}</Typography> : null}
       {renderCard(memory, inlineDates && date !== previousDate ? date : undefined)}
     </section>

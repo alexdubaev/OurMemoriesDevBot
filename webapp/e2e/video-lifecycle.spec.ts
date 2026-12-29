@@ -1,6 +1,126 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
+
+const cinemaFeed = '/e2e/selected-family-app.harness.html?albums=8&feedPhotos&invitationPhotos&cinemaDemo=1&cinemaVideos='
+
+async function serveCinemaVideo(page: Page, orientation: 'portrait' | 'landscape') {
+  const clip = await readFile(fileURLToPath(new URL(`./fixtures/${orientation}-edges.mp4`, import.meta.url)))
+  // The real private media worker issues a range request on behalf of the player.
+  await page.context().route('**/media/*/content?variant=playback', route => route.fulfill({
+    status: 206, contentType: 'video/mp4', body: clip,
+    headers: { 'Accept-Ranges': 'bytes', 'Content-Range': `bytes 0-${clip.length - 1}/${clip.length}` },
+  }))
+}
+
+test('Cinema singles keep the entire MP4 frame under the header and through playback', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const [orientation, width, height] of [['portrait', 360, 640], ['landscape', 640, 360]] as const) {
+    await serveCinemaVideo(page, orientation)
+    await page.goto(cinemaFeed + orientation)
+    const first = page.locator('.memory-card').first()
+    const video = first.locator('video')
+    await expect(video).toBeVisible()
+    const poster = first.locator('[data-slot="private-video-poster"] img')
+    await expect.poll(() => poster.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight])).toEqual([width, height])
+    const rect = await poster.boundingBox()
+    expect(rect?.x).toBe(0)
+    expect(rect?.y).toBe(0)
+    expect(rect?.width).toBe(390)
+    expect(rect?.height).toBeCloseTo(390 * height / width, 0)
+    await expect(video).not.toHaveAttribute('src', /.+/)
+    await page.getByRole('button', { name: 'Меню memoLy' }).click({ trial: true })
+    await page.getByRole('button', { name: /Редактировать профиль ребёнка/ }).click({ trial: true })
+    await first.getByRole('button', { name: 'Воспроизвести видео' }).click()
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => [v.videoWidth, v.videoHeight, v.paused])).toEqual([width, height, false])
+    await first.getByRole('button', { name: 'Поставить видео на паузу' }).click()
+    expect(await video.boundingBox()).toEqual(rect)
+    expect(await video.evaluate(v => getComputedStyle(v).objectFit)).toBe('contain')
+    await first.getByRole('slider', { name: 'Позиция видео' }).fill('1.2')
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(1.2)
+    await first.getByRole('button', { name: 'На весь экран' }).click()
+    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true)
+    await page.evaluate(() => document.exitFullscreen())
+    await expect.poll(() => video.boundingBox()).toEqual(rect)
+  }
+})
+
+test('Cinema portrait stays visible above mobile navigation and inside desktop after resize', async ({ page }) => {
+  await serveCinemaVideo(page, 'portrait')
+  await page.goto(cinemaFeed + 'portrait')
+  const first = page.locator('.memory-card').first()
+  const poster = first.locator('[data-slot="private-video-poster"] img')
+  await expect(poster).toBeVisible()
+  const video = first.locator('video')
+  for (const [width, height] of [[1280, 720], [1440, 900], [390, 844], [375, 667], [667, 320], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    const nav = page.locator('.astryx-nav:visible')
+    await expect.poll(async () => {
+      const frame = (await video.boundingBox())!
+      const menu = (await nav.boundingBox())!
+      const bottom = width < 768 ? menu.y : height
+      return frame.y === 0 && frame.height <= bottom - 6 && frame.height >= Math.min(width * 16 / 9, bottom) - 24
+    }).toBe(true)
+    const frame = (await video.boundingBox())!
+    const story = (await first.boundingBox())!
+    expect(frame.x + frame.width / 2).toBeCloseTo(story.x + story.width / 2, 0)
+    if (width === 1280) {
+      expect(await poster.boundingBox()).toEqual(frame)
+      await first.getByRole('button', { name: 'Воспроизвести видео' }).click()
+      await first.getByRole('button', { name: 'Поставить видео на паузу' }).click()
+      expect(await video.boundingBox()).toEqual(frame)
+    }
+    await first.getByRole('slider', { name: 'Позиция видео' }).click({ trial: true })
+    await first.getByRole('button', { name: 'На весь экран' }).click({ trial: true })
+    expect(await page.evaluate(() => window.scrollY)).toBe(0)
+  }
+})
+
+test('Cinema mixed posts keep the count clear and the caption still through swipes', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(cinemaFeed + '1')
+  const cards = page.locator('.memory-card')
+  const mixed = cards.nth(5)
+  await mixed.scrollIntoViewIfNeeded()
+  await expect(mixed.locator('[data-carousel-dot]')).toHaveCount(4)
+  const count = mixed.locator('.memoly-mixed-count')
+  const duration = mixed.locator('.memoly-private-video-v2-duration')
+  await expect(count).toBeVisible()
+  await expect(duration).toBeVisible()
+  const counter = (await count.boundingBox())!
+  expect(counter.y + counter.height).toBeLessThan((await duration.boundingBox())!.y)
+  const viewport = mixed.locator('.memoly-mixed-viewport')
+  const geometry = () => Promise.all([viewport.boundingBox(), mixed.locator('.caption').boundingBox(), cards.nth(6).boundingBox()])
+  const before = await geometry()
+  const { x, y, width, height } = before[0]!
+  const expectedSizes = [[640, 360], [360, 640], [1100, 733], [880, 1100]]
+  for (const position of [2, 3, 4, 3, 2, 1]) {
+    const forward = position > Number(await mixed.locator('[aria-pressed="true"][data-carousel-dot]').getAttribute('data-carousel-dot'))
+    await page.mouse.move(x + (forward ? width - 18 : 18), y + height / 2)
+    await page.mouse.down()
+    await page.mouse.move(x + (forward ? 18 : width - 18), y + height / 2, { steps: 10 })
+    await page.mouse.up()
+    const active = mixed.locator(`[data-carousel-position="${position}"]`)
+    await expect(active).toHaveAttribute('data-carousel-active', 'true')
+    await expect.poll(async () => Math.abs((await active.boundingBox())!.x - x)).toBeLessThan(1)
+    const image = active.locator(position <= 2 ? '[data-slot="private-video-poster"] img' : '.ml-media-button img')
+    await expect.poll(() => image.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual(expectedSizes[position - 1])
+    await expect(image).toHaveCSS('object-fit', 'contain')
+    expect(await geometry()).toEqual(before)
+  }
+  for (const [width, height] of [[1280, 720], [667, 320]] as const) {
+    await page.setViewportSize({ width, height })
+    await expect.poll(async () => {
+      const frame = (await viewport.boundingBox())!
+      const media = (await mixed.locator('[data-carousel-active="true"] video').boundingBox())!
+      const dots = (await mixed.locator('.memoly-mixed-dots').boundingBox())!
+      const nav = (await page.locator('.astryx-nav:visible').boundingBox())!
+      const available = width < 768 ? nav.y : height
+      return dots.y + dots.height - frame.y <= available && Math.abs(media.height - frame.height) < 1
+    }).toBe(true)
+    expect(await mixed.locator('.memoly-mixed-dots').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+})
 
 test('production feed releases private video sources after scroll and stays bounded across a long feed', async ({ page }) => {
   const clip = await readFile(fileURLToPath(new URL('./fixtures/portrait-edges.mp4', import.meta.url)))

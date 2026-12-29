@@ -34,6 +34,35 @@ const parties = new Map<string, Extract<GiftEventAction, { action: 'save' }>>()
 const createdGifts: GiftDto[] = []
 const giftEvidence = { shareBodies: [] as Array<Record<string, unknown>>, metadataRequests: [] as Array<{ familyId: string; url: string }>, uploadReservations: [] as Array<{ purpose: string; contentType: string; byteSize: number; uploadId: string; assetId: string }>, uploadBytes: [] as Array<{ size: number; type: string; name: string }>, finalizedUploads: [] as string[], createBodies: [] as Array<Record<string, unknown>>, updateBodies: [] as Array<Record<string, unknown>> }
 const albums = params.has('albums') ? albumFixture(familyId, childId, userId, params) : null
+// Opt in only on the local demo server with native MP4 range responses.
+const videoDemo = params.has('cinemaDemo') && params.get('cinemaVideos')
+const videoPosters = new Map<string, string>()
+if (videoDemo && albums) {
+  const feed = albums.feedMemories
+  const video = (index: number) => {
+    const portrait = index % 2 === 1
+    const id = `a8000000-0000-4000-8000-00000000000${index}`
+    const path = `/api/v1/families/${familyId}/media/${id}/content`
+    const previewPath = path + '?variant=preview'
+    videoPosters.set(previewPath, `/e2e/fixtures/${portrait ? 'portrait' : 'landscape'}-edges.png`)
+    return {
+      id, source: 'private_storage' as const, kind: 'video' as const,
+      width: portrait ? 360 : 640, height: portrait ? 640 : 360,
+      durationMs: 2000, renditionStatus: 'ready' as const, waveform: null,
+      previewPath, displayPath: null, playbackPath: path + '?variant=playback', originalDownloadPath: path + '?variant=original',
+    }
+  }
+  const portrait = { ...feed[0]!, id: 'a8100000-0000-4000-8000-000000000001', kind: 'video' as const, attachments: [video(1)], body: 'Вертикальное видео' }
+  const landscape = { ...feed[1]!, id: 'a8100000-0000-4000-8000-000000000002', kind: 'video' as const, attachments: [video(2)], body: 'Горизонтальное видео' }
+  const group = {
+    ...feed[2]!, id: 'a8100000-0000-4000-8000-000000000003', kind: 'media' as const, body: 'Видео и фото вместе',
+    attachments: [video(4), video(3), feed[3]!.attachments[0]!, feed[2]!.attachments[0]!],
+  }
+  if (videoDemo === 'portrait') feed.unshift(portrait)
+  else if (videoDemo === 'landscape') feed.unshift(landscape)
+  else if (videoDemo === 'mixed') feed.unshift(group)
+  else feed.splice(3, 0, portrait, landscape, group)
+}
 const welcomeClaimKey = `__selected-family-welcome-claimed:${userId}`
 const user: NonNullable<AuthContextValue['user']> = { id: userId, email: null, displayName: 'Synthetic owner', role: 'user', theme: 'lavender', createdAt: '2026-10-01T00:00:00.000Z' }
 const secondUser = { ...user, id: secondUserId }
@@ -110,6 +139,9 @@ Object.assign(window, {
 const nativeFetch = window.fetch.bind(window)
 window.fetch = (async (input, init) => {
   const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, location.href)
+  if (videoDemo && url.origin === location.origin && url.pathname === `/api/v1/families/${familyId}/media/playback-session`) {
+    return Response.json({})
+  }
   if (url.pathname.startsWith('/e2e/gift-upload/')) {
     const body = init?.body
     if (body instanceof Blob) giftEvidence.uploadBytes.push({ size: body.size, type: body.type, name: body instanceof File ? body.name : '' })
@@ -293,6 +325,8 @@ const transport = {
   },
   raw: async (path: string) => {
     rawPaths.push(path)
+    const poster = videoPosters.get(path)
+    if (poster) return fetch(poster)
     const albumImage = await albums?.raw(path)
     if (albumImage) return albumImage
     if ((child.avatarMediaId && path.startsWith(`/api/v1/families/${familyId}/media/${child.avatarMediaId}/content?variant=display`)) || path.startsWith(`/api/v1/families/${secondFamilyId}/media/${secondChild.avatarMediaId}/content?variant=display`)) {
