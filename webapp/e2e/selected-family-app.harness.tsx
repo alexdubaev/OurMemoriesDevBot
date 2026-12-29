@@ -2,7 +2,7 @@ import '../src/production.css'
 import { createRoot } from 'react-dom/client'
 import { useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { GiftDto, GiftEventAction } from '@web-app-demo/contracts'
+import type { CommentDto, GiftDto, GiftEventAction, MemoryReaction } from '@web-app-demo/contracts'
 import { AuthContext } from '@/features/auth'
 import type { AuthContextValue } from '@/features/auth'
 import App from '@/App'
@@ -118,8 +118,67 @@ window.fetch = (async (input, init) => {
   return nativeFetch(input, init)
 }) as typeof window.fetch
 
+// Standalone preview only. Nothing here reaches a backend or survives a reload.
+const demoComments = new Map<string, CommentDto[]>()
+const demoRequests = new Map<string, CommentDto>()
+const demoSummary = (memoryId: string) => ({
+  memoryId, count: demoComments.get(memoryId)?.length ?? 0, capabilities: { read: true, create: true },
+})
+
+function previewDiscussion(path: string, options?: HttpRequestOptions) {
+  const prefix = `/api/v1/families/${familyId}/memories/`
+  if (!params.has('cinemaDemo') || !path.startsWith(prefix)) return
+  const [memoryId, action, id] = path.slice(prefix.length).split('?')[0].split('/')
+  const method = options?.method ?? 'GET'
+  if (memoryId === 'comment-summaries') {
+    const { memoryIds } = options?.body as { memoryIds: string[] }
+    return { items: memoryIds.map(demoSummary) }
+  }
+  const memory = albums?.feedMemories.find((item) => item.id === memoryId)
+  if (!memory) return
+  if (action === 'reaction' && method === 'PUT') {
+    const { reaction } = options?.body as { reaction: MemoryReaction | null }
+    memory.currentUserReaction = reaction
+    memory.reactionCounts = reaction ? { [reaction]: 1 } : {}
+    memory.likes = { likedByMe: reaction === 'heart', count: reaction ? 1 : 0 }
+    return { currentUserReaction: reaction, reactionCounts: memory.reactionCounts, likes: memory.likes }
+  }
+  if (action !== 'comments') return
+  const comments = demoComments.get(memoryId) ?? []
+  demoComments.set(memoryId, comments)
+  if (method === 'GET') return { items: comments.slice(0, 20), nextCursor: null, summary: demoSummary(memoryId) }
+  const now = new Date().toISOString()
+  if (method === 'POST') {
+    const key = memoryId + ':' + (new Headers(options?.headers).get('Idempotency-Key') ?? crypto.randomUUID())
+    let comment = demoRequests.get(key)
+    if (!comment) {
+      comment = { id: crypto.randomUUID(), memoryId, familyId, body: (options?.body as { body: string }).body,
+        author: { id: userId, name: 'Папа', avatarPath: null, avatarCrop: null }, createdAt: now, updatedAt: now,
+        version: 1, capabilities: { edit: true, delete: true } }
+      comments.unshift(comment)
+      demoRequests.set(key, comment)
+    }
+    return { comment, summary: demoSummary(memoryId) }
+  }
+  const index = comments.findIndex((comment) => comment.id === id)
+  if (index < 0) throw new ApiRequestError(404, 'NOT_FOUND', 'Comment not found')
+  if (method === 'DELETE') {
+    comments.splice(index, 1)
+    return { deletedId: id, summary: demoSummary(memoryId) }
+  }
+  if (method === 'PATCH') {
+    const comment = comments[index]
+    comment.body = (options?.body as { body: string }).body
+    comment.version += 1
+    comment.updatedAt = now
+    return { comment, summary: demoSummary(memoryId) }
+  }
+}
+
 const transport = {
   request: async (path: string, schema: { parse: (value: unknown) => unknown }, options?: HttpRequestOptions) => {
+    const preview = previewDiscussion(path, options)
+    if (preview) return schema.parse(preview)
     if (albums) {
       try { const response = await albums.request(path, options); if (response.handled) return schema.parse(response.value) }
       catch (reason) {
@@ -244,7 +303,7 @@ const transport = {
       if (delay > 0) await new Promise((resolve) => window.setTimeout(resolve, delay))
       timeline.push({ stage: 'fetch:ready', at: performance.now(), url: path })
     }
-    const response = await fetch(memolyV4ReferenceImages['portrait-girl'].dataUrl)
+    const response = await fetch(params.has('cinemaDemo') ? '/assets/max-demo/autumn.webp' : memolyV4ReferenceImages['portrait-girl'].dataUrl)
     return new Response(await response.blob(), { status: 200, headers: { 'Content-Type': response.headers.get('Content-Type') ?? 'image/svg+xml' } })
   },
 } as unknown as AuthenticatedTransport

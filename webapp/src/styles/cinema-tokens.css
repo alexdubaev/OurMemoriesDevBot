@@ -1,0 +1,103 @@
+@import "@fontsource/nunito/400.css";
+@import "@fontsource/nunito/600.css";
+@import "@fontsource/nunito/700.css";
+@import "@fontsource/nunito/800.css";
+
+/* The document also owns portals, standalone guest routes and native controls. */
+html[data-cinema] {
+  color-scheme: dark;
+  --cinema-orange: #ff995c;
+  --cinema-pink: #ff94bd;
+  --cinema-green: #76d9a5;
+  --cinema-blue: #83a8ff;
+  --cinema-cyan: #72d6fa;
+  --cinema-bg: #19171e;
+  --cinema-surface: #242129;
+  --cinema-raised: #302b33;
+  --cinema-text: #fff0e1;
+  --cinema-muted: #c9bbc0;
+  --cinema-border: #403941;
+  --cinema-field-border: #938695;
+  --cinema-error: #ff8989;
+  --cinema-success: #89ddb1;
+  --cinema-on-primary: #241711;
+  --cinema-on-photo: #fff9f3;
+  --cinema-viewer: #100e14;
+  --cinema-scrim: rgb(16 14 20 / 78%);
+  --cinema-primary: var(--cinema-orange);
+  --cinema-focus: var(--cinema-primary);
+  --cinema-selection: var(--cinema-primary);
+  --cinema-soft: color-mix(in srgb, var(--cinema-primary) 12%, var(--cinema-surface));
+  --cinema-hover: color-mix(in srgb, var(--cinema-primary) 84%, var(--cinema-text));
+  --cinema-pressed: color-mix(in srgb, var(--cinema-primary) 86%, var(--cinema-on-primary));
+  --cinema-error-soft: color-mix(in srgb, var(--cinema-error) 10%, var(--cinema-bg));
+  --cinema-screen: 2rem;
+  --cinema-section: 1.375rem;
+  --cinema-story: 1.5rem;
+  --cinema-body: 1rem;
+  --cinema-caption: .875rem;
+  --cinema-nav: .75rem;
+  --cinema-radius: 12px;
+  --cinema-cover-radius: 16px;
+  --cinema-sheet-radius: 24px;
+  --cinema-tap: 150ms;
+  --cinema-panel: 250ms;
+  --cinema-gutter: var(--ui-v2-space-lg);
+
+  /* Compatibility table. Existing UI v2 and shadcn aliases in tokens.css
+     resolve on this same element, including when a portal leaves #root. */
+  --astryx-canvas: var(--cinema-bg);
+  --astryx-surface: var(--cinema-surface);
+  --astryx-neutral: var(--cinema-raised);
+  --astryx-line: var(--cinema-border);
+  --astryx-line-strong: var(--cinema-field-border);
+  --astryx-text: var(--cinema-text);
+  --astryx-muted: var(--cinema-muted);
+  --astryx-accent: var(--cinema-primary);
+  --astryx-accent-soft: var(--cinema-soft);
+  --astryx-on-accent: var(--cinema-on-primary);
+  --astryx-focus: var(--cinema-focus);
+  --astryx-danger: var(--cinema-error);
+  --astryx-danger-soft: var(--cinema-error-soft);
+  --astryx-hover: color-mix(in srgb, var(--cinema-text) 7%, transparent);
+  --astryx-pressed: color-mix(in srgb, var(--cinema-text) 14%, transparent);
+  --astryx-overlay: var(--cinema-scrim);
+  --astryx-highlight: var(--astryx-hover);
+  --astryx-shadow-color: rgb(0 0 0 / 28%);
+  --astryx-shadow-soft: rgb(0 0 0 / 18%);
+  --astryx-shadow: 0 12px 32px var(--astryx-shadow-color);
+  --astryx-radius-control: var(--cinema-radius);
+  --astryx-radius-panel: var(--cinema-cover-radius);
+  --memoly-font-family: Nunito, "Segoe UI", Arial, sans-serif;
+  --ui-v2-radius-sheet: var(--cinema-sheet-radius);
+  --ui-v2-color-viewer: var(--cinema-viewer);
+  --ui-v2-color-white: var(--cinema-on-photo);
+  --ui-v2-button-primary-color: var(--cinema-on-primary);
+  --ui-v2-color-field: var(--cinema-raised);
+  --ui-v2-font-caption: var(--cinema-caption);
+  --ui-v2-font-meta: var(--cinema-caption);
+  --ui-v2-font-body: var(--cinema-body);
+  --ui-v2-font-person: var(--cinema-body);
+  --ui-v2-font-section: var(--cinema-section);
+  --ui-v2-font-title: var(--cinema-story);
+  --ui-v2-font-display: var(--cinema-screen);
+  --ui-v2-font-header-name: var(--cinema-section);
+  --ui-v2-font-subtitle: var(--cinema-caption);
+  --ui-v2-weight-strong: 700;
+  --ui-v2-line-body: 1.5;
+  --primary-foreground: var(--cinema-on-primary);
+  --input: var(--cinema-field-border);
+  --ring: var(--cinema-focus);
+  --duration-standard: var(--cinema-tap);
+  accent-color: var(--cinema-primary);
+  scrollbar-color: var(--cinema-field-border) var(--cinema-bg);
+}
+
+html[data-cinema][data-cinema-accent='pink'] { --cinema-primary: var(--cinema-pink); }
+html[data-cinema][data-cinema-accent='green'] { --cinema-primary: var(--cinema-green); }
+html[data-cinema][data-cinema-accent='blue'] { --cinema-primary: var(--cinema-blue); }
+html[data-cinema][data-cinema-accent='cyan'] { --cinema-primary: var(--cinema-cyan); }
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-cinema] { --cinema-tap: 0ms; --cinema-panel: 0ms; }
+}

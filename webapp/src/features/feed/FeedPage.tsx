@@ -49,8 +49,7 @@ import { MemoryDeleteSpotlight } from './MemoryDeleteSpotlight'
 import { useMemorySeenObserver } from './use-memory-seen-observer'
 import { DatePeriodSheet } from './DatePeriodSheet'
 import { feedDateBoundsForTimezone, feedDatePeriodLabel, type FeedDatePeriod } from './date-period'
-import { HugeiconsIcon } from '@hugeicons/react'
-import { Calendar03Icon } from '@hugeicons/core-free-icons'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { mediaCardSeenReady } from './seen-visibility'
 import { VideoPlaybackControls } from './video-presentation'
 import { FeedAuthorAvatar, FeedSharedAuthorAvatars } from './shared-author-avatars'
@@ -87,7 +86,7 @@ type Props = {
   onFamily: () => void
   onGifts?: () => void
   onAlbums?: () => void
-  onOpenChild?: () => void
+  onOpenChild?: (childId: string) => void
   onOpenSettings?: () => void
   onAllFamilies: () => void
   onFilterChange: (filter: FeedFilter) => void
@@ -446,17 +445,29 @@ export function FeedPage({
     return <MemoryEditor familyTimezone={familyTimezone} memory={editingMemory} onCancel={() => setEditingMemory(null)} onSuccess={closeComposerAfterRefresh} transport={transport} />
   }
 
+  const feedMenu = <div className="ui-v2-header-actions cinema-feed-actions">
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger aria-label="Меню memoLy" ref={dateButtonRef}>
+        <Typography as="span" className="astryx-header-brand" variant="memoryScreen">memoLy</Typography>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent aria-label="Меню ленты" className="cinema-feed-menu" collisionPadding={12}>
+        <DropdownMenuItem onSelect={onAllFamilies}><WebpIcon decorative name="family" size={20} /><Typography as="span" variant="memoryBody">Мои семьи</Typography></DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => setDateSheetOpen(true)}><WebpIcon decorative name="calendar" size={20} /><Typography as="span" variant="memoryBody">Даты</Typography></DropdownMenuItem>
+        {onOpenSettings ? <DropdownMenuItem onSelect={onOpenSettings}><WebpIcon decorative name="gear" size={20} /><Typography as="span" variant="memoryBody">Настройки</Typography></DropdownMenuItem> : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  </div>
   return (
     <VideoQueryScope.Provider value={{ accountId, familyId, membershipEpoch: membershipEpoch ?? 0 }}>
     <FeedSurfaceActive.Provider value={active}>
     <FeedSharedAuthorAvatars authors={visibleItems.map((memory) => ({ id: memory.publicationAttribution?.kind === 'channel' ? null : memory.author.id, path: memory.publicationAttribution?.kind === 'channel' ? null : memory.author.avatarPath }))} enabled={active && isAppBootstrapped && !feed.isPending && visibleItems.length > 0} familyId={familyId} membershipEpoch={membershipEpoch ?? 0} transport={transport} userId={accountId}>
     <MediaPlaybackCoordinator active={active && !commentsOpen}>
     <FeedPresentation activeFilter="all"
-      headingAction={<button aria-label="Даты" className="astryx-feed-dates" onClick={() => setDateSheetOpen(true)} ref={dateButtonRef} type="button"><HugeiconsIcon aria-hidden icon={Calendar03Icon} strokeWidth={2} /><Typography as="span" variant="body">Даты</Typography></button>}
+      headingAction={feedMenu}
       headingSubline={effectiveDatePeriod ? <span className="astryx-feed-period-chip"><Typography as="span" variant="memoryCaption">{feedDatePeriodLabel(effectiveDatePeriod)}</Typography><button aria-label="Сбросить период дат" onClick={() => setDatePeriod(null)} type="button"><Typography as="span" variant="body">×</Typography></button></span> : null}
       header={multiChild ? selectedChild
-        ? <ChildPageHeader child={selectedChild} enabled={childAvatarsEnabled} familyId={familyId} familyTimezone={familyTimezone} membershipEpoch={membershipEpoch} onAllFamilies={onAllFamilies} onOpenSettings={onOpenSettings} transport={transport} />
-        : <FamilyHeaderV2 childList={childList} familyName={familyName} mode="feed" onAllFamilies={onAllFamilies} onOpenSettings={onOpenSettings} onSelectChild={selectChildFilter} renderChildAvatar={(item) => <FamilyChildAvatar child={item} enabled={childAvatarsEnabled} familyId={familyId} membershipEpoch={membershipEpoch} transport={transport} />} theme={theme} />
+        ? <ChildPageHeader child={selectedChild} feedAction={feedMenu} onOpenChild={onOpenChild ? () => onOpenChild(selectedChild.id) : undefined} enabled={childAvatarsEnabled} familyId={familyId} familyTimezone={familyTimezone} membershipEpoch={membershipEpoch} onAllFamilies={onAllFamilies} onOpenSettings={onOpenSettings} transport={transport} />
+        : <FamilyHeaderV2 feedAction={feedMenu} childList={childList} familyName={familyName} mode="feed" onAllFamilies={onAllFamilies} onOpenSettings={onOpenSettings} onSelectChild={selectChildFilter} renderChildAvatar={(item) => <FamilyChildAvatar child={item} enabled={childAvatarsEnabled} familyId={familyId} membershipEpoch={membershipEpoch} transport={transport} />} theme={theme} />
         : undefined}
       showUnreadCountInMode={activeChildFilter === null && effectiveDatePeriod === null}
       renderSubheader={multiChild ? () => <>
@@ -465,7 +476,7 @@ export function FeedPage({
       </> : undefined}
       childAvatarCrop={childAvatarCrop} childAvatarStatus={displayedChildAvatarStatus} childAvatarUrl={displayedChildAvatarUrl} childName={childName} childSubtitle={childSubtitle} familyName={familyName} insets={insets}
       addButtonRef={addButtonRef} onAdd={() => setAddSheetOpen(true)}
-      onAllFamilies={onAllFamilies} onFamily={onFamily} onAlbums={onAlbums} onGifts={onGifts} onOpenChild={onOpenChild} onOpenSettings={onOpenSettings} onFeed={() => undefined} onFilterChange={() => { if (unreadOnly) setUnreadCycle((value) => value + 1); onFilterChange('all') }}
+      onAllFamilies={onAllFamilies} onFamily={onFamily} onAlbums={onAlbums} onGifts={onGifts} onOpenChild={onOpenChild && childId ? () => onOpenChild(childId) : undefined} onOpenSettings={onOpenSettings} onFeed={() => undefined} onFilterChange={() => { if (unreadOnly) setUnreadCycle((value) => value + 1); onFilterChange('all') }}
       onUnreadChange={(next) => { if (next && !unreadOnly) setUnreadCycle((value) => value + 1); setUnreadOnly(next) }}
       role={role} unreadCount={unreadCount} unreadOnly={unreadOnly} unreadState={unreadState}>
       {active && isAppBootstrapped && role === 'full' && accountId && membershipEpoch !== null &&
@@ -485,10 +496,11 @@ export function FeedPage({
         ? <div className="feed-unread-empty" role="status"><Typography as="h2" variant="memoryEmptyTitle">Все новые воспоминания просмотрены</Typography><Typography as="p" variant="memoryBody">Новых воспоминаний пока нет.</Typography></div>
         : activeChildFilter ? <ChildFeedEmpty childName={selectedChild?.name} onAdd={role === 'full' && selectedChild ? () => setAddSheetOpen(true) : undefined} onShowAll={() => selectChildFilter(null)} />
         : <EmptyState filtered={false} mode={role} onResetFilter={() => onFilterChange('all')} /> : null}
-      {isAppBootstrapped && !feed.isPending && visibleItems.length > 0 ? <MemoryList familyTimezone={familyTimezone} items={visibleItems} renderCard={(memory) => {
+      {isAppBootstrapped && !feed.isPending && visibleItems.length > 0 ? <MemoryList familyTimezone={familyTimezone} items={visibleItems} inlineDates renderCard={(memory, date) => {
         const primary = memory.attachments[0]
         return <MemoryCardPresentation
           actions={<MemoryActions memory={memory} onOpen={(target, trigger) => { actionTriggerRef.current = trigger; setActionsMemory(target) }} />}
+          date={date}
           isDeleteSource={deleteTarget?.id === memory.id}
           surfaceActive={active}
           authorInitials={initials(memory.publicationAttribution?.name ?? memory.author.name)}
@@ -503,6 +515,7 @@ export function FeedPage({
           childAvatarStatus={memory.childId === childId ? displayedChildAvatarStatus : 'absent'}
           body={memory.body}
           kind={memory.kind}
+          canReact={memory.capabilities.like}
           reactionCounts={memory.reactionCounts}
           currentUserReaction={memory.currentUserReaction}
           commentCount={commentSummaries.get(memory.id)}
@@ -588,10 +601,10 @@ export function FeedPage({
 }
 
 /** The child page header: the existing child header with this child's own avatar. */
-function ChildPageHeader({ child, enabled, familyId, familyTimezone, membershipEpoch, onAllFamilies, onOpenSettings, transport }: { child: ChildDto; enabled: boolean; familyId: string; familyTimezone: string; membershipEpoch: number | null; onAllFamilies: () => void; onOpenSettings?: () => void; transport: AuthenticatedTransport }) {
+function ChildPageHeader({ child, feedAction, onOpenChild, enabled, familyId, familyTimezone, membershipEpoch, onAllFamilies, onOpenSettings, transport }: { child: ChildDto; feedAction: ReactNode; onOpenChild?: () => void; enabled: boolean; familyId: string; familyTimezone: string; membershipEpoch: number | null; onAllFamilies: () => void; onOpenSettings?: () => void; transport: AuthenticatedTransport }) {
   const { theme } = useMemolyTheme()
   const avatar = useChildAvatar(transport, familyId, child.avatarMediaId, { childId: child.id, membershipEpoch, enabled })
-  return <ChildHeader childAvatarCrop={child.avatarCrop} childAvatarStatus={avatar.status} childAvatarUrl={avatar.url} childName={child.name} childSubtitle={feedChildSubtitle(child.birthDate, familyTimezone)} mode="feed" onAllFamilies={onAllFamilies} onOpenSettings={onOpenSettings} theme={theme} />
+  return <ChildHeader feedAction={feedAction} onOpenChild={onOpenChild} childAvatarCrop={child.avatarCrop} childAvatarStatus={avatar.status} childAvatarUrl={avatar.url} childName={child.name} childSubtitle={feedChildSubtitle(child.birthDate, familyTimezone)} mode="feed" onAllFamilies={onAllFamilies} onOpenSettings={onOpenSettings} theme={theme} />
 }
 
 /** An empty child page invites a Full member to add a memory; an empty «Без отметки» leads back to «Все». */
@@ -1041,17 +1054,19 @@ export function TelegramVideo({ attachment, familyId, hostBridge, memoryId, tran
   </div>
 }
 
-export function MemoryList({ familyTimezone, items, renderCard }: {
+export function MemoryList({ familyTimezone, items, inlineDates, renderCard }: {
   familyTimezone: string
   items: MemoryDto[]
-  renderCard: (memory: MemoryDto) => ReactNode
+  inlineDates?: boolean
+  renderCard: (memory: MemoryDto, date?: string) => ReactNode
 }) {
   return <>{items.map((memory, index) => {
     const date = dayLabel(memory.occurredAt, familyTimezone)
     const previousDate = index > 0 ? dayLabel(items[index - 1]!.occurredAt, familyTimezone) : null
-    return <section className="feed-section" data-kind={memory.kind} key={memory.id}>
-      {date !== previousDate ? <Typography as="h2" className="date-heading" data-slot="date-heading" variant="memoryDate">{date}</Typography> : null}
-      {renderCard(memory)}
+    const lead = index === 0 && inlineDates && memory.attachments[0]?.kind === 'photo'
+    return <section className="feed-section" data-kind={memory.kind} data-first-photo={lead || undefined} key={memory.id}>
+      {!inlineDates && date !== previousDate ? <Typography as="h2" className="date-heading" data-slot="date-heading" variant="memoryDate">{date}</Typography> : null}
+      {renderCard(memory, inlineDates && date !== previousDate ? date : undefined)}
     </section>
   })}</>
 }
@@ -1444,11 +1459,11 @@ function AudioPlayer({ durationMs, path, waveform }: { durationMs: number | null
   const updateDuration = (element: HTMLAudioElement) => { if (Number.isFinite(element.duration) && element.duration >= 0) setDuration(element.duration) }
   const syncCurrent = (element: HTMLAudioElement) => setCurrent(element.currentTime)
   return <div className="ml-audio p-4" data-seen-ready={mediaCardSeenReady({ kind: 'voice', objectUrl: url })}><audio onDurationChange={(e) => updateDuration(e.currentTarget)} onEnded={(e) => { if (!e.currentTarget.ended) return; if (Number.isFinite(e.currentTarget.duration)) setCurrent(e.currentTarget.duration); playbackAttempt.current += 1; setPlaying(false) }} onLoadedMetadata={(e) => updateDuration(e.currentTarget)} onPause={(e) => { if (!e.currentTarget.paused) return; playbackAttempt.current += 1; setPlaying(false) }} onPlay={(e) => { if (e.currentTarget.paused) return; activate(); syncCurrent(e.currentTarget); setPlaying(true) }} onSeeking={(e) => syncCurrent(e.currentTarget)} onTimeUpdate={(e) => syncCurrent(e.currentTarget)} preload="none" ref={audio} src={url ?? undefined} />
-    <div className="memoly-voice-player" data-slot="voice-player"><Button aria-label={playing ? 'Приостановить голосовое' : 'Воспроизвести голосовое'} className="memoly-voice-play" disabled={!url} onClick={() => { const element = audio.current; if (!element) return; const attempt = ++playbackAttempt.current; void toggleAudioPlayback(element, () => playbackAttempt.current === attempt, setPlaying) }} type="button"><WebpIcon decorative name={playing ? 'pause' : 'play'} size={24} state="white" /></Button><div className="memoly-voice-track"><VoiceSeek current={current} duration={duration} onSeek={(position) => { if (audio.current) audio.current.currentTime = position; setCurrent(position) }} waveform={waveform} /><Typography className="memoly-voice-time" tone="muted" variant="memoryMeta">{seconds(current)} / {roundedSeconds(duration)}</Typography></div></div>
+    <div className="memoly-voice-player" data-slot="voice-player"><Button aria-label={playing ? 'Приостановить голосовое' : 'Воспроизвести голосовое'} className="memoly-voice-play" disabled={!url} onClick={() => { const element = audio.current; if (!element) return; const attempt = ++playbackAttempt.current; void toggleAudioPlayback(element, () => playbackAttempt.current === attempt, setPlaying) }} type="button"><WebpIcon decorative name={playing ? 'pause' : 'play'} size={24} /></Button><div className="memoly-voice-track"><VoiceSeek current={current} duration={duration} onSeek={(position) => { if (audio.current) audio.current.currentTime = position; setCurrent(position) }} waveform={waveform} /><Typography className="memoly-voice-time" tone="muted" variant="memoryMeta">{seconds(current)} / {roundedSeconds(duration)}</Typography></div></div>
   </div>
 }
 
-function VoiceSeek({ current, duration, onSeek, waveform }: { current: number; duration: number; onSeek: (position: number) => void; waveform: number[] | null }) {
+export function VoiceSeek({ current, duration, onSeek, waveform }: { current: number; duration: number; onSeek: (position: number) => void; waveform: number[] | null }) {
   const peaks = waveform?.length === 48 ? waveform : VOICE_FALLBACK_WAVEFORM
   const progress = voiceWaveformProgress(current, duration)
   return <div className="relative flex h-10 items-center gap-px" data-slot="voice-waveform">

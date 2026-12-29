@@ -189,7 +189,11 @@ test('initial comments 404 stays local and retry works; a later lost target clos
 test('comment actions remain available from the memory menu and comments panel opens', async ({ page }) => {
   const { memoryId } = await signInAndSeed(page)
   const card = page.locator(`[data-memory-id="${memoryId}"]`)
-  await expect(card.locator('.ui-v2-reaction-button')).toHaveCount(0)
+  const reaction = card.getByRole('button', { name: 'Поставить реакцию' })
+  await reaction.click()
+  await expect(page.getByRole('group', { name: 'Реакции' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(reaction).toBeFocused()
   await card.getByRole('button', { name: 'Действия с воспоминанием' }).click()
   await page.getByRole('button', { name: 'Выбрать или изменить реакцию' }).click()
   await expect(page.getByRole('group', { name: 'Реакции' })).toBeVisible()

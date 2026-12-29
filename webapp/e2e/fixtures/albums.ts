@@ -20,6 +20,15 @@ export function albumFixture(familyId: string, childId: string, userId: string, 
   const works = Math.min(2000, Math.max(3, Number(params.get('albums') || 24)))
   const monthPhotoCount = Math.min(2000, Math.max(0, Number(params.get('monthPhotos') || 0)))
   const photos = Array.from({ length: Math.max(4, works, monthPhotoCount) }, (_, index) => memory(index))
+  if (params.has('cinemaDemo')) {
+    const captions = ['Поймала осень за листочек', 'Ещё одну сказку перед сном', 'Самый красивый лист в парке', 'Вместе с мамой', 'Прогулка до заката', 'Наша любимая книжка']
+    photos.forEach((photo, index) => {
+      photo.body = captions[index % captions.length]
+      photo.author.name = 'Папа'
+      photo.attachments[0].width = index % 2 ? 1100 : 880
+      photo.attachments[0].height = index % 2 ? 733 : 1100
+    })
+  }
   // One published carousel exercises individual, non-positional source selection.
   photos[0].attachments.push(photos[1].attachments[0]); memories.set(photos[0].id, photos[0])
   const note = memory(3000, 'note'); const voice = memory(3001, 'voice')

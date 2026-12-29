@@ -1,0 +1,135 @@
+html[data-cinema] {
+  ::selection { background: var(--cinema-selection); color: var(--cinema-on-primary); }
+  :where(input, textarea, select, [contenteditable]) { caret-color: var(--cinema-primary); }
+  :where(input, textarea)::placeholder { color: var(--cinema-muted); opacity: 1; }
+  input:-webkit-autofill {
+    -webkit-text-fill-color: var(--cinema-text);
+    box-shadow: inset 0 0 0 1000px var(--cinema-raised);
+  }
+  :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--cinema-focus);
+    outline-offset: 3px;
+  }
+  :is([data-slot='dialog-content'], [data-slot='alert-dialog-content'], [data-slot='sheet-content'],
+    [data-slot='drawer-content'], [data-slot='select-content'], [data-slot='dropdown-menu-content'],
+    [data-slot='popover-content']) {
+    color: var(--cinema-text);
+    background-color: var(--cinema-surface);
+    border-color: var(--cinema-border);
+  }
+  [data-memoly-bottom-sheet='true'][role='dialog'] {
+    border-start-start-radius: var(--cinema-sheet-radius);
+    border-start-end-radius: var(--cinema-sheet-radius);
+  }
+  :is([data-slot='dialog-overlay'], [data-slot='alert-dialog-overlay'], [data-slot='drawer-overlay'], [data-slot='sheet-overlay']) {
+    background: var(--cinema-scrim);
+  }
+  :is([data-slot='dialog-title'], [data-slot='drawer-title'], [data-slot='alert-dialog-title'], [data-slot='sheet-title']) {
+    font-size: var(--cinema-section);
+    font-weight: 800;
+    line-height: 1.27;
+  }
+  :is([data-slot='input'], [data-slot='textarea'], [data-slot='select-trigger'], .feed-date-field input, .feed-date-field select) {
+    min-height: var(--ui-v2-target-minimum);
+    border-radius: var(--cinema-radius);
+    border-color: var(--cinema-field-border);
+    color: var(--cinema-text);
+    background: var(--cinema-raised);
+    font-size: var(--cinema-body);
+  }
+  [aria-invalid='true'] { border-color: var(--cinema-error); }
+  .feed-date-modes {
+    height: auto;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.8rem), 1fr));
+  }
+  .feed-date-modes [data-slot='tabs-trigger'] { padding-inline: 4px; min-height: 44px; font-size: var(--cinema-caption); }
+  .feed-date-fields { flex-wrap: wrap; }
+  .feed-date-field { flex-basis: 7rem; }
+}
+
+/* Calendar cells and bespoke playback controls keep their own hit geometry. */
+html[data-cinema] [data-slot='button'][data-variant]:not([data-day], .memoly-voice-play, .memoly-video-control, .memoly-private-video-v2-play) {
+  --action-fill: var(--cinema-primary);
+  --action-label: var(--cinema-on-primary);
+  --action-hover: var(--cinema-hover);
+  --action-down: var(--cinema-pressed);
+  min-height: var(--ui-v2-target-primary);
+  min-width: var(--ui-v2-target-minimum);
+  max-width: 100%;
+  height: auto;
+  padding: 10px var(--ui-v2-space-lg);
+  gap: var(--ui-v2-space-sm);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border: 1px solid transparent;
+  border-radius: var(--cinema-radius);
+  color: var(--action-label);
+  background: var(--action-fill);
+  font: 700 var(--cinema-body)/1.25 var(--memoly-font-family);
+  transition: background-color var(--cinema-tap), color var(--cinema-tap);
+  box-shadow: none;
+  cursor: pointer;
+
+  > [data-slot='typography'] { font: inherit; color: inherit; white-space: inherit; }
+  &[data-size^='icon'] { padding: 0; width: var(--ui-v2-target-minimum); min-height: var(--ui-v2-target-minimum); }
+  &:is([data-size='sm'], [data-size='xs']) {
+    padding: var(--ui-v2-space-sm) var(--ui-v2-space-md);
+    min-height: var(--ui-v2-target-minimum);
+    font-size: var(--cinema-caption);
+  }
+  &:not([data-variant='primary'], [data-variant='default']) {
+    --action-hover: color-mix(in srgb, var(--action-label) 10%, var(--cinema-raised));
+    --action-down: color-mix(in srgb, var(--action-label) 16%, var(--cinema-raised));
+  }
+  &[data-variant='secondary'] { --action-label: var(--cinema-text); --action-fill: var(--cinema-raised); }
+  &[data-variant='outline'] {
+    --action-label: var(--cinema-text);
+    --action-fill: transparent;
+    border-color: var(--cinema-field-border);
+  }
+  &:is([data-variant='ghost'], [data-variant='link']) {
+    --action-label: var(--cinema-primary);
+    --action-fill: transparent;
+  }
+  &[data-variant='destructive'] { --action-label: var(--cinema-error); --action-fill: var(--cinema-error-soft); }
+  &[aria-invalid='true'] { border-color: var(--cinema-error); }
+  &:focus-visible { outline: 2px solid var(--cinema-focus); outline-offset: 3px; }
+  @media (hover: hover) {
+    &:hover { background: var(--action-hover); }
+  }
+  &:active { background: var(--action-down); }
+  &:is(:disabled, [aria-disabled='true']) {
+    opacity: 1;
+    color: var(--cinema-muted);
+    background: var(--cinema-raised);
+    cursor: default;
+  }
+  &[aria-busy='true'] {
+    cursor: progress;
+    box-shadow: inset 0 -3px var(--cinema-primary);
+  }
+}
+html[data-cinema] .memoly-app-root [data-memoly-feed] [data-slot='calendar'] [data-selected-single='true'] {
+  color: var(--cinema-on-primary);
+  background: var(--cinema-primary);
+}
+html[data-cinema] .memoly-memory-action,
+html[data-cinema] .memoly-memory-action-icon { box-shadow: none; }
+html[data-cinema] .memoly-memory-action.is-danger,
+html[data-cinema] .memoly-memory-action.is-danger .memoly-memory-action-icon {
+  color: var(--cinema-error);
+  background: var(--cinema-error-soft);
+}
+html[data-cinema] .memoly-memory-action .memoly-memory-action-subtitle {
+  color: var(--cinema-muted);
+  font-size: var(--cinema-caption);
+}
+html[data-cinema] .memoly-memory-action-chevron { color: var(--cinema-muted); }
+html[data-cinema] .memoly-mixed-viewer[data-mixed-viewer] { background: var(--cinema-viewer); color: var(--cinema-on-photo); }
+
+html[data-cinema] .comments-composer > button, html[data-cinema] .comments-composer div button:last-child {
+  color: var(--cinema-on-primary);
+  background: var(--cinema-primary);
+}
+html[data-cinema] .comments-composer textarea { border-color: var(--cinema-field-border); background: var(--cinema-raised); }
+html[data-cinema] .comments-confirm button:last-child { background: var(--cinema-error-soft); color: var(--cinema-error); }

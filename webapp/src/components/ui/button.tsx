@@ -9,6 +9,7 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
+        primary: "bg-primary text-primary-foreground hover:bg-primary/80",
         default: "bg-primary text-primary-foreground hover:bg-primary/80",
         outline:
           "border-border bg-background shadow-xs hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
@@ -46,10 +47,12 @@ function Button({
   variant = "default",
   size = "default",
   asChild = false,
+  loading = false,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean
+    loading?: boolean
   }) {
   const Comp = asChild ? Slot.Root : "button"
 
@@ -60,6 +63,13 @@ function Button({
       data-size={size}
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
+      aria-busy={loading || props["aria-busy"]}
+      disabled={loading || props.disabled}
+      aria-disabled={(asChild && (loading || props.disabled)) || props["aria-disabled"]}
+      onClickCapture={asChild && (loading || props.disabled) ? event => {
+        event.preventDefault()
+        event.stopPropagation()
+      } : props.onClickCapture}
     />
   )
 }

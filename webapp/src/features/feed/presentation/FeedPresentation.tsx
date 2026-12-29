@@ -10,6 +10,7 @@ import type { TelegramInsets } from '@/platform/telegram/host-bridge'
 import './memoly-feed.css'
 import './child-pages.css'
 import './astryx-feed.css'
+import './cinema-feed.css'
 
 export type FeedFilter = 'all' | 'photo' | 'video' | 'voice' | 'note'
 
@@ -73,15 +74,12 @@ export function FeedPresentation(props: FeedPresentationProps) {
   return (
     <div data-memoly-feed="true" style={style}>
       <main className="app astryx-feed" data-slot="feed-scroll">
-        <div className="astryx-feed-heading">
-          <Typography as="h1" className="astryx-feed-title" variant="memoryScreen">Лента воспоминаний</Typography>
-          <Typography as="span" variant="body">{props.headingAction}</Typography>
-        </div>
-        {props.headingSubline ? <div className="astryx-feed-period"><Typography as="span" variant="memoryCaption">{props.headingSubline}</Typography></div> : null}
+        <Typography as="h1" className="sr-only" variant="memoryScreen">Лента воспоминаний</Typography>
         <div className="astryx-feed-identity">
-        {props.header ?? <ChildHeader childAvatarCrop={props.childAvatarCrop ?? null} childAvatarStatus={props.childAvatarStatus} childAvatarUrl={props.childAvatarUrl ?? null} childName={props.childName} childSubtitle={props.childSubtitle} mode="feed" onAllFamilies={props.onAllFamilies} onOpenChild={props.onOpenChild} onOpenSettings={props.onOpenSettings} theme={theme} />}
+        {props.header ?? <ChildHeader feedAction={props.headingAction} childAvatarCrop={props.childAvatarCrop ?? null} childAvatarStatus={props.childAvatarStatus} childAvatarUrl={props.childAvatarUrl ?? null} childName={props.childName} childSubtitle={props.childSubtitle} mode="feed" onAllFamilies={props.onAllFamilies} onOpenChild={props.onOpenChild} onOpenSettings={props.onOpenSettings} theme={theme} />}
         </div>
         <div className="feed-rest">
+        {props.headingSubline ? <div className="astryx-feed-period"><Typography as="span" variant="memoryCaption">{props.headingSubline}</Typography></div> : null}
         {props.renderSubheader?.()}
         {props.unreadState !== 'not_enabled' && props.onUnreadChange && props.unreadOnly ? (
           <div className="feed-unread-mode">

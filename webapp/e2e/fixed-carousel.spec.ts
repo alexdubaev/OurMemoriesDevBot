@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
+import { cinemaColor } from './fixtures/cinema-color'
 
 test('production feed carousel selects attachments through drags and opens the selection fullscreen', async ({ page }) => {
   const portraitVideo = await readFile(fileURLToPath(new URL('./fixtures/portrait-edges.mp4', import.meta.url)))
@@ -149,7 +150,7 @@ test('production feed carousel selects attachments through drags and opens the s
   await photoAlbumCard.locator('[data-carousel-position="1"] button[aria-label="Открыть фото"]').click()
   const photoViewer = page.locator('[data-mixed-viewer]')
   await expect(photoViewer).toBeVisible()
-  await expect(photoViewer).toHaveCSS('background-color', 'rgb(20, 25, 21)')
+  await expect(photoViewer).toHaveCSS('background-color', await cinemaColor(page, '--cinema-viewer'))
   await expect(photoViewer.locator('.memoly-viewer-thumbnails button')).toHaveCount(4)
   await expect(photoViewer.locator('.memoly-mixed-viewer-nav')).toBeVisible()
   await page.keyboard.press('Escape')

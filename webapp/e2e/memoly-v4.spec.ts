@@ -3,16 +3,98 @@ import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
+import { cinemaColor } from './fixtures/cinema-color'
 
-test('Astryx controls and canvas work without a theme provider despite a saved color', async ({ page }, testInfo) => {
+test('Cinema controls and canvas work without a theme provider despite a saved legacy color', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.addInitScript(() => localStorage.setItem('memoly-theme', 'rose'))
   await page.goto('/e2e/fixed-carousel.harness.html')
   const nav = page.getByRole('navigation', { name: 'Основная навигация' })
   await expect(nav).toBeVisible()
-  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(241, 241, 241)')
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark')
+  await expect(page.locator('body')).toHaveCSS('background-color', await cinemaColor(page, '--cinema-bg'))
   await expect(nav.getByRole('button', { name: 'Вишлист' }).locator('[data-astryx-icon="gift"]')).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('astryx-direct.png'), animations: 'disabled' })
+})
+
+test('Cinema keeps each photo edge to edge, including the next slide and stale image dimensions', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const route of ['/e2e/cinema.harness.html', '/e2e/selected-family-app.harness.html?albums=8&feedPhotos&invitationPhotos']) {
+    await page.goto(route)
+    const welcome = page.getByRole('button', { name: 'Продолжить', exact: true })
+    const cards = page.locator('.feed-section')
+    await expect(welcome.or(cards.first()).first()).toBeVisible()
+    if (await welcome.isVisible()) await welcome.click()
+    await expect(cards).toHaveCount(6)
+    await expect(page.locator('.astryx-feed-identity')).toHaveCount(1)
+    const checkFrame = async (position: number, slide = 1) => {
+      const row = cards.nth(position)
+      await row.evaluate(element => element.scrollIntoView({ block: 'start' }))
+      const photo = row.locator(`[data-carousel-active="true"][data-carousel-position="${slide}"] img`)
+      await expect(row.locator('.memory-media-slot')).toHaveCSS('border-radius', '0px')
+      await expect.poll(() => photo.evaluate((img: HTMLImageElement) => {
+        if (!img.naturalWidth) return false
+        const rect = img.getBoundingClientRect()
+        return Math.abs(rect.x) < 1 && rect.width === document.documentElement.clientWidth
+          && Math.abs(rect.height - rect.width * img.naturalHeight / img.naturalWidth) < 1
+      })).toBe(true)
+      if (!position && slide === 1) expect((await photo.boundingBox())?.y).toBeCloseTo(0)
+    }
+    await checkFrame(0)
+    const avatar = page.locator('.astryx-feed-identity [data-slot="child-avatar-image"]')
+    await expect(avatar).toBeVisible()
+    const requests = await avatarRequestCount(page)
+    const url = await avatar.getAttribute('src')
+    expect(url).toBeTruthy()
+    const decodes = await avatarDecodeCount(page, url!)
+    expect(decodes).toBeGreaterThan(0)
+    // On the second visit the existing IndexedDB entry is still warm.
+    expect(requests).toBe(route.includes('cinema.harness') ? 1 : 0)
+    const anchors = () => cards.evaluateAll(rows => [
+      rows[0].querySelector('.caption')!.getBoundingClientRect().top,
+      rows[1].getBoundingClientRect().top,
+    ])
+    const before = await anchors()
+    for (const [from, to, target] of [[350, 40, 2], [40, 350, 1]]) {
+      await page.mouse.move(from, 200)
+      await page.mouse.down()
+      await page.mouse.move(to, 200, { steps: 10 })
+      await page.mouse.up()
+      await checkFrame(0, target)
+      expect(await anchors()).toEqual(before)
+    }
+    for (let position = 1; position < 6; position++) await checkFrame(position)
+    await cards.first().evaluate(element => element.scrollIntoView({ block: 'start' }))
+    await expect(avatar).toBeInViewport()
+    expect(await avatarRequestCount(page)).toBe(requests)
+    await expect(avatar).toHaveAttribute('src', url!)
+    expect(await avatarDecodeCount(page, url!)).toBe(decodes)
+  }
+})
+
+test('Cinema demo supports selecting, changing, removing a reaction and sending a comment', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/e2e/cinema.harness.html')
+  const welcome = page.getByRole('button', { name: 'Продолжить', exact: true })
+  const card = page.locator('.feed-section').first()
+  await expect(welcome.or(card).first()).toBeVisible()
+  if (await welcome.isVisible()) await welcome.click()
+  const reaction = card.getByRole('button', { name: /Поставить реакцию|Изменить или убрать реакцию/ })
+  await expect(card.getByRole('button', { name: 'Открыть комментарии, 0' })).toBeVisible()
+  for (const [label, selected] of [['Сердце', 'heart'], ['Смех', 'laugh'], ['Смех, выбрана', '']]) {
+    await reaction.click()
+    await page.getByRole('button', { name: label, exact: true }).click()
+    await expect(reaction).toBeFocused()
+    const counts = card.locator('[data-reaction-result]')
+    await expect(counts).toHaveCount(selected ? 1 : 0)
+    if (selected) await expect(counts).toHaveAttribute('data-reaction', selected)
+  }
+  await card.getByRole('button', { name: 'Открыть комментарии, 0' }).click()
+  await page.getByRole('textbox', { name: 'Написать комментарий' }).fill('Тёплый момент')
+  await page.getByRole('button', { name: 'Отправить', exact: true }).click()
+  await expect(page.locator('.comments-panel')).toContainText('Тёплый момент')
+  await page.keyboard.press('Escape')
+  await expect(card.getByRole('button', { name: 'Открыть комментарии, 1' })).toBeVisible()
 })
 
 test('selected child avatar and header stay stable across feed and family', async ({ page }) => {
@@ -38,7 +120,9 @@ test('selected child avatar and header stay stable across feed and family', asyn
   const returnedGeometry = await headerGeometry(page, '.ui-v2-child-header')
   console.log(`feed/family header geometry: ${JSON.stringify({ feed: feedGeometry, family: familyGeometry })}`)
   expect.soft(coldState).toBe('loading')
-  expect.soft(familyGeometry).toEqual(feedGeometry)
+  expect.soft(feedGeometry.avatar?.width).toBeGreaterThanOrEqual(44)
+  expect.soft(familyGeometry.avatar?.width).toEqual(feedGeometry.avatar?.width)
+  expect.soft(familyGeometry.avatar?.height).toEqual(feedGeometry.avatar?.height)
   expect.soft(returnedGeometry).toEqual(feedGeometry)
 })
 
@@ -53,7 +137,7 @@ test('gift form handles marketplace clipboard shares before the single-line URL 
   await expect(feed).toBeVisible()
   await page.getByRole('button', { name: 'Вишлист', exact: true }).click()
   const addGift = page.getByRole('button', { name: 'Добавить подарок' })
-  await expect(addGift).toHaveCSS('background-color', 'rgb(27, 27, 27)')
+  await expect(addGift).toHaveCSS('background-color', await cinemaColor(page, '--cinema-primary'))
   await addGift.click()
 
   const form = page.locator('[data-slot="gift-form"]')
@@ -160,7 +244,9 @@ test('production App keeps the selected child avatar through tabs and editor ret
   const countsAfterEditor = await avatarRequestCount(page)
 
   console.log(`production App child-avatar request count through editor return: ${countsBeforeEditor} -> ${countsAfterEditor}; feed/family URL equal: ${feedUrl === familyUrl}`)
-  expect.soft(familyGeometry).toEqual(feedGeometry)
+  expect.soft(feedGeometry.avatar?.width).toBeGreaterThanOrEqual(44)
+  expect.soft(familyGeometry.avatar?.width).toEqual(feedGeometry.avatar?.width)
+  expect.soft(familyGeometry.avatar?.height).toEqual(feedGeometry.avatar?.height)
   expect.soft(feedUrl).toBe(familyUrl)
   expect.soft(familyUrlAfterEditor).toBe(familyUrl)
   expect.soft(countsAfterEditor).toBe(countsBeforeEditor + 1) // The editor owns one source read for its crop preview.
@@ -203,7 +289,7 @@ test('production App reuses one child avatar across feed, family and same-family
     await expect(feedAvatar).toBeVisible()
     await expect(feedAvatar).toHaveAttribute('src', readyUrl ?? '')
 
-    await page.getByRole('button', { name: 'Мои семьи' }).click()
+    await chooseFeedAction(page, 'Мои семьи')
     await expect(page.getByRole('heading', { name: 'Мои семьи' })).toBeVisible()
     const familyCard = page.locator('.family-hub-card').filter({ hasText: 'Семья Алисы' })
     await expect(familyCard.locator('[data-slot="child-avatar-image"]')).toBeVisible()
@@ -277,7 +363,7 @@ test('production App reuses one child avatar across feed, family and same-family
   expect(replacementUrl).not.toBe(readyUrl)
   const feedCropLeft = Number.parseFloat(await feedAvatar.evaluate((image) => image.style.left))
   expect(feedCropLeft).toBeCloseTo(-33.333, 2)
-  await page.getByRole('button', { name: 'Мои семьи' }).click()
+  await chooseFeedAction(page, 'Мои семьи')
   await expect(page.getByRole('heading', { name: 'Мои семьи' })).toBeVisible()
   const updatedCardAvatar = page.locator('.family-hub-card').filter({ hasText: 'Семья Алисы' }).locator('[data-slot="child-avatar-image"]')
   await expect(updatedCardAvatar).toBeVisible()
@@ -501,7 +587,7 @@ test('production App drops the previous avatar across family and account changes
   await expect(original).toBeVisible()
   const firstUrl = await original.getAttribute('src')
 
-  await page.getByRole('button', { name: 'Мои семьи' }).click()
+  await chooseFeedAction(page, 'Мои семьи')
   await expect(page.getByRole('heading', { name: 'Мои семьи' })).toBeVisible()
   await page.getByRole('button', { name: /Семья Миши, Миша/ }).click()
   const secondHeader = page.locator('[data-navigation-surface="feed"] .ui-v2-child-header')
@@ -595,8 +681,10 @@ async function startProductionFeed(page: import('@playwright/test').Page) {
   await expect(feed).toBeVisible()
 }
 
-async function avatarDecodeCount(page: import('@playwright/test').Page) {
-  return page.evaluate(() => (window as typeof window & { __selectedFamilyAvatarTimeline?: Array<{ stage: string }> }).__selectedFamilyAvatarTimeline?.filter((item) => item.stage === 'decode:ready').length ?? 0)
+async function avatarDecodeCount(page: import('@playwright/test').Page, src?: string) {
+  // The harness records HTMLImageElement.decode for all photos, including feed entries.
+  return page.evaluate((url) => (window as typeof window & { __selectedFamilyAvatarTimeline?: Array<{ stage: string; url?: string }> })
+    .__selectedFamilyAvatarTimeline?.filter((item) => item.stage === 'decode:ready' && (!url || item.url === url)).length ?? 0, src)
 }
 
 async function liveChildBlobCount(page: import('@playwright/test').Page) {
@@ -605,6 +693,11 @@ async function liveChildBlobCount(page: import('@playwright/test').Page) {
 
 async function isChildBlobLive(page: import('@playwright/test').Page, url: string) {
   return page.evaluate((candidate) => (window as typeof window & { __selectedFamilyIsBlobLive?: (url: string) => boolean }).__selectedFamilyIsBlobLive?.(candidate) ?? false, url)
+}
+
+async function chooseFeedAction(page: import('@playwright/test').Page, name: string) {
+  await page.getByRole('button', { name: 'Меню memoLy' }).click()
+  await page.getByRole('menuitem', { name, exact: true }).click()
 }
 
 async function headerGeometry(page: import('@playwright/test').Page, selector: string) {
@@ -626,7 +719,7 @@ async function headerGeometry(page: import('@playwright/test').Page, selector: s
 test('feed and family navigation expose working controls', async ({ page }) => {
   await page.goto('/e2e/memoly-v4.harness.html')
   await expect(page.locator('.memory-card').first()).toBeVisible()
-  await page.getByRole('button', { name: 'Настройки' }).click()
+  await chooseFeedAction(page, 'Настройки')
   await expect(page.locator('.ml-settings-sheet[data-view="menu"]')).toBeVisible()
   await page.keyboard.press('Escape')
   await page.goto('/e2e/memoly-v4.harness.html?family=1&role=owner')
@@ -954,7 +1047,7 @@ test('mobile glass navigation can return to classic from Appearance', async ({ p
   await page.reload()
   await expect(navigation).toHaveAttribute('data-nav-style', 'classic')
 
-  await page.getByRole('button', { name: 'Настройки', exact: true }).click()
+  await chooseFeedAction(page, 'Настройки')
   await page.getByRole('button', { name: /^Оформление/ }).click()
   await expect(classic).toHaveAttribute('aria-pressed', 'true')
   await glass.click()
@@ -972,7 +1065,7 @@ test('mobile glass navigation can return to classic from Appearance', async ({ p
 test('mobile feed applies and clears a family timezone date period', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 })
   await page.goto('/e2e/selected-family-app.harness.html?albums=6&feedPhotos')
-  await page.getByRole('button', { name: 'Даты' }).click()
+  await chooseFeedAction(page, 'Даты')
   await expect(page.getByRole('dialog', { name: 'Даты в ленте' })).toBeVisible()
   await page.getByRole('tab', { name: 'День' }).click()
   await expect(page.getByRole('grid', { name: /^[а-яё]+\s+\d{4}$/i })).toBeVisible()
@@ -987,7 +1080,7 @@ test('mobile feed applies and clears a family timezone date period', async ({ pa
   })).toBe(true)
   await page.getByRole('button', { name: 'Сбросить период дат' }).click()
   await expect(page.locator('.astryx-feed-period')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Даты' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Меню memoLy' })).toBeVisible()
 })
 
 test('mobile glass navigation still follows the selected tab without WebGL', async ({ page }) => {
@@ -1035,7 +1128,7 @@ for (const [source, tab] of [['feed', 'Лента'], ['family', 'Семья'], [
     await expect(surface).toBeVisible()
     const backdrop = page.locator('[data-slot="drawer-overlay"][data-state="open"]')
     await expect(backdrop).toBeVisible()
-    await expect(backdrop).toHaveCSS('background-color', 'rgba(32, 38, 32, 0.48)')
+    await expect(backdrop).toHaveCSS('background-color', await cinemaColor(page, '--cinema-scrim'))
     await expect(page.locator('[aria-label="Добавление воспоминания"]')).toBeHidden()
     if (source === 'feed' || source === 'family') {
       await page.screenshot({ path: testInfo.outputPath(`add-sheet-${source}.png`), animations: 'disabled' })
@@ -1096,7 +1189,7 @@ test('a closing bottom sheet does not swallow the next tap', async ({ page }) =>
   await expectSheetTransparentSoonAfterClose(page)
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Настройки', exact: true }).filter({ visible: true }).first().click()
+  await chooseFeedAction(page, 'Настройки')
   await expect(page.locator('.ml-settings-sheet')).toBeVisible()
   await expectSheetTransparentSoonAfterClose(page)
   await expect(page.getByRole('dialog')).toHaveCount(0)

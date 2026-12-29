@@ -60,6 +60,7 @@ export function BottomNavigation({
         active={columns[active]}
         className="astryx-nav-list"
         enabled={glass}
+        tone="dark"
         fromIndex={moving ? columns[moving.from] : undefined}
         onSettled={() => { if (moving) navAppearance?.finishMotion(moving) }}
       >

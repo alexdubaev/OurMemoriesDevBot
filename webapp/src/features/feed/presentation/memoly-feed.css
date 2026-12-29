@@ -1,5 +1,5 @@
 [data-memoly-feed] {
-  --memoly-video-stage: #151315;
+  --memoly-video-stage: var(--ui-v2-color-viewer);
   --memoly-nav-height: 88px;
   box-sizing: border-box;
 }
@@ -23,29 +23,29 @@
 
 .memoly-memory-actions { display: flex; flex-direction: column; gap: 0; }
 .memoly-memory-actions-list { display: grid; gap: 6px; }
-.memoly-memory-action { display: grid; min-height: 56px; grid-template-columns: 36px minmax(0, 1fr) 18px; align-items: center; gap: 9px; width: 100%; padding: 7px 10px; border: 0; border-radius: 18px; color: var(--astryx-text); background: var(--astryx-surface); box-shadow: 5px 6px 13px var(--astryx-shadow-soft), -4px -4px 10px var(--astryx-highlight), inset 1px 1px 0 rgb(255 255 255 / 76%); text-align: left; }
-.memoly-memory-action-icon { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 12px; color: var(--astryx-accent); background: linear-gradient(145deg, var(--astryx-surface), var(--astryx-accent-soft)); box-shadow: inset 2px 2px 6px var(--astryx-shadow-soft), inset -2px -2px 6px rgb(255 255 255 / 72%); }
+.memoly-memory-action { display: grid; min-height: 56px; grid-template-columns: 36px minmax(0, 1fr) 18px; align-items: center; gap: 9px; width: 100%; padding: 7px 10px; border: 0; border-radius: 18px; color: var(--astryx-text); background: var(--astryx-surface); box-shadow: 5px 6px 13px var(--astryx-shadow-soft), -4px -4px 10px var(--astryx-highlight), inset 1px 1px 0 var(--astryx-highlight); text-align: left; }
+.memoly-memory-action-icon { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 12px; color: var(--astryx-accent); background: linear-gradient(145deg, var(--astryx-surface), var(--astryx-accent-soft)); box-shadow: inset 2px 2px 6px var(--astryx-shadow-soft), inset -2px -2px 6px var(--astryx-highlight); }
 .memoly-memory-action-copy { display: block; min-width: 0; }
 .memoly-memory-action-title, .memoly-memory-action-subtitle { display: block; }
 .memoly-memory-action-title { font-size: 14px; font-weight: 760; line-height: 1.15; }
 .memoly-memory-action-subtitle { margin-top: 2px; color: var(--astryx-muted); font-size: 10.5px; line-height: 1.3; }
-.memoly-memory-action-chevron { display: grid; place-items: center; color: #75838a; }
+.memoly-memory-action-chevron { display: grid; place-items: center; color: var(--astryx-muted); }
 .memoly-memory-action.state-action-row { min-height: 58px; grid-template-columns: 34px minmax(0, 1fr) 18px; padding: 8px 10px; box-shadow: 4px 5px 11px var(--astryx-shadow-soft), -4px -4px 9px var(--astryx-highlight); }
 .memoly-memory-action.state-action-row .memoly-memory-action-icon { width: 34px; height: 34px; border-radius: 11px; }
-.memoly-memory-action.is-danger { color: #b95459; background: #faeceb; }
-.memoly-memory-action.is-danger .memoly-memory-action-icon { color: #c95c60; background: #f7dede; box-shadow: none; }
-.memoly-memory-action.is-danger .memoly-memory-action-subtitle { color: #a76e71; }
+.memoly-memory-action.is-danger { color: var(--astryx-danger); background: var(--astryx-danger-soft); }
+.memoly-memory-action.is-danger .memoly-memory-action-icon { color: var(--astryx-danger); background: var(--astryx-danger-soft); box-shadow: none; }
+.memoly-memory-action.is-danger .memoly-memory-action-subtitle { color: var(--astryx-muted); }
 .memoly-memory-action:active { transform: scale(.98); }
 .memoly-memory-action:focus-visible { outline: 2px solid var(--astryx-accent); outline-offset: 2px; }
 
-.memoly-delete-overlay { position: fixed; z-index: 80; inset: 0; background: rgb(35 46 49 / 42%); backdrop-filter: blur(3px); }
+.memoly-delete-overlay { position: fixed; z-index: 80; inset: 0; background: var(--astryx-overlay); backdrop-filter: blur(3px); }
 .memoly-delete-content { position: fixed; z-index: 81; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow-y: auto; padding: max(18px, var(--host-inset-top)) 12px calc(18px + var(--host-inset-bottom)); outline: none; }
-.memoly-delete-preview { width: min(92vw, 420px); max-height: 62dvh; overflow: hidden; border-radius: var(--radius-card, 28px); box-shadow: 0 26px 68px rgb(25 35 37 / 32%); }
+.memoly-delete-preview { width: min(92vw, 420px); max-height: 62dvh; overflow: hidden; border-radius: var(--radius-card, 28px); box-shadow: 0 26px 68px var(--astryx-shadow-color); }
 .memoly-delete-preview-card[data-memoly-feed] { width: 100%; min-height: 0; margin: 0; padding: 0; background: transparent; }
 .memoly-detail-surface[data-memoly-feed] { width: 100%; min-height: 0; margin: 0; padding: 20px; background: var(--astryx-surface); }
 .memoly-delete-preview > * { max-height: 62dvh; overflow: auto; }
 .memoly-delete-static-media { display: flex; min-height: 96px; align-items: center; justify-content: center; overflow: hidden; background: var(--astryx-surface); }
-.memoly-delete-static-video { position: relative; color: white; background: linear-gradient(145deg, var(--astryx-accent), var(--astryx-text)); }
+.memoly-delete-static-video { position: relative; color: var(--ui-v2-color-white); background: var(--ui-v2-color-viewer); }
 .memoly-delete-static-video [data-slot="webp-icon"] { position: absolute; }
 .memoly-delete-static-voice { flex-direction: column; gap: 8px; padding: 16px; }
 .memoly-delete-static-waveform { display: flex; width: 100%; height: 42px; align-items: center; gap: 3px; }
@@ -101,7 +101,7 @@
 [data-memoly-feed] .feed-unread-restart button { min-height: 44px; padding: 0 18px; border-radius: 16px; background: var(--astryx-accent-soft); color: var(--astryx-text); }
 
 [data-memoly-feed] .feed-section { min-width: 0; }
-[data-memoly-feed] .date-heading { display: flex; align-items: center; gap: 9px; margin: 9px 4px; color: #697582; font-size: 18px; font-weight: 760; line-height: 1.2; }
+[data-memoly-feed] .date-heading { display: flex; align-items: center; gap: 9px; margin: 9px 4px; color: var(--astryx-muted); font-size: 18px; font-weight: 760; line-height: 1.2; }
 [data-memoly-feed] .feed-section:first-child .date-heading { margin-top: 0; }
 
 [data-memoly-feed] .memory-card {
@@ -110,11 +110,11 @@
   padding: 12px;
   border-radius: 29px;
   background: var(--astryx-surface);
-  box-shadow: 10px 10px 24px rgba(120,136,126,.17), -9px -9px 20px rgba(255,255,255,.87), inset 1px 1px 0 rgba(255,255,255,.83), inset -1px -1px 0 rgba(125,139,131,.07);
+  box-shadow: 10px 10px 24px var(--astryx-shadow-color), -9px -9px 20px var(--astryx-highlight), inset 1px 1px 0 var(--astryx-highlight), inset -1px -1px 0 var(--astryx-shadow-soft);
 }
 
 [data-memoly-feed] .memory-header { display: flex; min-width: 0; min-height: 54px; align-items: center; padding: 0 4px 8px 0; }
-[data-memoly-feed] .author-avatar { display: grid; width: 50px; height: 50px; flex: 0 0 50px; align-items: center; justify-content: center; margin-right: 10px; border: 5px solid rgba(248,248,243,.95); border-radius: 50%; color: #fff; background: var(--astryx-accent); box-shadow: 5px 5px 11px rgba(119,134,125,.18), -4px -4px 10px rgba(255,255,255,.9); font-size: 17px; font-weight: 650; }
+[data-memoly-feed] .author-avatar { display: grid; width: 50px; height: 50px; flex: 0 0 50px; align-items: center; justify-content: center; margin-right: 10px; border: 5px solid var(--astryx-surface); border-radius: 50%; color: var(--astryx-on-accent); background: var(--astryx-accent); box-shadow: 5px 5px 11px var(--astryx-shadow-color), -4px -4px 10px var(--astryx-highlight); font-size: 17px; font-weight: 650; }
 .publication-channel-avatar { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 [data-memoly-feed] .author-avatar > .author-initials { font-size: inherit; line-height: inherit; }
 [data-memoly-feed] img.author-avatar { display: block; object-fit: cover; }
@@ -133,7 +133,7 @@
 [data-memoly-feed] .memoly-mixed-slide-poster > button > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center; }
 [data-memoly-feed] .memoly-mixed-slide-poster button { position: relative; display: grid; width: 100%; height: 100%; place-items: center; overflow: hidden; background: var(--ui-v2-color-field); }
 [data-memoly-feed] .memoly-mixed-slide-inline-video { width: 100%; height: 100%; }
-[data-memoly-feed] .memoly-carousel-video-play { position: absolute; display: grid; width: 56px; height: 56px; place-items: center; border-radius: 50%; background: rgb(24 22 25 / 64%); }
+[data-memoly-feed] .memoly-carousel-video-play { position: absolute; display: grid; width: 56px; height: 56px; place-items: center; border-radius: 50%; background: var(--astryx-overlay); }
 [data-memoly-feed] .memoly-carousel-video-loading { color: var(--ui-v2-color-muted); }
 [data-memoly-feed] .memoly-mixed-slide-media > * { width: 100%; }
 [data-memoly-feed] .memoly-mixed-carousel[data-carousel-multiple='true'] .memoly-mixed-slide-media img,
@@ -166,9 +166,9 @@
 [data-memoly-feed] .memoly-mixed-controls button:disabled { opacity: .35; }
 [data-memoly-feed] .memoly-mixed-controls button:focus-visible, [data-memoly-feed] .memoly-mixed-viewer button:focus-visible { outline: 2px solid var(--astryx-accent); outline-offset: 2px; }
 [data-memoly-feed] .memoly-mixed-count { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.memoly-mixed-viewer-overlay { position: fixed; z-index: 70; inset: 0; background: rgb(24 22 25 / 84%); }
+.memoly-mixed-viewer-overlay { position: fixed; z-index: 70; inset: 0; background: var(--astryx-overlay); }
 [data-memoly-feed].memoly-mixed-viewer { position: fixed; z-index: 71; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 12px; padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); overflow-y: auto; outline: none; background: var(--astryx-canvas); }
-[data-memoly-feed].memoly-mixed-viewer { color: #fff; background: #141915; }
+[data-memoly-feed].memoly-mixed-viewer { color: var(--ui-v2-color-white); background: var(--ui-v2-color-viewer); }
 [data-memoly-feed] .memoly-mixed-viewer-bar, [data-memoly-feed] .memoly-mixed-viewer-nav { display: flex; width: min(100%, 600px); align-items: center; justify-content: space-between; gap: 12px; }
 [data-memoly-feed].memoly-mixed-viewer button { min-width: 70px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: var(--astryx-text); background: var(--astryx-surface); }
 [data-memoly-feed].memoly-mixed-viewer button:disabled { opacity: .35; }
@@ -191,36 +191,36 @@
 [data-memoly-feed] .memoly-video-viewer-v2[data-video-started='false'] video::-webkit-media-controls { display: none !important; }
 [data-memoly-feed] .memoly-video-viewer-v2-placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: var(--astryx-muted); background: var(--memoly-video-stage); }
 [data-memoly-feed] .memoly-video-viewer-v2-status { display: flex; justify-content: center; align-items: center; gap: 8px; margin: 12px 0; color: var(--astryx-muted); font-size: 12px; }
-[data-memoly-feed] .memoly-video-viewer-v2-error { display: flex; flex-direction: column; gap: 3px; margin-top: 12px; padding: 11px 13px; border-radius: 16px; color: #b95459; background: #fae9e8; font-size: 12px; }
+[data-memoly-feed] .memoly-video-viewer-v2-error { display: flex; flex-direction: column; gap: 3px; margin-top: 12px; padding: 11px 13px; border-radius: 16px; color: var(--astryx-danger); background: var(--astryx-danger-soft); font-size: 12px; }
 [data-memoly-feed] .memoly-video-viewer-v2-error strong { color: inherit; }
 [data-memoly-feed] .memoly-video-viewer-v2-spinner { width: 18px; height: 18px; border: 2px solid var(--astryx-accent-soft); border-top-color: var(--astryx-accent); border-radius: 50%; animation: memoly-video-viewer-spin .9s linear infinite; }
 [data-memoly-feed] .memoly-video-viewer-v2-open,
 [data-memoly-feed] .memoly-video-viewer-v2-retry { display: flex; width: 100%; min-height: 46px; margin-top: 9px; border-radius: 17px; font-weight: 700; }
-[data-memoly-feed] .memoly-video-viewer-v2-retry { color: white; background: var(--astryx-accent); }
+[data-memoly-feed] .memoly-video-viewer-v2-retry { color: var(--astryx-on-accent); background: var(--astryx-accent); }
 @keyframes memoly-video-viewer-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { [data-memoly-feed] .memoly-video-viewer-v2-spinner { animation: none; } }
 [data-memoly-feed] .memoly-private-video-v2 { padding: 7px; border-radius: 24px; background: var(--astryx-surface); box-shadow: var(--ui-v2-shadow-surface); }
 [data-memoly-feed] .memoly-private-video-v2-frame { position: relative; overflow: hidden; border-radius: 18px; background: var(--memoly-video-stage); }
 [data-memoly-feed] .memoly-private-video-v2-frame video { display: block; max-height: 75dvh; object-fit: contain; }
 [data-memoly-feed] .memoly-private-video-v2-poster { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; background: var(--memoly-video-stage); }
-[data-memoly-feed] .memoly-private-video-v2-play { position: absolute; z-index: 2; top: 50%; left: 50%; display: grid; width: 56px; height: 56px; place-items: center; transform: translate(-50%, -50%); border-radius: 50%; color: white; background: rgb(24 22 25 / 68%); }
+[data-memoly-feed] .memoly-private-video-v2-play { position: absolute; z-index: 2; top: 50%; left: 50%; display: grid; width: 56px; height: 56px; place-items: center; transform: translate(-50%, -50%); border-radius: 50%; color: var(--ui-v2-color-white); background: var(--astryx-overlay); }
 [data-memoly-feed] .memoly-private-video-v2-play:disabled { opacity: .5; }
 [data-memoly-feed] .memoly-private-video-v2-play:focus-visible { outline: 2px solid var(--astryx-accent); outline-offset: 3px; }
-[data-memoly-feed] .memoly-private-video-v2-duration { position: absolute; z-index: 4; right: 10px; bottom: 10px; padding: 4px 7px; border-radius: 4px; color: white; background: rgb(24 22 25 / 72%); }
-[data-memoly-feed] .memoly-private-video-v2-state { position: absolute; inset: auto 10px 10px; z-index: 3; display: block; width: fit-content; max-width: calc(100% - 20px); margin: 0; padding: 8px 12px; border-radius: 12px; text-align: center; color: #fff; background: rgb(21 19 21 / 76%); text-shadow: 0 1px 3px rgb(0 0 0 / 70%); }
-[data-memoly-feed] .memoly-private-video-v2-state[role='alert'] { inset: 0; display: flex; width: auto; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px; border-radius: 0; background: rgb(21 19 21 / 54%); text-shadow: 0 1px 3px rgb(0 0 0 / 85%); }
+[data-memoly-feed] .memoly-private-video-v2-duration { position: absolute; z-index: 4; right: 10px; bottom: 10px; padding: 4px 7px; border-radius: 4px; color: var(--ui-v2-color-white); background: var(--astryx-overlay); }
+[data-memoly-feed] .memoly-private-video-v2-state { position: absolute; inset: auto 10px 10px; z-index: 3; display: block; width: fit-content; max-width: calc(100% - 20px); margin: 0; padding: 8px 12px; border-radius: 12px; text-align: center; color: var(--ui-v2-color-white); background: var(--astryx-overlay); text-shadow: 0 1px 3px var(--ui-v2-color-viewer); }
+[data-memoly-feed] .memoly-private-video-v2-state[role='alert'] { inset: 0; display: flex; width: auto; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px; border-radius: 0; background: var(--astryx-overlay); text-shadow: 0 1px 3px var(--ui-v2-color-viewer); }
 [data-memoly-feed] .memoly-private-video-v2-state p { margin: 0; }
 [data-memoly-feed] .memoly-private-video-v2-state button { min-height: 44px; }
 [data-memoly-feed] .memoly-video-control-row { display: flex; min-height: 44px; align-items: center; gap: 12px; }
-[data-memoly-feed] .memoly-video-control { display: grid; width: 44px; height: 44px; flex: 0 0 44px; place-items: center; border-radius: 50%; color: white; background: rgb(24 22 25 / 50%); }
+[data-memoly-feed] .memoly-video-control { display: grid; width: 44px; height: 44px; flex: 0 0 44px; place-items: center; border-radius: 50%; color: var(--ui-v2-color-white); background: var(--astryx-overlay); }
 [data-memoly-feed] .memoly-video-control:disabled { opacity: .5; }
-[data-memoly-feed] .memoly-video-playback-controls { position: absolute; right: 0; bottom: 0; left: 0; z-index: 30; padding: 5px 9px 7px; color: white; background: rgb(21 19 21 / 76%); }
+[data-memoly-feed] .memoly-video-playback-controls { position: absolute; right: 0; bottom: 0; left: 0; z-index: 30; padding: 5px 9px 7px; color: var(--ui-v2-color-white); background: var(--astryx-overlay); }
 [data-memoly-feed] .memoly-video-playback-controls input[type='range'] { display: block; width: 100%; min-height: 44px; margin: 0; }
-[data-memoly-feed] .memoly-video-control:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+[data-memoly-feed] .memoly-video-control:focus-visible { outline: 2px solid var(--ui-v2-color-white); outline-offset: 2px; }
 
 [data-memoly-feed] .actions { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 10px 3px 7px; }
 [data-memoly-feed] .memory-reactions { display: flex; min-width: 0; max-width: 100%; flex-wrap: wrap; align-items: center; gap: 12px; }
-[data-memoly-feed] .action { display: inline-flex; height: 47px; min-width: 58px; align-items: center; justify-content: center; gap: 9px; padding: 0 18px; border-radius: 18px; color: var(--astryx-muted); background: linear-gradient(145deg, var(--astryx-surface), #eceee8); box-shadow: 6px 6px 13px rgba(120,136,126,.15), -5px -5px 11px rgba(255,255,255,.88), inset 1px 1px 0 rgba(255,255,255,.85); font-size: 17px; }
+[data-memoly-feed] .action { display: inline-flex; height: 47px; min-width: 58px; align-items: center; justify-content: center; gap: 9px; padding: 0 18px; border-radius: 18px; color: var(--astryx-muted); background: linear-gradient(145deg, var(--astryx-surface), var(--astryx-neutral)); box-shadow: 6px 6px 13px var(--astryx-shadow-color), -5px -5px 11px var(--astryx-highlight), inset 1px 1px 0 var(--astryx-highlight); font-size: 17px; }
 [data-memoly-feed] .action [data-slot="webp-icon"] { width: 24px; height: 24px; }
 .reaction-result { display: inline-flex; min-width: 0; align-items: center; gap: 3px; color: var(--astryx-muted); }
 [data-memoly-feed] { --reaction-safe-inset-top: env(safe-area-inset-top, 0px); --reaction-safe-inset-right: env(safe-area-inset-right, 0px); --reaction-safe-inset-bottom: env(safe-area-inset-bottom, 0px); --reaction-safe-inset-left: env(safe-area-inset-left, 0px); }
@@ -236,8 +236,8 @@
 .reaction-choice.is-selected { background: transparent; }
 .reaction-choice-check { position: absolute; right: 1px; bottom: 1px; color: var(--astryx-accent); font-size: 11px; line-height: 1; }
 .reaction-choice:focus-visible { outline: 2px solid var(--astryx-accent); outline-offset: -2px; }
-.reaction-picker { z-index: 80; width: max-content; max-width: calc(100vw - 24px); padding: 3px; border: 0; border-radius: 14px; color: var(--astryx-accent); background: var(--astryx-surface); box-shadow: 0 8px 28px rgb(31 41 35 / 18%); }
-.reaction-picker { --tw-ring-offset-shadow: 0 0 #0000; --tw-ring-shadow: 0 0 #0000; }
+.reaction-picker { z-index: 80; width: max-content; max-width: calc(100vw - 24px); padding: 3px; border: 0; border-radius: 14px; color: var(--astryx-accent); background: var(--astryx-surface); box-shadow: 0 8px 28px var(--astryx-shadow-color); }
+.reaction-picker { --tw-ring-offset-shadow: 0 0 transparent; --tw-ring-shadow: 0 0 transparent; }
 [data-memoly-feed] .memory-card:focus-visible { outline: 2px solid var(--astryx-accent); outline-offset: 3px; }
 [data-memoly-feed] .memory-card[data-reaction-enabled],
 [data-memoly-feed] .memory-card[data-reaction-enabled] :where(*) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -250,11 +250,11 @@
 [data-memoly-feed] .caption-open-empty { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; border-radius: 22px; }
 [data-memoly-feed] .note-story-slot { padding-top: 3px; }
 [data-memoly-feed] [data-memoly-note-gradient] {
-  --note-gradient-start: #e7f1ff;
-  --note-gradient-middle: #f3edfc;
-  --note-gradient-end: #fff0ee;
-  --note-corner-cool: rgb(193 209 255 / 33%);
-  --note-corner-warm: rgb(202 219 255 / 28%);
+  --note-gradient-start: var(--astryx-surface);
+  --note-gradient-middle: var(--astryx-neutral);
+  --note-gradient-end: var(--astryx-surface);
+  --note-corner-cool: var(--astryx-hover);
+  --note-corner-warm: var(--astryx-hover);
   position: relative;
   isolation: isolate;
   display: flex;
@@ -270,8 +270,8 @@
   border: 0;
   border-radius: 24px;
   color: var(--astryx-text);
-  background-color: #f3effa;
-  background-image: radial-gradient(ellipse at 5% 6%, rgb(231 245 255 / 72%), transparent 58%), linear-gradient(120deg, var(--note-gradient-start) 0%, var(--note-gradient-middle) 52%, var(--note-gradient-end) 100%);
+  background-color: var(--astryx-neutral);
+  background-image: radial-gradient(ellipse at 5% 6%, var(--astryx-hover), transparent 58%), linear-gradient(120deg, var(--note-gradient-start) 0%, var(--note-gradient-middle) 52%, var(--note-gradient-end) 100%);
   box-shadow: none;
   font-family: var(--memoly-font-family);
   font-size: 20px;
@@ -285,8 +285,8 @@
 }
 [data-memoly-feed] [data-memoly-note-gradient]::before,
 [data-memoly-feed] [data-memoly-note-gradient]::after { content: ""; position: absolute; z-index: 0; display: block; pointer-events: none; }
-[data-memoly-feed] [data-memoly-note-gradient]::before { inline-size: 50px; block-size: 70px; inset-block-start: 0; inset-inline-end: 0; border-radius: 0 0 0 100% / 0 0 0 86%; background: linear-gradient(145deg, var(--note-corner-cool), rgb(203 240 249 / 40%)); }
-[data-memoly-feed] [data-memoly-note-gradient]::after { inline-size: 50px; block-size: 54px; inset-block-end: 0; inset-inline-start: 0; border-radius: 0 100% 0 0 / 0 86% 0 0; background: linear-gradient(130deg, rgb(214 210 255 / 40%), var(--note-corner-warm)); }
+[data-memoly-feed] [data-memoly-note-gradient]::before { inline-size: 50px; block-size: 70px; inset-block-start: 0; inset-inline-end: 0; border-radius: 0 0 0 100% / 0 0 0 86%; background: linear-gradient(145deg, var(--note-corner-cool), var(--astryx-hover)); }
+[data-memoly-feed] [data-memoly-note-gradient]::after { inline-size: 50px; block-size: 54px; inset-block-end: 0; inset-inline-start: 0; border-radius: 0 100% 0 0 / 0 86% 0 0; background: linear-gradient(130deg, var(--astryx-hover), var(--note-corner-warm)); }
 [data-memoly-feed] [data-memoly-note-gradient] .memoly-note-gradient__text { position: relative; z-index: 1; display: block; min-inline-size: 0; margin: 0; padding: 0; color: inherit; font: inherit; letter-spacing: inherit; text-align: inherit; white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; -webkit-user-select: auto; user-select: auto; }
 [data-memoly-feed] button[data-memoly-note-gradient] { cursor: pointer; }
 [data-memoly-feed] [data-memoly-note-gradient]:focus-visible { outline: 3px solid var(--astryx-accent); outline-offset: 3px; }
@@ -478,17 +478,17 @@ html:root .memoly-mixed-viewer button:focus-visible { outline-color: var(--ui-v2
 :root .memoly-app-root [data-memoly-feed] .memory-card .memoly-mixed-dots > button::before { width: .25rem; height: .25rem; border-radius: .3125rem; background: var(--astryx-line-strong); content: ''; }
 :root .memoly-app-root [data-memoly-feed] .memory-card .memoly-mixed-dots > button.active::before { width: .8125rem; background: var(--astryx-accent); }
 :root .memoly-app-root [data-memoly-feed] .memory-card .memoly-mixed-dots > button:focus-visible { outline: 2px solid var(--ui-v2-color-accent-detail); outline-offset: -1px; }
-:root .memoly-app-root [data-memoly-feed] .memory-card .memoly-mixed-count { position: absolute; z-index: 2; top: .5625rem; right: .5625rem; padding: .25rem .4375rem; border-radius: 999px; color: #fff; background: #182019bb; font-size: .6875rem; font-weight: 550; line-height: 1rem; font-variant-numeric: tabular-nums; }
+:root .memoly-app-root [data-memoly-feed] .memory-card .memoly-mixed-count { position: absolute; z-index: 2; top: .5625rem; right: .5625rem; padding: .25rem .4375rem; border-radius: 999px; color: var(--ui-v2-color-white); background: var(--astryx-overlay); font-size: .6875rem; font-weight: 550; line-height: 1rem; font-variant-numeric: tabular-nums; }
 :root .memoly-app-root [data-memoly-feed] .caption { min-width: 0; margin: 0; padding: .625rem 0 0; color: var(--ui-v2-color-text); font-size: .8125rem; font-weight: 400; line-height: 1.259375rem; letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 :root .memoly-app-root [data-memoly-feed] .memory-media-slot:has(.memoly-mixed-controls) + .caption { padding-top: .375rem; }
 :root .memoly-app-root [data-memoly-feed] .caption-open { width: 100%; padding: 0; font: inherit; line-height: inherit; white-space: pre-wrap; }
 :root .memoly-app-root [data-memoly-feed] .note-story-slot { padding: 0; }
-:root .memoly-app-root [data-memoly-feed] [data-memoly-note-gradient] { min-height: 0; padding: .9375rem 1rem; border: 0; border-left: .125rem solid #dfb8bc; border-radius: 0 .625rem .625rem 0; color: var(--ui-v2-color-text); background: #f4efeb; font-size: .8125rem; font-weight: 400; line-height: 1.4625rem; letter-spacing: 0; box-shadow: none; text-align: left; }
-:root .memoly-app-root [data-memoly-feed] .memory-reaction-footer { min-height: var(--ui-v2-target-minimum); flex-wrap: wrap; gap: .625rem; margin: .5rem 0 0; padding: 0; border-top-color: #e8e8df; }
+:root .memoly-app-root [data-memoly-feed] [data-memoly-note-gradient] { min-height: 0; padding: .9375rem 1rem; border: 0; border-left: .125rem solid var(--astryx-line); border-radius: 0 .625rem .625rem 0; color: var(--ui-v2-color-text); background: var(--astryx-neutral); font-size: .8125rem; font-weight: 400; line-height: 1.4625rem; letter-spacing: 0; box-shadow: none; text-align: left; }
+:root .memoly-app-root [data-memoly-feed] .memory-reaction-footer { min-height: var(--ui-v2-target-minimum); flex-wrap: wrap; gap: .625rem; margin: .5rem 0 0; padding: 0; border-top-color: var(--astryx-line); }
 :root .memoly-app-root [data-memoly-feed] .memory-comment-actions { gap: .5rem; }
 :root .memoly-app-root [data-memoly-feed] .memory-reactions { min-width: 0; gap: .5rem; }
 :root .memoly-app-root [data-memoly-feed] .reaction-result { min-height: 2rem; gap: .25rem; padding: 0; border-radius: 0; color: var(--ui-v2-color-muted); background: transparent; }
-:root .memoly-app-root [data-memoly-feed] .reaction-result.is-mine { color: #b34e66; background: transparent; }
+:root .memoly-app-root [data-memoly-feed] .reaction-result.is-mine { color: var(--astryx-accent); background: transparent; }
 :root .memoly-app-root [data-memoly-feed] .reaction-result-emoji { font-size: 1rem; }
 :root .memoly-app-root [data-memoly-feed] .reaction-result-count { color: inherit; font-size: .6875rem; line-height: 1rem; }
 :root .memoly-app-root [data-memoly-feed] .ui-v2-reaction-button { min-height: var(--ui-v2-target-minimum); gap: .375rem; padding: 0; font-size: .6875rem; }
@@ -504,36 +504,36 @@ html:root .memoly-mixed-viewer button:focus-visible { outline-color: var(--ui-v2
 :root .memoly-app-root [data-memoly-feed] .memoly-video-viewer-v2-frame ~ button > span { width: 3.375rem; height: 3.375rem; }
 :root .memoly-app-root [data-memoly-feed] .memoly-private-video-v2-play [data-slot='webp-icon'],
 :root .memoly-app-root [data-memoly-feed] .memoly-carousel-video-play [data-slot='webp-icon'] { width: 1.5625rem; height: 1.5625rem; }
-:root .memoly-app-root [data-memoly-feed] .memoly-private-video-v2-duration { right: .625rem; bottom: .625rem; padding: .25rem .375rem; border-radius: .3125rem; background: #182019bb; font-size: .6875rem; line-height: .9375rem; }
-html:root .memoly-mixed-viewer { justify-content: initial; gap: .75rem; padding: max(6px, env(safe-area-inset-top)) 13px max(14px, env(safe-area-inset-bottom)); color: #fff; background: #141915; }
-html:root .memoly-mixed-viewer .memoly-mixed-viewer-bar { min-height: 57px; flex: 0 0 57px; padding: 6px 0; color: #fff; }
-html:root .memoly-mixed-viewer .memoly-viewer-close { display: grid; width: 44px; min-width: 44px; height: 44px; min-height: 44px; place-items: center; padding: 0; border: 0; border-radius: 50%; color: #fff; background: rgb(255 255 255 / 12%); font-size: 1.5rem; line-height: 1; }
+:root .memoly-app-root [data-memoly-feed] .memoly-private-video-v2-duration { right: .625rem; bottom: .625rem; padding: .25rem .375rem; border-radius: .3125rem; background: var(--astryx-overlay); font-size: .6875rem; line-height: .9375rem; }
+html:root .memoly-mixed-viewer { justify-content: initial; gap: .75rem; padding: max(6px, env(safe-area-inset-top)) 13px max(14px, env(safe-area-inset-bottom)); color: var(--ui-v2-color-white); background: var(--ui-v2-color-viewer); }
+html:root .memoly-mixed-viewer .memoly-mixed-viewer-bar { min-height: 57px; flex: 0 0 57px; padding: 6px 0; color: var(--ui-v2-color-white); }
+html:root .memoly-mixed-viewer .memoly-viewer-close { display: grid; width: 44px; min-width: 44px; height: 44px; min-height: 44px; place-items: center; padding: 0; border: 0; border-radius: 50%; color: var(--ui-v2-color-white); background: color-mix(in srgb, var(--ui-v2-color-white) 12%, transparent); font-size: 1.5rem; line-height: 1; }
 html:root .memoly-mixed-viewer .memoly-viewer-close-glyph { font-size: inherit; line-height: 1; }
-html:root .memoly-mixed-viewer .memoly-viewer-author { display: flex; min-width: 0; flex: 1; align-items: center; gap: .5rem; color: #fff; font-size: .75rem; line-height: 1.125rem; }
+html:root .memoly-mixed-viewer .memoly-viewer-author { display: flex; min-width: 0; flex: 1; align-items: center; gap: .5rem; color: var(--ui-v2-color-white); font-size: .75rem; line-height: 1.125rem; }
 html:root .memoly-mixed-viewer .memoly-viewer-author-copy { display: flex; min-width: 0; flex-direction: column; }
 html:root .memoly-mixed-viewer .memoly-viewer-author-copy > [data-slot='typography']:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html:root .memoly-mixed-viewer .memoly-viewer-author .author-avatar { display: grid; width: 2rem; height: 2rem; flex: 0 0 2rem; place-items: center; overflow: hidden; margin: 0; border: 0; border-radius: 50%; box-shadow: none; font-size: .75rem; }
 html:root .memoly-mixed-viewer .memoly-viewer-author img.author-avatar { display: block; object-fit: cover; }
 html:root .memoly-mixed-viewer .memoly-viewer-count { flex: 0 0 auto; font-size: .6875rem; line-height: 1rem; white-space: nowrap; }
-html:root .memoly-mixed-viewer .memoly-viewer-caption { width: min(100%, 600px); max-height: 4.5rem; flex: 0 0 auto; overflow-y: auto; color: #fff; font-size: .75rem; line-height: 1.2rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+html:root .memoly-mixed-viewer .memoly-viewer-caption { width: min(100%, 600px); max-height: 4.5rem; flex: 0 0 auto; overflow-y: auto; color: var(--ui-v2-color-white); font-size: .75rem; line-height: 1.2rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 html:root .memoly-mixed-viewer .memoly-viewer-thumbnails { display: flex; width: min(100%, 600px); min-height: 47px; flex: 0 0 47px; justify-content: center; gap: 7px; overflow-x: auto; }
 [data-memoly-feed].memoly-mixed-viewer .memoly-viewer-reserved { visibility: hidden; }
-html:root .memoly-mixed-viewer .memoly-viewer-thumbnail { display: grid; width: 47px; min-width: 47px; height: 47px; min-height: 47px; place-items: center; overflow: hidden; padding: 0; border: 1px solid rgb(255 255 255 / 20%); border-radius: 6px; color: #fff; background: rgb(255 255 255 / 10%); font-size: .625rem; }
-html:root .memoly-mixed-viewer .memoly-viewer-thumbnail[aria-pressed='true'] { border-color: #fff; }
+html:root .memoly-mixed-viewer .memoly-viewer-thumbnail { display: grid; width: 47px; min-width: 47px; height: 47px; min-height: 47px; place-items: center; overflow: hidden; padding: 0; border: 1px solid color-mix(in srgb, var(--ui-v2-color-white) 20%, transparent); border-radius: 6px; color: var(--ui-v2-color-white); background: color-mix(in srgb, var(--ui-v2-color-white) 10%, transparent); font-size: .625rem; }
+html:root .memoly-mixed-viewer .memoly-viewer-thumbnail[aria-pressed='true'] { border-color: var(--ui-v2-color-white); }
 html:root .memoly-mixed-viewer .memoly-viewer-thumbnail img { width: 100%; height: 100%; object-fit: cover; }
 html:root .memoly-mixed-viewer .memoly-mixed-viewer-media { display: block; overflow: hidden; touch-action: pan-y pinch-zoom; }
 html:root .memoly-mixed-viewer .memoly-mixed-viewer-media[data-media-kind='photo'] { touch-action: none; }
 html:root .memoly-mixed-viewer .memoly-mixed-viewer-track { display: flex; width: 100%; height: 100%; min-width: 0; justify-content: flex-start; touch-action: pan-y pinch-zoom; }
 html:root .memoly-mixed-viewer .memoly-mixed-viewer-slide { position: relative; display: grid; width: 100%; height: 100%; min-width: 0; flex: 0 0 100%; place-items: center; overflow: clip; }
 html:root .memoly-mixed-viewer .memoly-mixed-viewer-slide > div { display: flex; width: 100%; height: 100%; min-height: 0; align-items: center; justify-content: center; }
-html:root .memoly-mixed-viewer .memoly-mixed-viewer-slide > button { width: 100%; min-width: 0; height: 100%; min-height: 0; padding: 0; border: 0; border-radius: 0; background: #141915; }
+html:root .memoly-mixed-viewer .memoly-mixed-viewer-slide > button { width: 100%; min-width: 0; height: 100%; min-height: 0; padding: 0; border: 0; border-radius: 0; background: var(--ui-v2-color-viewer); }
 html:root .memoly-mixed-viewer .memoly-mixed-viewer-slide > button img { width: 100%; height: 100%; object-fit: contain; }
-:root .memoly-app-root [data-memoly-feed] .memoly-carousel-video-play { width: 3.375rem; height: 3.375rem; background: rgb(27 27 27 / 75%); }
+:root .memoly-app-root [data-memoly-feed] .memoly-carousel-video-play { width: 3.375rem; height: 3.375rem; background: var(--astryx-overlay); }
 :root .memoly-app-root [data-memoly-feed] .memory-card:is([data-memory-kind='photo'], [data-memory-kind='media']) .memory-media-slot .memoly-mixed-viewport[data-media-stage='feed'] { background: var(--astryx-neutral); }
 :root .memoly-app-root [data-memoly-feed] .memory-card:is([data-memory-kind='photo'], [data-memory-kind='media']) .memory-media-slot { border-radius: 0; background: transparent; }
 :root .memoly-app-root [data-memoly-feed] .memory-card:is([data-memory-kind='photo'], [data-memory-kind='media']) .memory-media-slot :is(.ml-media-slot, .ml-media-button) { background: var(--astryx-neutral); }
 :root .memoly-app-root [data-memoly-feed] .memory-card:is([data-memory-kind='photo'], [data-memory-kind='media']) .memory-media-slot .memoly-mixed-controls { min-height: 24px; padding: 0; border-radius: 0; background: transparent; }
-:root .memoly-app-root [data-memoly-feed] .caption { color: #3a4942; }
+:root .memoly-app-root [data-memoly-feed] .caption { color: var(--astryx-text); }
 :root .memoly-app-root [data-memoly-feed] .date-heading { gap: 12px; }
 :root .memoly-app-root [data-memoly-feed] .date-heading::after { height: 1px; flex: 1; background: var(--ui-v2-color-line); content: ''; }
 

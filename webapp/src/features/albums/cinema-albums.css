@@ -1,0 +1,95 @@
+/* Only catalog covers are clipped. Album entries, month photos and free
+   galleries retain their original masks, layout, gaps and hit targets. */
+html[data-cinema] .memoly-app-root .albums-surface {
+  .albums-heading { margin-top: 12px; flex-wrap: wrap; gap: 4px; }
+  .albums-heading > h1 { font-size: var(--cinema-screen); line-height: 1.18; letter-spacing: -.025em; font-weight: 800; }
+  .albums-group-title { font-size: var(--cinema-section); font-weight: 800; }
+  .albums-chips > button {
+    border-color: transparent;
+    color: var(--cinema-muted);
+    font-size: var(--cinema-caption);
+    background: transparent;
+  }
+  .albums-chips > button[aria-pressed='true'] {
+    color: var(--cinema-primary);
+    background: var(--cinema-soft);
+    font-weight: 800;
+  }
+  .albums-catalog { align-items: start; gap: 16px 12px; margin-block: 16px 24px; }
+  .albums-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    text-align: start;
+    overflow: visible;
+  }
+  .albums-card > .albums-cover {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    aspect-ratio: 1.18;
+    border-radius: var(--cinema-cover-radius);
+    background: var(--cinema-raised);
+    margin-bottom: 4px;
+    overflow: hidden;
+  }
+  .albums-card > .albums-cover > .albums-preview { position: absolute; inset: 0; }
+  .albums-card > .albums-cover > span:not(.albums-preview) { padding: 12px; font-size: var(--cinema-caption); text-align: center; }
+  .albums-card > strong, .albums-card > small { margin: 0; font-size: var(--cinema-body); line-height: 1.25; }
+  .albums-card > strong { font-weight: 800; }
+  .albums-card > small { font-size: var(--cinema-caption); color: var(--cinema-muted); }
+  .albums-card:first-child:has(.albums-preview) {
+    position: relative;
+    grid-column: 1 / -1;
+    grid-template-rows: 1fr auto auto;
+    isolation: isolate;
+    min-height: 12rem;
+    padding: var(--cinema-gutter);
+    color: var(--cinema-on-photo);
+    border-radius: var(--cinema-cover-radius);
+  }
+  .albums-card:first-child:has(.albums-preview) > .albums-cover {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    height: 100%;
+    margin: 0;
+    aspect-ratio: auto;
+  }
+  .albums-card:first-child .albums-cover:has(.albums-preview)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(transparent 25%, var(--cinema-scrim) 85%);
+  }
+  .albums-card:first-child:has(.albums-preview) > strong { grid-row: 2; font-size: var(--cinema-section); }
+  .albums-card:first-child:has(.albums-preview) > small { grid-row: 3; color: var(--cinema-on-photo); }
+  .albums-card:hover > strong { text-decoration: underline; text-underline-offset: .15em; }
+  .albums-primary, .albums-secondary, .albums-danger {
+    border-radius: var(--cinema-radius);
+    font-size: var(--cinema-body);
+    font-weight: 700;
+  }
+  .albums-primary, .albums-selected-mark { color: var(--cinema-on-primary); background: var(--cinema-primary); }
+  .albums-secondary { color: var(--cinema-text); background: var(--cinema-raised); }
+  .albums-danger, .albums-error { color: var(--cinema-error); background: var(--cinema-error-soft); border-color: var(--cinema-error); }
+  .albums-year-add { background: var(--cinema-soft); }
+  .albums-year-progress > progress, .albums-year-progress > progress::-webkit-progress-bar { background: var(--cinema-raised); }
+  .albums-menu-content, .albums-filter-options { box-shadow: var(--astryx-shadow); background: var(--cinema-raised); }
+}
+html[data-cinema] .albums-surface[data-albums-route='catalog'] .ui-v2-child-header-frame {
+  background: transparent;
+  border: 0;
+  width: 100%;
+  padding-inline: var(--cinema-gutter);
+}
+html[data-cinema] .albums-surface[data-albums-route='catalog'] .ui-v2-child-header {
+  padding-inline: 0;
+  gap: 4px;
+}
+@media (min-width: 768px) {
+  html[data-cinema] .albums-surface .albums-card:first-child:has(.albums-preview) { min-height: 18rem; }
+}

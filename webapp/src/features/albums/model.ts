@@ -103,3 +103,8 @@ export function nextWorkshopViewport(layout: WorkshopLayout, current: WorkshopVi
   }
   return rendered(current) === rendered(measured) ? current : measured
 }
+
+export function countLabel(count: number, words: readonly [string, string, string]) {
+  const form = new Intl.PluralRules('ru').select(count)
+  return `${count} ${words[form === 'one' ? 0 : form === 'few' ? 1 : 2]}`
+}
