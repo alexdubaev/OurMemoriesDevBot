@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { WebpIcon } from '@/components/WebpIcon'
 import { Priority } from './EventControls'
 import type { GiftItem } from './event-api'
 import type { GiftDto } from '@web-app-demo/contracts'
@@ -45,6 +46,7 @@ export function GiftCard({
 
 /** Pure card markup shared by the live wishlist and synthetic walkthroughs. */
 export function GiftCardPresentation({ eventItem, details: children, gift, locked, onAction, onDelete, onEdit, onOpenLink, pendingAction, photo, timeZone, variant, viewer }: GiftCardPresentationProps) {
+  const [expanded, setExpanded] = useState(false)
   const actions = giftActions(gift, viewer)
   const coordinated = !!eventItem && (eventItem.pledges.length > 0 || eventItem.status === 'sharing' || eventItem.status === 'purchased')
   const status = reservationStatus(gift, viewer.currentUserId)
@@ -61,29 +63,36 @@ export function GiftCardPresentation({ eventItem, details: children, gift, locke
     ...(actions.canUnmarkBought ? ['unbought' as const] : []),
   ]
 
+  const compact = eventItem && (actions.canEdit || actions.canDelete || available.length > 0)
   return (
     <article className="gift-card" data-gift-id={gift.id} data-gift-variant={variant}>
-      <button
-        aria-label={`${gift.title}. Открыть в магазине`}
-        className="gift-card-link"
-        onClick={() => onOpenLink(gift)}
-        type="button"
-      >
-        <span aria-hidden="true" className="gift-card-photo" data-photo-status={photo.status}>
-          {photo.url
-            ? <img alt="" decoding="async" draggable={false} src={photo.url} />
-            : null}
-        </span>
-        <span className="gift-card-body">
-          {eventItem && eventItem.priority !== 'normal' && <Priority value={eventItem.priority}/>}
-          <Typography as="span" className="gift-card-title" variant="memoryBodyMedium">{gift.title}</Typography>
-          {meta ? <Typography as="span" className="gift-card-meta" variant="memoryCaption">{meta}</Typography> : null}
-          {coordinated ? null : showStatus
-            ? <Typography as="span" className="gift-card-status" data-status={status.kind} variant="memoryCaption">{status.label}</Typography>
-            : <Typography as="span" className="gift-card-status" data-status="bought" variant="memoryCaption">{boughtSummary(gift, viewer.currentUserId, timeZone)}</Typography>}
-        </span>
-      </button>
-      {available.length > 0 || actions.canEdit || actions.canDelete ? (
+      <div className="wish-product-row">
+        <button
+          aria-label={`${gift.title}. Открыть в магазине`}
+          className="gift-card-link"
+          onClick={() => onOpenLink(gift)}
+          type="button"
+        >
+          <span aria-hidden="true" className="gift-card-photo" data-photo-status={photo.status}>
+            {photo.url
+              ? <img alt="" decoding="async" draggable={false} src={photo.url} />
+              : null}
+          </span>
+          <span className="gift-card-body">
+            {eventItem && eventItem.priority !== 'normal' && <Priority value={eventItem.priority}/>}
+            <Typography as="span" className="gift-card-title" variant="memoryBodyMedium">{gift.title}</Typography>
+            {meta ? <Typography as="span" className="gift-card-meta" variant="memoryCaption">{meta}</Typography> : null}
+            {coordinated ? null : showStatus && (!eventItem || status.kind !== 'free')
+              ? <Typography as="span" className="gift-card-status" data-status={status.kind} variant="memoryCaption">{status.label}</Typography>
+              : showStatus ? null : <Typography as="span" className="gift-card-status" data-status="bought" variant="memoryCaption">{boughtSummary(gift, viewer.currentUserId, timeZone)}</Typography>}
+          </span>
+        </button>
+        {compact && <button className="gift-manage-button" type="button" disabled={locked}
+          aria-expanded={expanded} aria-label={'Действия с подарком «' + gift.title + '»'} onClick={() => setExpanded(!expanded)}>
+          <WebpIcon name="more" decorative/>
+        </button>}
+      </div>
+      {(!compact || expanded) && (available.length > 0 || actions.canEdit || actions.canDelete) ? (
         <div className="gift-card-actions">
           {available.map((action) => (
             <button
@@ -108,7 +117,7 @@ export function GiftCardPresentation({ eventItem, details: children, gift, locke
           ) : null}
         </div>
       ) : null}
-      {children && <div className="wish-fields">{children}</div>}
+      {children && <div className="wish-fields" data-options={expanded}>{children}</div>}
     </article>
   )
 }

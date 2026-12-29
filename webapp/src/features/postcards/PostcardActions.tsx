@@ -16,16 +16,21 @@ function save(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(href), 30_000)
 }
 
-export function PostcardActions({ data }: { data: PostcardData }) {
+export function PostcardActions({ data, invitation }: {
+  data: PostcardData
+  invitation?: 'ready' | 'options'
+}) {
   const [format, setFormat] = useState<Format>('chat')
   const [result, setResult] = useState<{ source: PostcardData, format: Format, file: File }>()
+  const [manual, setManual] = useState('')
+  const [failed, setFailed] = useState<PostcardData>()
   const [notice, setNotice] = useState('')
   useEffect(() => {
     let stale = false
     exportPostcard(data, format).then((blob) => {
       if (!stale) setResult({ source: data, format, file: new File([blob], 'memoLy-' + format + '.png', { type: 'image/png' }) })
     }).catch(() => {
-      if (!stale) setResult(undefined)
+      if (!stale) { setFailed(data); setResult(undefined) }
     })
     return () => { stale = true }
   }, [data, format])
@@ -38,11 +43,14 @@ export function PostcardActions({ data }: { data: PostcardData }) {
     // Invalid invitation URLs must never reach the clipboard, system share or a QR code.
     text = ''
   }
+  if (invitation && text && data.title !== 'Приглашаем на праздник') text = 'Приглашаем на праздник!\n' + text
   const copy = async (value: string) => {
     try {
       await navigator.clipboard.writeText(value)
-      setNotice(value === data.url ? 'Ссылка скопирована.' : 'Текст скопирован.')
+      setManual('')
+      setNotice(value === data.url ? 'Ссылка скопирована.' : invitation ? 'Приглашение скопировано. Вставьте его в сообщение близким.' : 'Текст скопирован.')
     } catch {
+      if (invitation) setManual(value)
       setNotice('Выделите текст выше и скопируйте вручную.')
     }
   }
@@ -52,10 +60,44 @@ export function PostcardActions({ data }: { data: PostcardData }) {
     try {
       if (file && navigator.canShare?.({ files: [file], text })) await navigator.share({ files: [file], text })
       else await navigator.share({ text })
+      setManual('')
       setNotice('')
     } catch (error) {
       if (!(error instanceof DOMException && error.name === 'AbortError')) await copy(text)
     }
+  }
+  if (invitation) {
+    const download = async (type: Format | 'png' | 'svg') => {
+      try {
+        if (type === 'png' || type === 'svg') save(await exportQr(data.url!, type), 'memoLy-qr.' + type)
+        else save(type === 'chat' && file ? file : await exportPostcard(data, type), 'memoLy-' + type + '.png')
+      } catch {
+        setNotice('Не удалось сохранить. Попробуйте ещё раз.')
+      }
+    }
+    return <section className="pc-actions wish-ready" aria-label="Готовое приглашение">
+      {invitation === 'ready' && <Postcard data={data}/>}
+      {invitation === 'ready' && text && <button className="pc-primary" type="button" disabled={!file && data !== failed} onClick={share}>
+        <Text variant="memoryButton">{file ? 'Отправить приглашение' : data === failed ? 'Отправить текст приглашения' : 'Готовим открытку…'}</Text>
+      </button>}
+      {manual && <textarea readOnly aria-label="Скопируйте приглашение" onFocus={e => e.currentTarget.select()} value={manual}/>}
+      {notice && <Text role="status" variant="bodySm">{notice}</Text>}
+      {invitation === 'options' && <section className="wish-fields">
+        {text && data.url && <>
+          <button type="button" onClick={() => copy(data.url!)}><Text variant="memoryButton">Скопировать ссылку</Text></button>
+          <button type="button" onClick={() => void download('chat')}><Text variant="memoryButton">Сохранить открытку</Text></button>
+          <label><Text variant="memoryMeta">Ещё варианты</Text>
+            <select value="" onChange={e => void download(e.target.value as Format | 'png' | 'svg')}>
+              <option value="" disabled>Сохранить для печати или истории</option>
+              <option value="story">Для истории</option>
+              <option value="a5">Для печати на листе А5</option>
+              <option value="png">Код приглашения для фото</option>
+              <option value="svg">Код приглашения для типографии</option>
+            </select>
+          </label>
+        </>}
+      </section>}
+    </section>
   }
   return <section className="pc-actions" aria-label="Готовая открытка">
     <label>

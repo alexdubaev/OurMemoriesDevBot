@@ -90,8 +90,13 @@ export type Birthday = { date: string; age: number }
 export function nextBirthday(birthDate?: string | null, timeZone?: string): Birthday | undefined {
   if (!birthDate) return
   const today = new Date().toLocaleDateString('sv-SE', { timeZone })
-  const birthday = birthDate.slice(5, 10)
-  const year = Number(today.slice(0, 4)) + Number(today.slice(5) > birthday)
-  const date = year + '-' + birthday
-  return { date: new Date(date).toISOString().slice(0, 10), age: year - Number(birthDate.slice(0, 4)) }
+  const born = new Date(birthDate)
+  const anniversary = (year: number) => {
+    const month = born.getUTCMonth()
+    const day = Math.min(born.getUTCDate(), new Date(Date.UTC(year, month + 1, 0)).getUTCDate())
+    return new Date(Date.UTC(year, month, day)).toISOString().slice(0, 10)
+  }
+  let year = Math.max(Number(today.slice(0, 4)), born.getUTCFullYear() + 1)
+  if (anniversary(year) < today) year++
+  return { date: anniversary(year), age: year - born.getUTCFullYear() }
 }

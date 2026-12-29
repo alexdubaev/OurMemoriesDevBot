@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { GiftEventAction, GiftEventCard, GiftPriority } from '@web-app-demo/contracts'
 import { Typography as Text } from '@/components/typography'
 import { WebpIcon } from '@/components/WebpIcon'
@@ -19,8 +19,8 @@ const designCount = options.reduce((total, option) => total + option.count, 0)
 function OccasionPicker({ current, onChoose, back, suspended }: {
   current?: Occasion; onChoose: (choice: Occasion) => void; back: () => void; suspended: boolean
 }) {
-  return <PostcardScreen title="Выберите событие" className="wish-occasions" back={back} suspended={suspended} actions={null}>
-    <Text as="p" variant="memoryCaption" tone="muted">Для любого события можно выбрать один из {designCount} дизайнов.</Text>
+  return <PostcardScreen title="Какой праздник?" className="wish-occasions" back={back} suspended={suspended} actions={null}>
+    <Text as="p" variant="memoryCaption" tone="muted">Выберите повод, а потом один из {designCount} дизайнов.</Text>
     {options.map(({ value, cover }) => <button key={value} type="button" className="wish-occasion"
       aria-pressed={current === value} onClick={() => onChoose(value)}>
       <img src={postcardArtworkUrl(cover, true)} alt="" width={56} height={70} />
@@ -39,17 +39,26 @@ export function EventEditor({ suspended, initial, birthdayShortcut, birthday, ch
 }) {
   const [picker, setPicker] = useState<'new' | 'change' | null>(initial || birthdayShortcut ? null : 'new')
   const [occasion, setOccasion] = useState<Occasion>(initial?.card.occasion ?? 'birthday')
-  const [data, setData] = useState<PostcardData>(() => initial ? postcard(
+  const [draft, setData] = useState<PostcardData>(() => initial ? postcard(
     { ...initial.card, photo: initial.photoConsent ? initial.card.photo : null },
     initial.active && initial.state === 'published' ? initial.token : null,
   ) : {
     templateId: 'birthday-1', title: childName || 'Приглашаем на праздник', occasion: occasions.birthday, message: '',
   })
+  const profileBirthday = source && occasion === 'birthday' && birthday
+  // Keep the original celebration when editing. Switching occasions must not leak birthday details.
+  const data = useMemo(() => profileBirthday ? {
+    ...draft,
+    date: initial?.card.occasion === 'birthday' ? initial.card.date : profileBirthday.date,
+    age: initial?.card.occasion === 'birthday' ? initial.card.age?.toString() : String(profileBirthday.age),
+  } : draft, [draft, initial, profileBirthday])
   const [timezone, setTimezone] = useState(initial?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
   const [confirmed, setConfirmed] = useState(false)
   // Older drafts may contain an owner-only copy. Preserve it without exposing it on unrelated edits.
   const [privatePhoto, setPrivatePhoto] = useState(initial && !initial.photoConsent ? initial.card.photo : null)
   const [selected, setSelected] = useState(() => new Map(initial?.items.map(item => [item.giftId, item.priority])))
+  const [changeZone, setChangeZone] = useState(false)
+  const [favorites, setFavorites] = useState(false)
   const [details, setDetails] = useState<{ data: PostcardData; timezone: string; confirmed: boolean }>()
   const [choices, setChoices] = useState<typeof selected>()
   const alreadyAdded = useRef(added)
@@ -66,14 +75,20 @@ export function EventEditor({ suspended, initial, birthdayShortcut, birthday, ch
     setChoices(next)
   }
   let error = ''
-  if (!data.occasion?.trim()) error = 'Укажите повод в разделе «Текст и дата».'
-  else if (!data.title.trim() || !data.date) error = !data.title.trim() ? 'Добавьте заголовок в «Текст и дата».' : 'Укажите дату в «Текст и дата».'
+  if (!data.occasion?.trim()) error = 'Добавьте повод на открытку.'
+  else if (!data.title.trim() || !data.date) error = !data.title.trim() ? 'Подпишите открытку.' : 'Добавьте дату праздника на открытку.'
   else if (data.age && (!/^\d{1,3}$/.test(data.age) || Number(data.age) > 150)) error = 'Укажите возраст от 0 до 150 лет или оставьте поле пустым.'
-  else if (!source && !initial && !confirmed) error = 'Подтвердите часовой пояс.'
+  else if (!source && !initial && !confirmed) error = 'Проверьте местное время в «Подписать открытку».'
   if (!source) {
     if (!timezone.trim()) error = 'Укажите часовой пояс.'
     try { new Intl.DateTimeFormat('ru', { timeZone: timezone }) } catch { error = 'Проверьте часовой пояс, например Europe/Moscow.' }
   }
+  function localTime(zone: string) {
+    try {
+      return new Date().toLocaleTimeString('ru-RU', { timeZone: zone, hour: '2-digit', minute: '2-digit' })
+    } catch { return '' }
+  }
+
   function submit(publish: boolean) {
     if (error || busy || (publish && !selected.size)) return
     save({
@@ -88,12 +103,13 @@ export function EventEditor({ suspended, initial, birthdayShortcut, birthday, ch
   function chooseOccasion(value: Occasion) {
     if (value !== occasion) {
       setOccasion(value)
-      setData({ ...data, templateId: series[value] + '-1', occasion: value === 'other' ? '' : occasions[value] })
+      const resetBirthday = profileBirthday || (source && value === 'birthday' && birthday)
+      setData({ ...data, ...(resetBirthday && { age: undefined, date: undefined }), templateId: series[value] + '-1', occasion: value === 'other' ? '' : occasions[value] })
     }
     setPicker(null)
   }
   if (picker === 'new') return <OccasionPicker suspended={suspended} back={onCancel} onChoose={chooseOccasion}/>
-  return <PostcardScreen title={initial ? 'Изменить событие' : 'Новое событие'} className="wish-compose"
+  return <PostcardScreen title={initial ? 'Изменить приглашение' : 'Новое приглашение'} className="wish-compose"
     heading={<button type="button" className="wish-switch" disabled={busy} onClick={() => setPicker('change')}>
       <Text as="span" variant="memoryBodyMedium">{occasions[occasion]}</Text>
       <Text as="span" variant="memoryCaption">Сменить</Text>
@@ -101,9 +117,9 @@ export function EventEditor({ suspended, initial, birthdayShortcut, birthday, ch
     suspended={suspended} back={() => { if (!busy) onCancel() }} actions={<>
       {(error || issue) && <Text role={issue ? 'alert' : 'status'} variant="memoryCaption">{issue || error}</Text>}
       <div className="wish-save">
-        {initial?.state !== 'published' && <Button disabled={!!error || busy} onClick={() => submit(false)}>Сохранить черновик</Button>}
+        {initial?.state !== 'published' && <Button kind="link" disabled={!!error || busy} onClick={() => submit(false)}>В черновики</Button>}
         <Button kind="primary" disabled={!!error || !selected.size || busy} onClick={() => submit(true)}>
-          {initial?.state === 'published' ? 'Сохранить изменения' : 'Опубликовать'}
+          {initial?.state === 'published' ? 'Сохранить изменения' : 'Создать приглашение'}
         </Button>
       </div>
     </>}>
@@ -111,13 +127,13 @@ export function EventEditor({ suspended, initial, birthdayShortcut, birthday, ch
       onPhotoChange={photo => { setPrivatePhoto(null); setData({ ...data, photo }) }}
       onDetails={() => setDetails({ data, confirmed, timezone })}
       library={source ? props => <FamilyPhotoPicker source={source} {...props}/> : undefined}/>
-    <Button disabled={busy} onClick={() => setChoices(new Map(selected))}>
+    <Button disabled={busy} onClick={() => { setFavorites(false); setChoices(new Map(selected)) }}>
       {selected.size ? 'Желания · ' + selected.size : 'Выбрать желания'}
     </Button>
-    <Text variant="memoryCaption">Гости увидят открытку и выбранные желания. Ссылку можно переслать{data.photo ? ', а фото сохранить' : ''}.</Text>
+    <Text variant="memoryCaption">{data.photo ? 'Гости увидят выбранные подарки и смогут сохранить фото.' : 'Гости увидят только те подарки, которые вы выберете.'}</Text>
     {picker === 'change' && <OccasionPicker suspended={suspended} current={occasion}
       back={() => setPicker(null)} onChoose={chooseOccasion}/>}
-    {details && <PostcardScreen title="Текст и дата" className="wish-details" back={() => setDetails(undefined)}
+    {details && <PostcardScreen title="Подписать открытку" className="wish-details" back={() => setDetails(undefined)}
       actions={<Button kind="primary" onClick={() => {
         setData(details.data)
         setTimezone(details.timezone)
@@ -126,18 +142,14 @@ export function EventEditor({ suspended, initial, birthdayShortcut, birthday, ch
       }}>Готово</Button>}>
       <Postcard data={details.data}/>
       <div className="wish-fields">
-        {occasion === 'birthday' && birthday && <>
-          <div className="gift-card-actions">
-            <Button onClick={() => setDetails({ ...details, data: { ...details.data, date: birthday.date } })}>Дата · {new Date(birthday.date).toLocaleDateString('ru-RU', { timeZone: 'UTC' })}</Button>
-            <Button onClick={() => setDetails({ ...details, data: { ...details.data, age: String(birthday.age) } })}>Возраст · {birthday.age}</Button>
-          </div>
-        </>}
-        <PostcardFields data={details.data} onChange={next => setDetails({ ...details, data: next })}/>
+        <PostcardFields invitation={{ profileBirthday: !!profileBirthday, custom: occasion === 'other', family: !!source }}
+          data={details.data} onChange={next => setDetails({ ...details, data: next })}/>
         {!source && !initial && <>
-          <Field value={details.timezone} maxLength={80}
-            onChange={event => setDetails({ ...details, timezone: event.target.value, confirmed: false })}>Часовой пояс</Field>
-          <Check checked={details.confirmed} disabled={!details.timezone}
-            onChange={event => setDetails({ ...details, confirmed: event.target.checked })}>Подтверждаю часовой пояс</Check>
+          <Check checked={details.confirmed} disabled={!localTime(details.timezone)}
+            onChange={event => setDetails({ ...details, confirmed: event.target.checked })}>У меня сейчас {localTime(details.timezone)}</Check>
+          <Button kind="link" aria-expanded={changeZone} onClick={() => setChangeZone(!changeZone)}>Изменить часовой пояс</Button>
+          {changeZone && <Field value={details.timezone} maxLength={80}
+            onChange={event => setDetails({ ...details, timezone: event.target.value, confirmed: false })}>Часовой пояс</Field>}
         </>}
       </div>
     </PostcardScreen>}
@@ -146,15 +158,18 @@ export function EventEditor({ suspended, initial, birthdayShortcut, birthday, ch
     }>
       <div className="wish-fields">
         <Button onClick={() => { setSelected(choices); setChoices(undefined); onCreate() }} disabled={busy}>Добавить новое желание</Button>
-        <Text variant="memoryCaption">Приоритет меняется только для этого события. Снятые желания останутся в общем списке.</Text>
+        <Text variant="memoryCaption">Выберите подарки для гостей. В основном списке останутся все желания.</Text>
         {gifts.map(item => <div key={item.id} className="wish-choice">
           <Check disabled={busy || (item.status === 'gifted' && !choices.has(item.id))} checked={choices.has(item.id)}
             onChange={event => select(item.id, event.target.checked ? null : undefined)}>{item.title}</Check>
           <Text variant="memoryCaption">{[item.price, item.status === 'gifted' ? 'Подарено' : new URL(item.url).hostname].filter(Boolean).join(' · ')}</Text>
-          {choices.has(item.id) && <PriorityPicker value={choices.get(item.id) ?? null} disabled={busy}
+          {favorites && choices.has(item.id) && <PriorityPicker value={choices.get(item.id) ?? null} disabled={busy}
             onChange={value => select(item.id, value)} inherit={() => select(item.id, null)}/>}
         </div>)}
         {more && <Button disabled={busy} onClick={onMore}>Показать ещё</Button>}
+        {!!choices.size && <Button kind="link" aria-expanded={favorites} onClick={() => setFavorites(!favorites)}>
+          {favorites ? 'Скрыть отметки' : 'Отметить любимые подарки'}
+        </Button>}
         {issue && <Text role="alert" variant="memoryBody">{issue}</Text>}
       </div>
     </PostcardScreen>}

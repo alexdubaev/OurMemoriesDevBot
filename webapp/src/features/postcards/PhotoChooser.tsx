@@ -12,7 +12,7 @@ function Library({ render, ...props }: PhotoLibraryProps & { render: NonNullable
   return render(props)
 }
 
-export function PhotoChooser({ data, library, onChange, onPhotoChange, onPickFamilyPhoto }: PostcardEditorProps) {
+export function PhotoChooser({ data, onDetails, library, onChange, onPhotoChange, onPickFamilyPhoto }: PostcardEditorProps) {
   const [open, setOpen] = useState(false)
   const [page, setPage] = useState<{ title: string; back: () => void }>()
   const [original, setOriginal] = useState<{ file: Blob; crop?: Crop; preview: string }>()
@@ -66,7 +66,7 @@ export function PhotoChooser({ data, library, onChange, onPhotoChange, onPickFam
   </button>
   return <>
     <button type="button" onClick={() => setOpen(true)}>
-      <WebpIcon name="photo" decorative/><Text variant="memoryButton">Фото</Text>
+      <WebpIcon name="photo" decorative size={onDetails ? 18 : 24}/><Text variant="memoryButton">Фото</Text>
     </button>
     {open && <PostcardScreen title={file ? 'Кадр для открытки' : page?.title ?? 'Выберите фото'} className="pc-photo"
       back={file ? reset : page?.back ?? close} actions={file ? <>

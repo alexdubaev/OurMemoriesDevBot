@@ -15,7 +15,7 @@ export function PurchaseEditor({ gift, canEdit, busy, issue, change }: {
   const [editing, setEditing] = useState(false)
   const [confirmation, setConfirmation] = useState<Command>()
   const [priority, setPriority] = useState(gift.basePriority)
-  const [together, setTogether] = useState(!!plan)
+  const [together, setTogether] = useState(!!plan || !!gift.familyGift)
   const [target, setTarget] = useState(plan ? rubles(plan.target) : '')
   const [organizer, setOrganizer] = useState(plan?.organizer ?? gift.familyGift?.createdBy.name ?? 'Создатель списка')
   const [contact, setContact] = useState(plan?.contact ?? '')
@@ -36,10 +36,10 @@ export function PurchaseEditor({ gift, canEdit, busy, issue, change }: {
       </div>)}
     </div>}
     {canEdit && !finished && (editing ? <div className="wish-fields">
-      <PriorityPicker value={priority} onChange={setPriority} disabled={busy}/>
+      {!gift.familyGift && <PriorityPicker value={priority} onChange={setPriority} disabled={busy}/>}
       <Check checked={together} disabled={busy || locked} onChange={e => setTogether(e.target.checked)}>Можно подарить вместе</Check>
       {together && <>
-        <Field disabled={busy || locked} inputMode="decimal" maxLength={13} value={target} onChange={e => setTarget(e.target.value)}>Цель, ₽</Field>
+        <Field disabled={busy || locked} inputMode="decimal" maxLength={13} value={target} onChange={e => setTarget(e.target.value)}>Стоимость подарка, ₽</Field>
         {!amount && <Text variant="memoryCaption">Укажите положительную сумму с точностью до копейки.</Text>}
         {locked && <Text variant="memoryCaption">Цель закреплена. Чтобы изменить её, сначала согласуйте с участниками отмену каждой доли.</Text>}
         <Field maxLength={80} value={organizer} onChange={e => setOrganizer(e.target.value)}>Кто организует покупку</Field>
@@ -56,7 +56,7 @@ export function PurchaseEditor({ gift, canEdit, busy, issue, change }: {
         {together ? 'Подтвердить цель' : 'Сохранить настройки'}
       </Button>
       <Button disabled={busy} onClick={() => setEditing(false)}>Отмена</Button>
-    </div> : <Button kind="link" disabled={busy} onClick={() => setEditing(true)}>{plan ? 'Настроить покупку' : 'Приоритет и совместная покупка'}</Button>)}
+    </div> : <Button data-purchase-options kind="link" disabled={busy} onClick={() => setEditing(true)}>{plan ? 'Изменить условия' : 'Подарить вместе'}</Button>)}
     {canEdit && !confirmation && ((status === 'taken' && pledges.length > 0) || status === 'purchased') && <Button kind="primary" disabled={busy}
       onClick={() => setConfirmation({ action: status === 'purchased' ? 'gift' : 'purchase' })}>{status === 'purchased' ? 'Подарено' : 'Куплено'}</Button>}
     {confirmation && <div className="wish-fields">
