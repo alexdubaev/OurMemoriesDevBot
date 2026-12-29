@@ -113,36 +113,3 @@ export type Avatar = z.infer<typeof avatarSchema>
 export type AvatarResponse = z.infer<typeof avatarResponseSchema>
 export type UpdateAvatarCropRequest = z.infer<typeof updateAvatarCropRequestSchema>
 export type { AvatarCrop }
-
-export const avatarDelegationTargetSchema = z.object({
-  familyId: z.uuid().toLowerCase(),
-  memberId: z.uuid().toLowerCase(),
-  ownerId: z.uuid().toLowerCase(),
-}).strict()
-
-const delegationRevision = z.string().regex(/^[a-f0-9]{64}$/)
-export const avatarDelegationSchema = z.object({
-  granted: z.boolean(),
-  revision: delegationRevision,
-  avatar: z.object({
-    id: z.uuid(),
-    updatedAt: z.string().datetime(),
-    avatarCrop: avatarCropSchema.nullable(),
-  }).strict().nullable(),
-}).strict()
-
-export const changeAvatarDelegationSchema = avatarDelegationTargetSchema.extend({
-  revision: delegationRevision,
-  granted: z.boolean(),
-})
-
-export type AvatarDelegationTarget = z.infer<typeof avatarDelegationTargetSchema>
-export type AvatarDelegation = z.infer<typeof avatarDelegationSchema>
-export type ChangeAvatarDelegation = z.infer<typeof changeAvatarDelegationSchema>
-
-export const delegatedAvatarEditSchema = avatarDelegationTargetSchema.extend({
-  revision: delegationRevision,
-  expected: z.object({ id: z.uuid(), updatedAt: z.string().datetime() }).strict().nullable(),
-  avatarCrop: avatarCropSchema,
-})
-export type DelegatedAvatarEdit = z.infer<typeof delegatedAvatarEditSchema>

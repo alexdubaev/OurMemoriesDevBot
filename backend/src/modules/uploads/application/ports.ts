@@ -1,4 +1,4 @@
-import type { AvatarContentType, AvatarDelegation, AvatarDelegationTarget, ChangeAvatarDelegation, DelegatedAvatarEdit } from '@web-app-demo/contracts'
+import type { AvatarContentType } from '@web-app-demo/contracts'
 
 import type { PrivateStorage } from '../../../storage/port'
 import type { AvatarCrop } from '@web-app-demo/contracts'
@@ -11,14 +11,6 @@ import type { AvatarCrop } from '@web-app-demo/contracts'
  * renaming. The architecture check allows this because the port carries no SDK types.
  */
 export type { PrivateStorage }
-
-type Actor = { id: string; sessionId: string }
-export interface AvatarDelegationPort {
-  status(actor: Actor, target: AvatarDelegationTarget): Promise<AvatarDelegation>
-  change(actor: Actor, request: ChangeAvatarDelegation): Promise<AvatarDelegation>
-  crop(actor: Actor, request: DelegatedAvatarEdit): Promise<AvatarDelegation>
-  replace(actor: Actor, request: DelegatedAvatarEdit, file: Blob, type: AvatarContentType): Promise<AvatarDelegation>
-}
 
 export type AvatarState = 'pending' | 'ready'
 

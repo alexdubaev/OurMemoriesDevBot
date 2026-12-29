@@ -1,11 +1,5 @@
 import {
   apiErrorSchema,
-  AVATAR_MAX_BYTES,
-  AVATAR_MIN_BYTES,
-  avatarContentTypeSchema,
-  delegatedAvatarEditSchema,
-  avatarDelegationTargetSchema,
-  changeAvatarDelegationSchema,
   avatarResponseSchema,
   avatarUploadParamsSchema,
   createAvatarUploadRequestSchema,
@@ -21,7 +15,6 @@ import { bodyLimit } from 'hono/body-limit'
 import { errorResponse, requestIdFrom, validationErrorHook } from '../../../http/errors'
 import type { AuthHttpEnv } from '../../auth'
 import type { AvatarsService } from '../application/avatars-service'
-import type { AvatarDelegationPort } from '../application/ports'
 import { executeUploads } from './errors'
 
 const errorContent = {
@@ -88,53 +81,12 @@ const deleteAvatarRoute = createRoute({
 type CreateUploadsRoutesOptions = {
   requireAuth: MiddlewareHandler<AuthHttpEnv>
   service: AvatarsService
-  delegations: AvatarDelegationPort
 }
 
-export function createUploadsRoutes({ requireAuth, service, delegations }: CreateUploadsRoutesOptions) {
+export function createUploadsRoutes({ requireAuth, service }: CreateUploadsRoutesOptions) {
   const routes = new OpenAPIHono<AuthHttpEnv>({ defaultHook: validationErrorHook })
 
   routes.use('*', requireAuth)
-
-  routes.post('/avatar/delegation', async (c) => {
-    const target = avatarDelegationTargetSchema.safeParse(await c.req.json().catch(() => null))
-    if (!target.success) return c.json(errorResponse('INVALID_INPUT', 'Проверьте данные участника', requestIdFrom(c)), 422)
-    return c.json(await executeUploads(() => delegations.status(c.var.user, target.data)))
-  })
-
-  routes.post('/avatar/delegation/permission', async (c) => {
-    const request = changeAvatarDelegationSchema.safeParse(await c.req.json().catch(() => null))
-    if (!request.success) return c.json(errorResponse('INVALID_INPUT', 'Проверьте данные участника', requestIdFrom(c)), 422)
-    return c.json(await executeUploads(() => delegations.change(c.var.user, request.data)))
-  })
-
-  routes.post('/avatar/delegation/crop', async (c) => {
-    const edit = delegatedAvatarEditSchema.safeParse(await c.req.json().catch(() => null))
-    if (!edit.success) return c.json(errorResponse('INVALID_INPUT', 'Проверьте фотографию профиля', requestIdFrom(c)), 422)
-    return c.json(await executeUploads(() => delegations.crop(c.var.user, edit.data)))
-  })
-
-  routes.post('/avatar/delegation/replace', bodyLimit({
-    maxSize: AVATAR_MAX_BYTES + 4096,
-    onError: (c) => c.json(errorResponse('PAYLOAD_TOO_LARGE', 'Фотография слишком большая', requestIdFrom(c)), 413),
-  }), async (c) => {
-    const form = await c.req.formData().catch(() => null)
-    const file = form?.get('photo')
-    const raw = form?.get('edit')
-    if (!(file instanceof Blob) || typeof raw !== 'string' || form?.getAll('photo').length !== 1 ||
-      form.getAll('edit').length !== 1 || raw.length > 1024 || file.size < AVATAR_MIN_BYTES) {
-      return c.json(errorResponse('INVALID_INPUT', 'Проверьте фотографию профиля', requestIdFrom(c)), 422)
-    }
-    if (file.size > AVATAR_MAX_BYTES) {
-      return c.json(errorResponse('PAYLOAD_TOO_LARGE', 'Фотография слишком большая', requestIdFrom(c)), 413)
-    }
-    const type = avatarContentTypeSchema.safeParse(file.type)
-    let payload: unknown
-    try { payload = JSON.parse(raw) } catch { payload = null }
-    const edit = delegatedAvatarEditSchema.safeParse(payload)
-    if (!edit.success || !type.success) return c.json(errorResponse('INVALID_INPUT', 'Проверьте фотографию профиля', requestIdFrom(c)), 422)
-    return c.json(await executeUploads(() => delegations.replace(c.var.user, edit.data, file, type.data)))
-  })
 
   routes.post('/avatar/preview', bodyLimit({ maxSize: 20_128_768, onError: (c) => c.json(errorResponse('PAYLOAD_TOO_LARGE', 'Размер запроса превышает допустимый', requestIdFrom(c)), 413) }), async (c) => {
     const declared = c.req.header('content-type')?.toLowerCase() ?? ''
