@@ -24,7 +24,10 @@ export function PrivateCacheGate({ children, fallback }: PropsWithChildren<{ fal
     const previous = lastIdentity.current
     const generation = activatePrivateCacheIdentity(userId)
     lastIdentity.current = userId
-    if (previous && previous !== userId) void clearPrivateUserCache(previous)
+    if (previous && previous !== userId) {
+      // The identity has already changed. Storage may be blocked by another tab or browser policy.
+      void clearPrivateUserCache(previous).catch(() => undefined)
+    }
     if (!userId) {
       return
     }

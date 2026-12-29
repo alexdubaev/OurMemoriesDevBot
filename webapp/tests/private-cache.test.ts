@@ -36,6 +36,30 @@ afterEach(() => {
   }
 })
 
+test('identity change and family invalidation work without IndexedDB', async () => {
+  Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: undefined })
+  const client = new QueryClient()
+  const generation = activatePrivateCacheIdentity('old')
+  const path = `/api/v1/families/${familyId}/media/${mediaId}/content?variant=preview`
+  const invalidations: string[] = []
+  const unsubscribe = subscribePrivateCacheInvalidation((event) => invalidations.push(event.type))
+  try {
+    expect(await restorePrivateQueryCache(client, 'old', generation)).toBe(true)
+    allowPrivateFamilyCache('old', familyId, 1)
+    const image = new Response('fixture', { headers: { 'Content-Type': 'image/png' } })
+    expect(await cachePrivateImageResponse('old', path, image)).toBe(false)
+    await removePrivateFamilyCache(client, 'old', familyId)
+    activatePrivateCacheIdentity('next')
+    await clearPrivateUserCache('old')
+    expect(invalidations).toEqual(['family', 'identity', 'user'])
+    expect(await readPrivateImage('next', path)).toBeNull()
+  } finally {
+    unsubscribe()
+    client.clear()
+    activatePrivateCacheIdentity(null)
+  }
+})
+
 test('late IndexedDB open closes its connection after the bounded open has failed', async () => {
   await withControlledTimers(async (clock) => {
   let request!: IDBOpenDBRequest
