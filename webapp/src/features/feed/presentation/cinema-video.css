@@ -41,6 +41,7 @@ html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed .feed-section
     .memoly-mixed-viewport { max-height: calc(var(--cinema-video-height) - 44px); }
     .memoly-mixed-dots { width: 100%; justify-content: safe center; }
     .memoly-mixed-slide { background: var(--cinema-video-matte); }
+    .memoly-mixed-slide[data-media-kind='video'] { background: var(--cinema-bg); }
     .memoly-mixed-slide-poster > button, .ml-media-button,
     .memoly-private-video-v2-frame, .memoly-private-video-v2-poster, .memoly-video-viewer-v2-frame {
       background: transparent;
@@ -50,6 +51,29 @@ html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed .feed-section
       bottom: auto;
     }
   }
+
+  /* Match the photo fades to the contained clip, including a letterboxed
+     slide. Leave the player controls and the fullscreen image untouched. */
+  :where(.memoly-private-video-v2-frame, .memoly-video-viewer-v2-frame,
+      .memoly-mixed-slide-poster > button, button:has([data-slot='telegram-video-play-control'])):not(:fullscreen)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    margin-block: auto;
+    width: 100%;
+    max-height: 100%;
+    aspect-ratio: var(--cinema-video-aspect, auto);
+    z-index: 1;
+    pointer-events: none;
+    /* Cover fractional-pixel rounding at the edges of a centred poster. */
+    box-shadow: 0 0 0 1px var(--cinema-bg);
+    background:
+      linear-gradient(to top, transparent, var(--cinema-bg) 97%) top / 100% min(18%, 64px) no-repeat,
+      linear-gradient(transparent, var(--cinema-bg) 97%) bottom / 100% min(32%, 160px) no-repeat;
+  }
+  /* MAX paints the video at 10 and its play button at 20. */
+  .memoly-video-viewer-v2-frame:not(:fullscreen)::after { z-index: 11; }
+  .memoly-carousel-video-play { z-index: 2; }
 
   .memoly-video-playback-controls {
     background: linear-gradient(transparent, color-mix(in srgb, var(--cinema-scrim) 65%, transparent));

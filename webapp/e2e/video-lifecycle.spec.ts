@@ -21,6 +21,17 @@ test('Cinema singles keep the entire MP4 frame under the header and through play
     const first = page.locator('.memory-card').first()
     const video = first.locator('video')
     await expect(video).toBeVisible()
+    if (orientation === 'portrait') {
+      // The leading video and the following photo share a calendar day.
+      const dates = page.locator('.memory-card > .date-heading')
+      await expect(dates).toHaveCount(await page.locator('.memory-card').count())
+      await expect(dates.nth(1)).toHaveText(await dates.first().innerText())
+    }
+    const fade = () => video.evaluate(v => {
+      const style = getComputedStyle(v.parentElement!, '::after')
+      return style.pointerEvents === 'none' && style.backgroundImage.match(/linear-gradient/g)?.length === 2
+    })
+    expect(await fade()).toBe(true)
     const poster = first.locator('[data-slot="private-video-poster"] img')
     await expect.poll(() => poster.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight])).toEqual([width, height])
     const rect = await poster.boundingBox()
@@ -33,6 +44,7 @@ test('Cinema singles keep the entire MP4 frame under the header and through play
     await page.getByRole('button', { name: /Редактировать профиль ребёнка/ }).click({ trial: true })
     await first.getByRole('button', { name: 'Воспроизвести видео' }).click()
     await expect.poll(() => video.evaluate((v: HTMLVideoElement) => [v.videoWidth, v.videoHeight, v.paused])).toEqual([width, height, false])
+    expect(await fade()).toBe(true)
     await first.getByRole('button', { name: 'Поставить видео на паузу' }).click()
     expect(await video.boundingBox()).toEqual(rect)
     expect(await video.evaluate(v => getComputedStyle(v).objectFit)).toBe('contain')
@@ -40,6 +52,7 @@ test('Cinema singles keep the entire MP4 frame under the header and through play
     await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(1.2)
     await first.getByRole('button', { name: 'На весь экран' }).click()
     await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true)
+    expect(await fade()).toBe(false)
     await page.evaluate(() => document.exitFullscreen())
     await expect.poll(() => video.boundingBox()).toEqual(rect)
   }

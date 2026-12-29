@@ -27,6 +27,7 @@ test('Cinema keeps each photo edge to edge, including the next slide and stale i
     if (await welcome.isVisible()) await welcome.click()
     await expect(cards).toHaveCount(6)
     await expect(page.locator('.astryx-feed-identity')).toHaveCount(1)
+    await expect(page.locator('.astryx-feed-identity')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     const checkFrame = async (position: number, slide = 1) => {
       const row = cards.nth(position)
       if (position) await row.evaluate(element => element.scrollIntoView({ block: 'start' }))
