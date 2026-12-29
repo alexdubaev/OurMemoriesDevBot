@@ -64,12 +64,24 @@ test('Cinema keeps each photo edge to edge, including the next slide and stale i
       await checkFrame(0, target)
       expect(await anchors()).toEqual(before)
     }
-    for (let position = 1; position < 6; position++) await checkFrame(position)
+    const header = await headerGeometry(page, '.astryx-feed-identity')
+    for (let position = 1; position < 6; position++) {
+      await checkFrame(position)
+      expect(await headerGeometry(page, '.astryx-feed-identity')).toEqual(header)
+    }
+    const menu = page.getByRole('button', { name: 'Меню memoLy' })
+    await expect(menu).toBeInViewport()
+    await menu.click()
+    await expect(page.getByRole('menuitem', { name: 'Даты' })).toBeVisible()
+    await page.keyboard.press('Escape')
     await cards.first().evaluate(element => element.scrollIntoView({ block: 'start' }))
     await expect(avatar).toBeInViewport()
     expect(await avatarRequestCount(page)).toBe(requests)
     await expect(avatar).toHaveAttribute('src', url!)
     expect(await avatarDecodeCount(page, url!)).toBe(decodes)
+    await cards.last().evaluate(element => element.scrollIntoView({ block: 'start' }))
+    await avatar.click()
+    await expect(page.getByLabel('Имя ребёнка')).toHaveValue('Алиса')
   }
 })
 
