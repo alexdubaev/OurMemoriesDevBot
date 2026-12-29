@@ -14,7 +14,7 @@ import type { MaxDownloadedMedia, MaxVideoStream } from './media-download'
 import { MaxMediaDownloadError } from './media-download'
 import { expireMaxTarget, resolveMaxTarget } from './source-target'
 import { savedFamilyText } from '../../../bot-family-target'
-import { assertMaxForwardBinding } from './forward-import'
+import { familyForMaxPublication } from './forward-import'
 import { MAX_DIRECT_VIDEO_MAX_BYTES } from '@web-app-demo/contracts'
 import { selectMaxVideoRendition } from './video-rendition'
 import { normalizeVideoDurationMs } from '../application/video-policy'
@@ -97,8 +97,7 @@ export function createMaxImageProcessor(options: {
         occurredAt: new Date(input.event.occurredAt), sourcePublishedAt: new Date(input.event.occurredAt), mediaIds,
         ...(policy.kind === 'mixed-media' ? { mediaPositions, externalVideoPositions: videoReferences.map(({ position }) => position) } : {}),
       }, async (tx, memoryId) => {
-        if (input.verifiedChannelId !== undefined) await assertMaxForwardBinding(tx, admission.familyId, input.verifiedChannelId, input.event.isChannel === true)
-        const family = await tx.family.findUniqueOrThrow({ where: { id: admission.familyId }, select: { name: true } })
+        const family = await familyForMaxPublication(tx, admission.familyId, input.event, input.verifiedChannelId)
         await assertSourcePublicationTransition(tx, source.id)
         await tx.maxSource.update({ where: { id: source.id }, data: { status: 'published', memoryId,
           userId: admission.userId, familyId: admission.familyId, childId: admission.childId } })

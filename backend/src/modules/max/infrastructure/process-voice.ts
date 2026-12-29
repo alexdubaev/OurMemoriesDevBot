@@ -11,7 +11,7 @@ import { MaxProviderError } from './max-api'
 import { expireMaxTarget, resolveMaxTarget } from './source-target'
 import { savedFamilyText } from '../../../bot-family-target'
 import { claimMaxSourceAttachment, assertSourcePublicationTransition, waitForMaxAttachmentPoll } from './process-image'
-import { assertMaxForwardBinding } from './forward-import'
+import { familyForMaxPublication } from './forward-import'
 
 const deniedText = 'Не удалось сохранить это сообщение в memoLy.'
 const attachmentWaitTimeoutMs = 30_000
@@ -61,8 +61,7 @@ export function createMaxVoiceProcessor(options: {
         id: source.plannedMemoryId, kind: 'voice', body: input.event.text ?? '',
         occurredAt: new Date(input.event.occurredAt), sourcePublishedAt: new Date(input.event.occurredAt), mediaIds: [mediaId],
       }, async (tx, memoryId) => {
-        if (input.verifiedChannelId !== undefined) await assertMaxForwardBinding(tx, admission.familyId, input.verifiedChannelId, input.event.isChannel === true)
-        const family = await tx.family.findUniqueOrThrow({ where: { id: admission.familyId }, select: { name: true } })
+        const family = await familyForMaxPublication(tx, admission.familyId, input.event, input.verifiedChannelId)
         await assertSourcePublicationTransition(tx, source.id)
         await tx.maxSource.update({ where: { id: source.id }, data: {
           status: 'published', memoryId, userId: admission.userId, familyId: admission.familyId, childId: admission.childId,

@@ -48,6 +48,29 @@ export function reportMaxForwardDiagnostic(
   console.warn('MAX forward import failed', { stage, category, ...ids })
 }
 
+/** Called inside the publisher transaction, with the active family row already locked. */
+export async function familyForMaxPublication(
+  tx: PrismaTransactionClient,
+  familyId: string,
+  event: Extract<MaxInboundEvent, { kind: 'message_created' }>,
+  verifiedChannelId?: bigint,
+) {
+  if (verifiedChannelId !== undefined) {
+    await assertMaxForwardBinding(tx, familyId, verifiedChannelId, event.isChannel === true)
+  }
+  const family = await tx.family.findUniqueOrThrow({ where: { id: familyId }, select: { name: true, maxBackupChatId: true } })
+  // Direct channel posts have no forwarded envelope. Recheck the live routing
+  // condition after provider I/O, without retargeting the in-flight source.
+  if (event.isChannel && family.maxBackupChatId !== BigInt(event.recipientId)) throw unavailableBinding()
+  return family
+}
+
+function unavailableBinding() {
+  const error = new Error('MAX forward channel binding is unavailable')
+  error.name = 'FamilyFailure'
+  return Object.assign(error, { kind: 'forbidden' })
+}
+
 export async function assertMaxForwardBinding(
   tx: Pick<PrismaTransactionClient, '$queryRaw' | 'maxChannelBinding' | 'family'>,
   familyId: string,
@@ -58,10 +81,7 @@ export async function assertMaxForwardBinding(
   const binding = await tx.maxChannelBinding.findUnique({ where: { chatId: channelId }, select: { familyId: true, state: true } })
   const selected = !live || await tx.family.findFirst({ where: { id: familyId, status: 'active', maxBackupChatId: channelId }, select: { id: true } })
   if (!binding || binding.familyId !== familyId || !(live ? binding.state === 'connected' : acceptedBindingStates.includes(binding.state)) || !selected) {
-    const error = new Error('MAX forward channel binding is unavailable')
-    error.name = 'FamilyFailure'
-    Object.assign(error, { kind: 'forbidden' })
-    throw error
+    throw unavailableBinding()
   }
 }
 
