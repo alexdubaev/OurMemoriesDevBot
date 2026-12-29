@@ -90,7 +90,7 @@ html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed {
   .feed-section { container-type: inline-size; }
   .feed-section .memory-card {
     display: grid;
-    grid-template-columns: fit-content(44%) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     align-items: center;
     padding: 0;
     margin-bottom: 24px;
@@ -130,15 +130,13 @@ html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed {
     line-height: 1.4;
     font-weight: 600;
     color: var(--cinema-muted);
-    margin: 0 12px 0 var(--feed-start);
+    margin: 0;
   }
   .date-heading::after { display: none; }
   .memory-header {
     min-height: 48px;
-    grid-column: 2;
-    padding: 0 var(--feed-end) 0 0;
+    padding: 0 var(--feed-end) 0 var(--feed-start);
   }
-  .memory-card:not(:has(.date-heading)) > .memory-header { grid-column: 1 / -1; padding-inline-start: var(--feed-start); }
   .author-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
   .author-name, .author-time { font-size: var(--cinema-caption); }
   .author-name { font-weight: 700; overflow-wrap: anywhere; }
@@ -248,7 +246,7 @@ html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed .feed-section
   .memoly-mixed-viewport { position: relative; }
   .memory-card:has(.memoly-mixed-carousel):not(:has([data-media-kind='video'])) {
     .memory-media-slot { margin-bottom: -32px; }
-    .memory-header, .date-heading { position: relative; z-index: 2; }
+    .memory-header { position: relative; z-index: 2; }
     .memoly-mixed-controls {
       position: absolute;
       inset: auto 0 32px;
@@ -262,14 +260,6 @@ html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed .feed-section
     .memoly-mixed-count { bottom: 42px; }
   }
 
-}
-@container (max-width: 23rem) {
-  html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed .feed-section .memory-card {
-    grid-template-columns: minmax(0, 1fr);
-    .date-heading { margin-top: 12px; }
-    .author-meta { flex-wrap: wrap; }
-    .memory-header { grid-column: 1; padding-inline-start: var(--feed-start); }
-  }
 }
 html[data-cinema] .cinema-feed-menu { min-width: min(15rem, 90vw); padding: 8px; border-radius: var(--cinema-cover-radius); }
 /* Пока меню смонтировано, оно перехватывает Escape у открывшейся панели. */
