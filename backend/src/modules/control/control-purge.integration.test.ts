@@ -26,6 +26,7 @@ const maxSourceInboxId = '79500000-0000-4000-8000-000000000003'
 const telegramInboxId = '79500000-0000-4000-8000-000000000004'
 const maxSourceEventKey = 'control-purge-owned-max-source-event'
 const channelChatId = 7950000001n
+const pendingChallengeId = 'control-purge-pending-challenge'
 const epoch = new Date('2030-01-01T00:00:00.000Z')
 let root = ''
 const storage = () => new FilesystemPrivateStorage({
@@ -58,6 +59,7 @@ async function clean() {
   await prisma.maxOutgoingResponse.deleteMany({ where: { inboxId: channelInboxId } })
   await prisma.maxChannelDecision.deleteMany({ where: { id: channelDecisionId } })
   await prisma.maxInbox.deleteMany({ where: { id: channelInboxId } })
+  await prisma.browserLoginChallenge.deleteMany({ where: { id: pendingChallengeId } })
   await prisma.userAvatar.deleteMany()
   await prisma.mediaAsset.deleteMany()
   await prisma.family.deleteMany()
@@ -545,7 +547,7 @@ describe('Control bounded deletion maintenance', () => {
     await prisma.controlUserDeletion.deleteMany({ where: { targetUserId: targetId } })
     await prisma.user.update({ where: { id: targetId }, data: { controlState: 'active' } })
     await prisma.browserLoginChallenge.create({ data: {
-      id: 'control-purge-pending-challenge', verifierHash: 'a'.repeat(64), displayCodeHash: 'b'.repeat(64),
+      id: pendingChallengeId, verifierHash: 'a'.repeat(64), displayCodeHash: 'b'.repeat(64),
       expiresAt: new Date(epoch.getTime() + 60_000),
     } })
     const preview = await previewUserDeletion(prisma, targetId, [actorId])
@@ -554,11 +556,11 @@ describe('Control bounded deletion maintenance', () => {
       fingerprint: preview.fingerprint, confirmation: targetId,
     })
     await expect(Promise.resolve(prisma.browserLoginChallenge.update({
-      where: { id: 'control-purge-pending-challenge' }, data: { state: 'approved', approvedUserId: targetId },
+      where: { id: pendingChallengeId }, data: { state: 'approved', approvedUserId: targetId },
     }))).rejects.toBeDefined()
     await restoreControlUser(prisma, {
       actorId, targetId, protectedIds: [actorId], key: '79400000-0000-4000-8000-000000000002', deletionId: trashed.deletionId,
     })
-    expect(await prisma.browserLoginChallenge.findUniqueOrThrow({ where: { id: 'control-purge-pending-challenge' } })).toMatchObject({ state: 'pending', approvedUserId: null })
+    expect(await prisma.browserLoginChallenge.findUniqueOrThrow({ where: { id: pendingChallengeId } })).toMatchObject({ state: 'pending', approvedUserId: null })
   })
 })
