@@ -60,6 +60,7 @@ export function bookFixture(params: URLSearchParams) {
   let fail = params.has('failSave')
   let conflict = params.has('conflict')
   let sourceConflict = params.has('sourceConflict')
+  let volumeAttempts = 0
   let refreshed = false
   let firstAlbum: string | undefined
   const pdf = crypto.randomUUID()
@@ -88,7 +89,11 @@ export function bookFixture(params: URLSearchParams) {
         }
       }
       if (!route && method === 'POST') {
-        createPhotoBookRequestSchema.parse(body)
+        const choice = createPhotoBookRequestSchema.parse(body)
+        if (params.has('volumeConflict') && choice.mode === 'explicit' && ++volumeAttempts === 2) {
+          refreshed = true
+          throw new ApiRequestError(409, 'CONFLICT', 'Некоторые фото больше недоступны. Проверьте книгу')
+        }
         if (sourceConflict) {
           sourceConflict = false; refreshed = true
           throw new ApiRequestError(409, 'CONFLICT', 'Некоторые фото больше недоступны. Проверьте книгу')

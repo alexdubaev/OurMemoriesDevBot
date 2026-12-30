@@ -119,6 +119,7 @@ export function CreateBook({ start, close, done, back, current, unavailable = cl
   const known = useRef(new Set(initialIds))
   const selectionChange = useRef<'range' | 'refresh'>('refresh')
   const submissions = useRef(new Map<string, string>())
+  const [completed, setCompleted] = useState<{ ids: string[]; book: PhotoBook }[]>([])
   const submitted = useRef(false)
   const top = useRef<HTMLDivElement>(null)
   function change(value: PhotoBookSource | null) {
@@ -175,19 +176,26 @@ export function CreateBook({ start, close, done, back, current, unavailable = cl
   const style = photoBookLayout.styles[current?.content.theme ?? 'minimal']
   const image = (id: string) => `/selections/${selection!.selectionId}/photos/${encodeURIComponent(id)}`
   const textPages = selection?.chapters.filter(c => c.textOnly && text.has(c.id)).map(c => c.id) ?? []
-  const parts = current?.volumes?.map(volume => [
+  const proposed = current?.volumes?.map(volume => [
     ...volume.photoIds,
     ...volume.chapterIds.filter(id => textPages.includes(id)),
   ]) ?? []
   const composition = [...selected, ...textPages]
-  const large = parts.length > 1 && parts.flat().length === composition.length && parts.flat().every(id => composition.includes(id))
+  const savedIds = new Set(completed.flatMap(volume => volume.ids))
+  const remaining = composition.filter(id => !savedIds.has(id))
+  const resuming = completed.length > 0
+  const parts = resuming ? proposed.map(part => part.filter(id => remaining.includes(id))).filter(part => part.length) : proposed
+  const unassigned = resuming && remaining.some(id => !parts.some(part => part.includes(id)))
+  const large = resuming ? !unassigned && parts.length > 0 :
+    parts.length > 1 && parts.flat().length === composition.length && parts.flat().every(id => composition.includes(id))
   function refresh() {
     selectionChange.current = 'refresh'
+    setSplit(false)
     setSelection(undefined); setReview(undefined); setError(''); setRetry(n => n + 1)
   }
 
   async function submit() {
-    if (!selection || submitted.current || !selected.length) return
+    if (!selection || submitted.current || !selected.length || unassigned || resuming && !split) return
     if (current && !split && !review) {
       const pages = (current.plan ?? previewPlan(current.content, null, new Map()))?.pages ?? []
       const numbers = affectedPages(current.content.edits, selection, composition, pages)
@@ -202,7 +210,7 @@ export function CreateBook({ start, close, done, back, current, unavailable = cl
     submitted.current = true
     setBusy(true); setError('')
     try {
-      let first: PhotoBook | undefined
+      let first: PhotoBook | undefined = completed[0]?.book
       for (const choice of choices) {
         const input = JSON.stringify(choice)
         const key = submissions.current.get(input) ?? crypto.randomUUID()
@@ -213,6 +221,10 @@ export function CreateBook({ start, close, done, back, current, unavailable = cl
           theme: current.content.theme, settings: current.content.settings,
           edits: retainedEdits(current.content.edits, selection, choice.selectedIds),
         } : undefined)
+        if (split && choice.mode === 'explicit') {
+          const ids = [...choice.selectedIds]
+          setCompleted(old => [...old, { ids, book: result }])
+        }
         first ??= result
       }
       if (first) done(first)
@@ -275,7 +287,8 @@ export function CreateBook({ start, close, done, back, current, unavailable = cl
       {!manual && source.source === 'album' && source.entryIds.length ? <Button variant="link" onClick={() => change({ ...source, entryIds: [] })}>Весь альбом</Button> : null}
       {selection && changes ? <div role="status"><Typography as="span" variant="memoryBodyMedium">{changes}</Typography></div> : null}
       {!selection && !error && (source.source === 'album' || source.from && source.to && source.from <= source.to) ? <div role="status"><Typography as="span" variant="memoryBodyMedium">Выбираем фото…</Typography></div> : null}
-      {selection && !selection.photoCount ? source.source === 'feed' ?
+      {selection && !selection.photoCount && resuming ? <Button onClick={() => done(completed[0]!.book)}>Завершить</Button> :
+        selection && !selection.photoCount ? source.source === 'feed' ?
         <div role="status"><Typography as="span" variant="memoryBodyMedium">За эти даты нет фотографий </Typography><Button variant="link" onClick={() => top.current?.querySelector<HTMLInputElement>('input[type=date]')?.focus()}>Изменить даты</Button></div> :
         <Button variant="secondary" onClick={() => setAlbums(true)}>Выбрать другой альбом</Button> : null}
       {selection && selection.photoCount > 0 ? manual ? <>
@@ -294,14 +307,17 @@ export function CreateBook({ start, close, done, back, current, unavailable = cl
             {selected.slice(0, 5).map(id => <BookImage key={id} path={image(id)} />)}
           </button>
         </> : null}
-        {large ? <div role="status"><Typography as="span" variant="memoryBodyMedium">Все фото не помещаются в одну книгу</Typography></div> : null}
+        {resuming ? <div role="status"><Typography as="span" variant="memoryBodyMedium">Уже создано томов: {completed.length}. {unassigned ? 'Уберите фото вне предложенных томов.' : 'Проверьте оставшийся состав.'}</Typography></div> :
+          large ? <div role="status"><Typography as="span" variant="memoryBodyMedium">Все фото не помещаются в одну книгу</Typography></div> : null}
         {split ? parts.map((part, i) => <details key={i}>
-          <summary><Typography as="span" variant="memoryBodyMedium">Том {i + 1} · {part.filter(id => selected.includes(id)).length} фото</Typography></summary>
+          <summary><Typography as="span" variant="memoryBodyMedium">Том {completed.length + i + 1} · {part.filter(id => selected.includes(id)).length} фото</Typography></summary>
           <div className="book-grid">{part.filter(id => selected.includes(id)).map(id => <BookImage lazy key={id} path={image(id)} />)}</div>
         </details>) : null}
         {!selected.length || current ? <Button variant="link" onClick={() => { setSplit(false); setManual(true) }}>Выбрать фото</Button> : null}
         <footer>
-          {large && !split ? parts.length > 1 ? <Button onClick={() => setSplit(true)}>{parts.length === 2 ? 'Разделить на две' : `Разделить на ${parts.length} книг`}</Button> : null :
+          {resuming && !remaining.length ? <Button onClick={() => done(completed[0]!.book)}>Завершить</Button> :
+            unassigned ? null : resuming && !split ? <Button onClick={() => setSplit(true)}>Проверить оставшиеся тома</Button> :
+            large && !split ? parts.length > 1 ? <Button onClick={() => setSplit(true)}>{parts.length === 2 ? 'Разделить на две' : `Разделить на ${parts.length} книг`}</Button> : null :
             <Button disabled={!selected.length} loading={busy} onClick={submit}>{split ? 'Собрать книги' : current ? 'Обновить состав' : 'Собрать книгу'}</Button>}
         </footer>
       </> : null}

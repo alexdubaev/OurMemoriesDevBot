@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
 import { assertE2eDatabaseConfiguration } from '../env'
+import { registerVolumeRegression } from './photo-book-volumes'
 type AlbumFixtures = {
   signedInitData: () => string
   solidPng: (r: number, g: number, b: number, width: number, height: number) => Buffer
@@ -309,6 +310,7 @@ async function openFeed(page: Page, query = '', books = 0) {
 export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
   test.describe('Photo books', () => {
     liveScenarios(fixtures)
+    registerVolumeRegression()
     test('B15 refreshes a conflicting selection without adding new or removed photos', async ({ page }) => {
       await openFeed(page, '&sourceConflict')
       await button(page, 'Меню memoLy').click()
