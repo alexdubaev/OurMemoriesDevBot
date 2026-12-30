@@ -221,7 +221,10 @@ class ReceiverTests(unittest.TestCase):
                 self.check_upgrade(before,target)
 
     def check_upgrade(self,before,target):
-        for scenario in ('failed-backup','busy','partial','uncertain','lost-ack','rollback','retry'):
+        scenarios=['failed-backup','busy','partial','uncertain','lost-ack','rollback','retry']
+        if target==73:
+            scenarios.extend(['partial-start','post-start-unknown','stop-failure','stop-unknown'])
+        for scenario in scenarios:
             with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as d:
                 root=Path(d)
                 folder=root/'build'
@@ -234,11 +237,27 @@ class ReceiverTests(unittest.TestCase):
                         info.size=len(data)
                         archive.addfile(info,io.BytesIO(data))
                 calls=[]
+                guard=root/'writers-73-unconfirmed'
+                started=False
+                def start(config,sha,image):
+                    nonlocal started
+                    if sha==m['source'] and target==73:
+                        self.assertEqual(guard.read_text().strip(),m['source'])
+                        started=True
+                        if scenario=='partial-start':
+                            raise ValueError('only one writer started')
+                        (root/'private-artifact').write_bytes(b'new book')
+
                 if scenario=='retry':
                     (folder/f'schema-{target}').touch()
                 def command(*args,**kw):
                     if 'stop' in args:
                         calls.append('stop')
+                        if started and scenario=='stop-failure' and 'compose' in args:
+                            raise r.subprocess.CalledProcessError(1,args)
+                        if started:
+                            self.assertEqual(args[-2:],('memoly-test-api-1','memoly-test-mediaworker-1')
+                                             if 'compose' not in args else ('api','mediaworker'))
                     if 'migrate' in args:
                         self.assertEqual(calls,['stop','backup'])
                         calls.append('SQL')
@@ -250,34 +269,59 @@ class ReceiverTests(unittest.TestCase):
                     if scenario=='failed-backup':
                         raise ValueError('bad backup')
                 def version():
+                    if started and scenario=='post-start-unknown':
+                        raise ValueError('cannot confirm schema')
                     if scenario=='partial' and 'SQL' in calls:
                         raise ValueError('schema drift')
                     if scenario=='uncertain':
                         return before
                     return target if 'SQL' in calls or scenario=='retry' else before
                 def idle():
+                    if started:
+                        calls.append('quiescent')
+                        if scenario=='stop-unknown':
+                            raise ValueError('writer still active')
                     if scenario=='busy' or (scenario=='uncertain' and 'SQL' in calls):
                         raise ValueError('writer')
                 def probe(*args):
                     if 'image' in args:
                         return 'new' if 'memoly-test-api:'+m['source'] in args else 'old'
                     if 'cat' in args:
-                        return 'stale' if scenario=='rollback' else m['source']
+                        return 'stale' if scenario in ('rollback','stop-failure','stop-unknown') else m['source']
                     return ''
                 with patch.object(r,'RELEASES',root),patch.object(r,'prepare_api',return_value='new'), \
                      patch.object(r,'run',side_effect=command),patch.object(r,'output',side_effect=probe), \
                      patch.object(r,'preflight'),patch.object(r,'backup',side_effect=backup), \
                      patch.object(r,'schema_version',side_effect=version),patch.object(r,'check_services'), \
                      patch.object(r,'quiescent',side_effect=idle), \
-                     patch.object(r,'switch_api') as switch:
+                     patch.object(r,'switch_api',side_effect=start) as switch:
                     if scenario=='retry':
                         r.publish(m,folder)
                         self.assertNotIn('SQL',calls)
                         self.assertTrue((folder/'published').is_file())
+                        self.assertFalse(guard.exists())
+                    elif target==73 and scenario in ('rollback','partial-start','post-start-unknown','stop-failure','stop-unknown'):
+                        reason='shutdown unconfirmed' if scenario=='stop-unknown' else 'writers stopped'
+                        with self.assertRaisesRegex(ValueError,reason+'; manual recovery'):
+                            r.publish(m,folder)
+                        switch.assert_called_once_with(folder/'new.yml',m['source'],'new')
+                        self.assertEqual(guard.read_text().strip(),m['source'])
+                        self.assertEqual(calls[-2:],['stop','quiescent'])
+                        if scenario=='stop-unknown':
+                            self.assertEqual(calls[-4:],['stop','quiescent','stop','quiescent'])
+                        self.assertFalse((folder/'published').exists())
+                        self.assertTrue((folder/'schema-73').is_file())
+                        if scenario!='partial-start':
+                            self.assertEqual((root/'private-artifact').read_bytes(),b'new book')
+                        (folder/'failed').touch()
+                        for final in (folder,root/'different-release'):
+                            with self.assertRaisesRegex(ValueError,'manual recovery'):
+                                r.reserve(root/'candidate',final,m)
                     else:
                         with self.assertRaises(ValueError):
                             r.publish(m,folder)
                         self.assertEqual(r.os.readlink(root/'current'),'before')
+                        self.assertFalse(guard.exists())
                         self.assertEqual((folder/f'schema-{target}').is_file(),scenario in ('lost-ack','rollback'))
                         if scenario in ('busy','failed-backup'):
                             self.assertNotIn('SQL',calls)

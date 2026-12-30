@@ -39,6 +39,7 @@ BOOKS = {
     'pdf.tar': '376bf2eac9bb4e6549417a3739b5bfc3ba2f74b39645de99e165f8ae3c4aa8e5',
 }
 PREVIOUS = {72:70, 73:72}
+WRITERS_73 = 'writers-73-unconfirmed'
 
 
 def approved_inputs(m):
@@ -444,12 +445,26 @@ def point(name, dest):
     tmp.replace(RELEASES/name)
 
 
+def stop_book_writers():
+    # A failed compose up may already have started either writer.
+    try:
+        run('docker','compose','stop','api','mediaworker')
+        quiescent()
+    except (subprocess.CalledProcessError,ValueError):
+        try:
+            run('docker','stop','memoly-test-api-1','memoly-test-mediaworker-1')
+        finally:
+            quiescent()
+
+
 def publish(m, folder):
     src = m['source']
     dest = Path(tempfile.mkdtemp(prefix=src+'.',dir=RELEASES))
     old = os.readlink(RELEASES/'current')
     previous_image = output('docker','image','inspect','memoly-test-api:'+m['api'],'-f','{{.Id}}')
     switched = False
+    writers_possible = False
+    guard = folder.parent/WRITERS_73
     try:
         unpack(folder/'web.tar',dest)
         require((dest/'index.html').stat().st_size and (dest/'preview-version.txt').read_text() == src+'\n', 'static version')
@@ -467,6 +482,12 @@ def publish(m, folder):
             if m['migration'] and expected_schema(m,folder)==PREVIOUS[m['schema']]:
                 migrate(folder,image,src,m['schema'])
             switched=True
+            if m['migration'] and m['schema']==73:
+                # The previous code cannot purge private book files or jobs. Block all
+                # subsequent releases, including another SHA, until acceptance is complete.
+                with guard.open('x') as pending:
+                    pending.write(src+'\n')
+                writers_possible = True
             switch_api(folder/'new.yml',src,image)
         point('previous',old)
         point('current',dest.name)
@@ -475,7 +496,15 @@ def publish(m, folder):
         if m['migration']:
             require(schema_version()==m['schema'], 'post-switch schema drift')
         (folder/'published').write_text(str(int(time.time()))+'\n')
+        if writers_possible:
+            guard.unlink()
     except BaseException:
+        if writers_possible:
+            try:
+                stop_book_writers()
+            except Exception as error:
+                raise ValueError('schema 73 writer shutdown unconfirmed; manual recovery required') from error
+            raise ValueError('schema 73 writers stopped; manual recovery required')
         if os.readlink(RELEASES/'current') == dest.name:
             point('current',old)
         if switched:
@@ -492,6 +521,7 @@ def publish(m, folder):
 
 
 def reserve(folder, final, m):
+    require(not (final.parent/WRITERS_73).exists(), 'schema 73 manual recovery required')
     if final.exists():
         require(final.is_dir() and not final.is_symlink() and (final/'failed').is_file()
                 and not (final/'published').exists() and not (final/'sql-unconfirmed').exists(),
@@ -523,6 +553,8 @@ def main():
             try:
                 publish(m,final)
             except Exception:
+                if (final.parent/WRITERS_73).exists():
+                    raise
                 preflight(m)
                 (final/'failed').touch()
                 raise
