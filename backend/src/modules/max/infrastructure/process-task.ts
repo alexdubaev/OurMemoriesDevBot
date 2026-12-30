@@ -17,7 +17,7 @@ import { createMaxVoiceProcessor } from './process-voice'
 import type { MaxDownloadedMedia, MaxVideoStream } from './media-download'
 import { resolveMaxTarget, chooseMaxTarget, expireMaxTarget } from './source-target'
 import { parseChoicePayload, savedFamilyText } from '../../../bot-family-target'
-import { assertMaxForwardBinding, materializeMaxChannelForward, reportMaxForwardDiagnostic, validateMaxForwardedMessage } from './forward-import'
+import { assertMaxForwardBinding, familyForMaxPublication, materializeMaxChannelForward, reportMaxForwardDiagnostic, validateMaxForwardedMessage } from './forward-import'
 import { MaxProviderError } from './max-api'
 
 type PayloadCrypto = {
@@ -425,8 +425,7 @@ export function createMaxTaskProcessor(options: {
       sourcePublishedAt: new Date(event.occurredAt),
       mediaIds: [],
     }, async (tx, memoryId) => {
-        if (verifiedForwardChannelId !== undefined) await assertMaxForwardBinding(tx, admission.familyId, verifiedForwardChannelId, event.isChannel === true)
-        const family = await tx.family.findUniqueOrThrow({ where: { id: admission.familyId }, select: { name: true } })
+        const family = await familyForMaxPublication(tx, admission.familyId, event, verifiedForwardChannelId)
         await tx.maxSource.update({ where: { id: source.id }, data: {
           status: 'published', memoryId, userId: admission.userId, familyId: admission.familyId, childId: admission.childId,
         } })

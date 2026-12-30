@@ -41,6 +41,10 @@ import type { FamilyAccess, FamilyCreatePrincipal, FamilyScope, PersistenceError
 type Principal = FamilyScope['principal']
 type TransactionClient = Parameters<Parameters<DbClient['$transaction']>[0]>[0]
 
+// A protected send can hold the family lock for 15 s, including when a
+// previously committed removal is being confirmed again after a lost reply.
+const membershipTransitionOptions = { timeout: 20_000 } as const
+
 export class FamilyService {
   constructor(
     private readonly db: DbClient,
@@ -339,7 +343,11 @@ export class FamilyService {
       if (!locked[0]) throw new FamilyFailure('not_found', 'Семья не найдена')
       const family = await tx.family.findFirst({
         where: { id: scope.familyId, status: 'active' },
-        include: { children: oldestLiveChild },
+        include: {
+          children: input.timezone === undefined
+            ? oldestLiveChild
+            : { where: oldestLiveChild.where, orderBy: oldestLiveChild.orderBy },
+        },
       })
       const child = family?.children[0]
       if (!family) throw new FamilyFailure('not_found', 'Семья не найдена')
@@ -347,11 +355,15 @@ export class FamilyService {
       const resultingBirthDate = input.child?.birthDate === undefined
         ? child?.birthDate?.toISOString().slice(0, 10)
         : input.child.birthDate
-      if (resultingBirthDate && !isBirthDateOnOrBeforeFamilyToday(
-        resultingBirthDate,
-        input.timezone ?? family.timezone,
-        this.now(),
-      )) {
+      // A legacy edit can change the first child's birthday and the timezone together.
+      // Check the resulting date for that child, and the saved dates for all other live children.
+      const timezone = input.timezone ?? family.timezone
+      const now = this.now()
+      const futureBirthday = family.children.some((row, index) => {
+        const date = index === 0 ? resultingBirthDate : row.birthDate?.toISOString().slice(0, 10)
+        return date != null && !isBirthDateOnOrBeforeFamilyToday(date, timezone, now)
+      })
+      if (futureBirthday) {
         throw new FamilyFailure('conflict', 'Дата рождения не может быть в будущем')
       }
 
@@ -1024,10 +1036,19 @@ export class FamilyService {
       throw new FamilyFailure('forbidden', 'Для этого действия нужен полный доступ')
     }
     return this.db.$transaction(async (tx) => {
-      const family = await tx.family.findUnique({
-        where: { id: scope.familyId }, select: { ownerUserId: true },
+      // Control snapshots and revocations lock the family before changing access.
+      // Re-read the editor after waiting, including edits to another member's alias.
+      await lockActiveFamily(tx, scope.familyId)
+      const editor = await tx.familyMember.findFirst({
+        where: { familyId: scope.familyId, userId: scope.principal.userId, revokedAt: null },
+        select: { role: true, family: { select: { ownerUserId: true } } },
       })
-      if (!family) throw new FamilyFailure('not_found', 'Семья не найдена')
+      if (!editor) throw new FamilyFailure('not_found', 'Семья не найдена')
+      const family = editor.family
+      if (family.ownerUserId !== scope.principal.userId) {
+        if (input.role !== undefined) throw new FamilyFailure('forbidden', 'Уровень доступа меняет только создатель семьи')
+        if (editor.role !== 'full') throw new FamilyFailure('forbidden', 'Для этого действия нужен полный доступ')
+      }
       if (family.ownerUserId === userId) {
         throw new FamilyFailure('forbidden', 'Создателя семьи нельзя изменять через этот экран')
       }
@@ -1057,7 +1078,7 @@ export class FamilyService {
         include: { user: { select: { displayName: true, avatars: { where: { state: 'ready' }, select: { id: true, avatarCrop: true }, take: 1 } } } },
       })
       return { membership: memberDto(member, family.ownerUserId) }
-    })
+    }, membershipTransitionOptions)
   }
 
   async removeMember(scope: FamilyScope, userId: string, expectedVersion: number) {
@@ -1072,7 +1093,7 @@ export class FamilyService {
       }
       if (ownMembership.revokedAt) {
         if (ownMembership.version === expectedVersion + 1) {
-          await this.cancelControlAccessSnapshot(scope.familyId, userId)
+          await this.cancelControlAccessSnapshot(scope.familyId, userId, expectedVersion)
           return
         }
         throw new FamilyFailure('version_conflict', 'Данные участника изменены другим пользователем')
@@ -1097,7 +1118,7 @@ export class FamilyService {
     if (!member) throw new FamilyFailure('not_found', 'Участник не найден')
     if (member.revokedAt) {
       if (member.version === expectedVersion + 1) {
-        await this.cancelControlAccessSnapshot(scope.familyId, userId)
+        await this.cancelControlAccessSnapshot(scope.familyId, userId, expectedVersion)
         return
       }
       throw new FamilyFailure('version_conflict', 'Данные участника изменены другим пользователем')
@@ -1105,7 +1126,9 @@ export class FamilyService {
 
     const revokedAt = this.now()
     const revoked = await this.db.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`
+      // Serialize membership changes and control snapshots, while allowing
+      // foreign key checks for deliveries in unrelated families.
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR NO KEY UPDATE`
       const [lockedFamily] = await tx.$queryRaw<Array<{ status: string }>>`
         SELECT status::text AS status FROM families WHERE id = ${scope.familyId}::uuid FOR UPDATE
       `
@@ -1144,7 +1167,7 @@ export class FamilyService {
         data: { reservedByUserId: null, reservedAt: null, version: { increment: 1 } },
       })
       return true
-    })
+    }, membershipTransitionOptions)
     if (revoked) {
       try {
         console.info('Family membership revoked', {
@@ -1162,15 +1185,26 @@ export class FamilyService {
     }
   }
 
-  private async cancelControlAccessSnapshot(familyId: string, userId: string) {
+  private async cancelControlAccessSnapshot(familyId: string, userId: string, expectedVersion: number) {
     await this.db.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR NO KEY UPDATE`
       await tx.$queryRaw`SELECT id FROM families WHERE id = ${familyId}::uuid FOR UPDATE`
+// Restore or re-entry can change the epoch while the retry waits on the user.
+      const current = await tx.familyMember.findUnique({
+        where: { familyId_userId: { familyId, userId } },
+        select: { revokedAt: true, version: true, family: { select: { status: true } } },
+      })
+      if (!current || current.family.status !== 'active') {
+        throw new FamilyFailure('not_found', 'Участник не найден')
+      }
+      if (!current.revokedAt || current.version !== expectedVersion + 1) {
+        throw new FamilyFailure('version_conflict', 'Данные участника изменены другим пользователем')
+      }
       await tx.controlAccessSnapshot.updateMany({
         where: { familyId, userId, cancelledAt: null },
         data: { cancelledAt: this.now() },
       })
-    })
+    }, membershipTransitionOptions)
   }
 
 }

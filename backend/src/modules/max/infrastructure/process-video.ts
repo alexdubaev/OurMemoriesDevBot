@@ -9,7 +9,7 @@ import { classifyMaxVideoMessage, normalizeVideoDurationMs } from '../applicatio
 import { MaxProviderError } from './max-api'
 import { expireMaxTarget, resolveMaxTarget } from './source-target'
 import { savedFamilyText } from '../../../bot-family-target'
-import { assertMaxForwardBinding } from './forward-import'
+import { familyForMaxPublication } from './forward-import'
 import { enqueueMaxVideoPoster } from './video-poster'
 import { MAX_DIRECT_VIDEO_MAX_BYTES } from '@web-app-demo/contracts'
 import { selectMaxVideoRendition } from './video-rendition'
@@ -77,8 +77,7 @@ export function createMaxVideoProcessor(options: { runtime: BackendRuntime; api:
         mediaIds: [],
         externalAttachment: 'max-video',
       }, async (tx, memoryId) => {
-        if (input.verifiedChannelId !== undefined) await assertMaxForwardBinding(tx, admission.familyId, input.verifiedChannelId, input.event.isChannel === true)
-        const family = await tx.family.findUniqueOrThrow({ where: { id: admission.familyId }, select: { name: true } })
+        const family = await familyForMaxPublication(tx, admission.familyId, input.event, input.verifiedChannelId)
         const changed = await tx.maxSource.updateMany({ where: { id: source.id, status: 'accepted' }, data: {
           status: 'published', memoryId, userId: admission.userId, familyId: admission.familyId, childId: admission.childId,
         } })

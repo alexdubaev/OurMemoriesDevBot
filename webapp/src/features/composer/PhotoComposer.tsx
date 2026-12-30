@@ -21,7 +21,8 @@ import type { ComposerMedia } from './api'
 import { composerOccurredAt } from './date'
 import { AddDateField } from './AddDateField'
 import { ChildTagPicker } from '@/components/ui-v2/ChildTagPicker'
-import { composerChildIds } from '@/components/ui-v2/child-tags'
+import { composerChildIds, sameChildIds } from '@/components/ui-v2/child-tags'
+import { useUnsavedChanges } from '@/components/ui-v2/use-unsaved-changes'
 import '@/styles/composer-skin.css'
 
 export type PhotoComposerProps = {
@@ -76,6 +77,7 @@ export function PhotoComposer({ childId, childOptions, initialChildIds = [], fam
   const [caption, setCaption] = useState('')
   const [selectedChildIds, setSelectedChildIds] = useState<string[]>(initialChildIds)
   const [occurredDate, setOccurredDate] = useState(() => familyCalendarDate(familyTimezone))
+  const [initialDate, setInitialDate] = useState(occurredDate)
   const [completedCount, setCompletedCount] = useState(0)
   const [byteProgress, setByteProgress] = useState<number | null>(null)
   const loadedBytes = useRef<number[]>([])
@@ -472,10 +474,12 @@ export function PhotoComposer({ childId, childOptions, initialChildIds = [], fam
     if (publishedMemory) try { onPublished?.(publishedMemory) } catch { /* attachments are a separate durable operation */ }
   }
 
+  const dirty = status !== 'success' && (files.length > 0 || caption.length > 0 ||
+    occurredDate !== initialDate || !sameChildIds(selectedChildIds, initialChildIds))
+  useUnsavedChanges(dirty)
+
   function cancel() {
     if (createUncertain) return
-    const initialDate = familyCalendarDate(familyTimezone)
-    const dirty = status !== 'success' && (files.length > 0 || caption.length > 0 || occurredDate !== initialDate)
     if (dirty && typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm('Удалить несохранённые изменения?')) return
     abortController.current?.abort()
     abortController.current = null
@@ -495,7 +499,9 @@ export function PhotoComposer({ childId, childOptions, initialChildIds = [], fam
     setPreflightKinds(null)
     setCaption('')
     setSelectedChildIds(initialChildIds)
-    setOccurredDate(familyCalendarDate(familyTimezone))
+    const today = familyCalendarDate(familyTimezone)
+    setInitialDate(today)
+    setOccurredDate(today)
     setCompletedCount(0)
     setStatus('idle')
     setError(null)

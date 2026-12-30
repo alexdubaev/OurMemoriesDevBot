@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import type { ChildDto } from '@web-app-demo/contracts'
 import { createChild, deleteChild, loadFamily, updateChild } from '../src/features/family/api'
-import { canAddChild, childActionErrorMessage, familyChildren, hasManyChildren } from '../src/features/family/model'
+import { canAddChild, childActionErrorMessage, familyChildren, formatChildAge, formatMaxIntroAge, hasManyChildren } from '../src/features/family/model'
 import { ApiRequestError } from '../src/platform/api'
 import type { AuthenticatedTransport } from '../src/platform/api'
 import type { HttpRequestOptions } from '../src/platform/api/http-client'
@@ -93,4 +93,16 @@ describe('child action errors', () => {
     expect(childActionErrorMessage(new ApiRequestError(500, 'INTERNAL_ERROR', 'Request failed with status 500'))).toBe('Не удалось сохранить данные. Попробуйте ещё раз.')
     expect(childActionErrorMessage(new TypeError('Failed to fetch'))).toBe('Не удалось сохранить данные. Попробуйте ещё раз.')
   })
+})
+
+test('family age agrees with MAX on the last day of a shorter month without shifting the next anniversary', () => {
+  const age = (date: string, day: string) => formatChildAge(date, 'Europe/Moscow', new Date(day))
+  const day = new Date('2025-02-27T21:00:00Z')
+  expect(age('2024-02-29', '2025-02-27T20:59:59Z')).toBe('11 месяцев')
+  expect(age('2024-02-29', day.toISOString())).toBe('1 год')
+  expect(formatMaxIntroAge('2024-02-29', 'Europe/Moscow', day)).toBe('1 год')
+  expect(age('2025-01-31', day.toISOString())).toBe('1 месяц')
+  expect(age('2025-01-31', '2025-03-30')).toBe('1 месяц')
+  expect(age('2025-01-31', '2025-03-31')).toBe('2 месяца')
+  expect(age('2025-03-01', day.toISOString())).toBeNull()
 })

@@ -62,9 +62,23 @@ test('free albums open a unified collage and add photos directly', async ({ page
   }
   await page.setViewportSize({ width: 390, height: 844 })
   const files = (count: number) => Array.from({ length: count }, (_, index) => ({ name: `synthetic-${index}.png`, mimeType: 'image/png', buffer: solidPng(index * 18, 90, 140, index % 2 ? 120 : 180, index % 2 ? 180 : 120) }))
-  await page.getByLabel('Выбрать фотографии с устройства').setInputFiles(files(25))
+  // The upload counter reaches 25 before the first completion response arrives.
+  // Observe both replies in order, without filtering away an unexpected status.
+  const waitForCompletion = (timeout?: number) => page.waitForResponse(
+    (response) => response.url().endsWith('/photo-uploads/complete') && response.request().method() === 'POST',
+    { timeout },
+  )
+  const [lost] = await Promise.all([
+    waitForCompletion(120_000),
+    page.getByLabel('Выбрать фотографии с устройства').setInputFiles(files(25)),
+  ])
+  expect(lost.status()).toBe(503)
   await expect(page.getByRole('status').filter({ hasText: 'Выбрано: 25 · добавлено: 25' })).toBeVisible({ timeout: 120_000 })
-  await page.getByRole('button', { name: 'Повторить завершение', exact: true }).click()
+  const [completion] = await Promise.all([
+    waitForCompletion(),
+    page.getByRole('button', { name: 'Повторить завершение', exact: true }).click(),
+  ])
+  expect(completion.status()).toBe(200)
   expect(reservations).toBe(25)
   expect(completionIds).toHaveLength(2)
   expect(completionIds[0]).toBe(completionIds[1])
@@ -88,6 +102,16 @@ test('free albums open a unified collage and add photos directly', async ({ page
   await page.getByRole('button', { name: 'Закрыть просмотр', exact: true }).click()
   await expect(second).toBeFocused()
   await page.screenshot({ path: testInfo.outputPath('free-album-collage.png') })
+  // Family writes share an IP-based window across tests. The 25-photo batch can
+  // finish before that window resets, leaving too few writes for later scenarios.
+  const remaining = Number(completion.headers()['ratelimit-remaining'])
+  const resetAt = Number(completion.headers()['ratelimit-reset']) * 1000
+  expect(Number.isFinite(remaining)).toBe(true)
+  expect(Number.isFinite(resetAt)).toBe(true)
+  expect(remaining).toBeGreaterThanOrEqual(0)
+  if (resetAt > Date.now()) {
+    await new Promise((resolve) => setTimeout(resolve, resetAt - Date.now()))
+  }
   // A pre-existing second story also contributes its photos to the same album surface.
   await showAlbumStories(page)
   await page.getByRole('button', { name: 'Добавить историю', exact: true }).click()
@@ -1149,6 +1173,58 @@ test('album upload reconciles a lost metadata reply and preserves a different co
   expect(final.caption).toBe('Другая правка')
   expect(final.sourceCount).toBe(2)
   expect(uploads).toBe(3)
+})
+
+test('changing only child tags guards the draft until the selection is restored', async ({ page }) => {
+  await page.goto('/e2e/selected-family-app.harness.html?albums=8&feedPhotos&giftSiblings')
+  await page.getByRole('button', { name: 'Добавить', exact: true }).click()
+  await page.getByRole('button', { name: 'Добавить фото и видео', exact: true }).click()
+  const tag = page.locator('[data-slot="child-tag-picker"]').getByRole('button', { name: 'Миша' })
+  const back = page.getByRole('button', { name: 'Назад', exact: true })
+  const unloadBlocked = () => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))
+  await tag.click()
+  await expect.poll(unloadBlocked).toBe(true)
+  const messages: string[] = []
+  page.on('dialog', async dialog => { messages.push(dialog.message()); await dialog.dismiss() })
+  await back.click()
+  await expect(tag).toHaveAttribute('aria-pressed', 'true')
+  await tag.click()
+  await expect.poll(unloadBlocked).toBe(false)
+  await back.click()
+  await expect(tag).toHaveCount(0)
+  expect(messages).toEqual(['Удалить несохранённые изменения?'])
+})
+
+test('an interrupted draft warns once in the same scope, never while its tab is live', async ({ context, page }) => {
+  const url = '/e2e/selected-family-app.harness.html?channelMemory&giftSiblings'
+  const warning = /Черновик не сохранился/
+  await page.goto(url, { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: 'Добавить', exact: true }).click()
+  await page.getByRole('button', { name: 'Добавить фото и видео', exact: true }).click()
+  await page.getByRole('textbox', { name: 'Подпись к фотографиям' }).fill('Синтетический черновик')
+  const markers = () => page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('memoly:unsaved:')))
+  await expect.poll(markers).toHaveLength(1)
+  const other = await context.newPage()
+  await other.goto(url, { waitUntil: 'domcontentloaded' })
+  await expect(other.locator('.memory-card').first()).toBeVisible()
+  await expect(other.getByText(warning)).toHaveCount(0)
+  await expect.poll(markers).toHaveLength(1)
+  // Returning to a live editor the next day must renew its warning window.
+  const nextDay = new Date(Date.now() + 25 * 60 * 60 * 1000)
+  await page.clock.setFixedTime(nextDay)
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  expect(await page.evaluate(key => Number(localStorage.getItem(key)), (await markers())[0]!)).toBeGreaterThan(nextDay.getTime())
+  // A frozen tab may be killed without ever running its timer or waking again.
+  await page.close()
+  await other.clock.setFixedTime(new Date(nextDay.getTime() + 25 * 60 * 60 * 1000))
+  await other.reload({ waitUntil: 'domcontentloaded' })
+  await expect(other.getByText(warning)).toBeVisible()
+  expect(await other.evaluate(() => Object.keys(localStorage).some(key => key.startsWith('memoly:unsaved:')))).toBe(false)
+  await expect(other.getByText('Синтетический черновик')).toHaveCount(0)
+  await other.getByRole('button', { name: 'Понятно', exact: true }).click()
+  await other.reload({ waitUntil: 'domcontentloaded' })
+  await expect(other.locator('.memory-card').first()).toBeVisible()
+  await expect(other.getByText(warning)).toHaveCount(0)
 })
 
 test('album new upload opens photos directly and central Add keeps its chooser', async ({ page }) => {

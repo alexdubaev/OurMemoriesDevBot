@@ -102,6 +102,12 @@ export class TelegramVideoDeliveryService {
     let sendStarted = false
     try {
       const delivered = await this.db.$transaction(async (tx) => {
+        // Creating a delivery target checks its user FK. Take that lock before
+        // the family locks, in the same order as membership removal.
+        const users = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM users WHERE id = ${delivery.userId}::uuid FOR KEY SHARE
+        `
+        if (!users.length) return false
         const authorized = await tx.$queryRaw<Array<{
           referenceId: string
           sourceChatId: string

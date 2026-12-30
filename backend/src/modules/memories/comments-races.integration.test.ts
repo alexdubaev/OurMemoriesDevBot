@@ -10,6 +10,35 @@ suite('COM-2 comment mutation transaction races', () => {
   const f = commentFixtures()
   afterAll(f.cleanup)
 
+  test('a reaction waiting behind deletion cannot add a like to the deleted post', async () => {
+    const owner = await f.user(), family = await f.family(owner), memory = await f.memory(family, owner)
+    const blocker = await f.blocker('SELECT id FROM memories WHERE id=$1 FOR UPDATE', [memory.id])
+    try {
+      const write = f.request(`/api/v1/families/${family.id}/memories/${memory.id}/reaction`, owner.token,
+        'PUT', { reaction: 'heart' })
+      let waiting = false
+      for (let i = 0; i < 80 && !waiting; i++) {
+        await blocker.query('SELECT pg_stat_clear_snapshot()')
+        const result = await blocker.query(`
+          SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname=current_database()
+            AND pg_backend_pid()=ANY(pg_blocking_pids(pid))) AS waiting
+        `)
+        waiting = result.rows[0].waiting
+        if (!waiting) await Bun.sleep(25)
+      }
+      expect(waiting).toBe(true)
+      await blocker.query(`
+        UPDATE memories SET status='deleted', deleted_at=now(), version=version+1 WHERE id=$1
+      `, [memory.id])
+      await blocker.query('COMMIT')
+      expect((await write).response.status).toBe(404)
+      expect(await f.db.memoryLike.count({ where: { memoryId: memory.id } })).toBe(0)
+    } finally {
+      await blocker.query('ROLLBACK').catch(() => undefined)
+      await blocker.end()
+    }
+  })
+
   test('a write waiting behind membership revocation observes the revoked membership', async () => {
     const owner = await f.user(), family = await f.family(owner), memory = await f.memory(family, owner),
       member = await f.user()

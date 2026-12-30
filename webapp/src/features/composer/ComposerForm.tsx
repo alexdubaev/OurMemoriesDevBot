@@ -7,6 +7,7 @@ import { WebpIcon } from '@/components/WebpIcon'
 import { familyCalendarDate } from '@/features/family'
 import { ApiRequestError } from '@/platform/api'
 import { composerOccurredAt } from './date'
+import { useUnsavedChanges } from '@/components/ui-v2/use-unsaved-changes'
 import { AddDateField } from './AddDateField'
 import '@/styles/composer-skin.css'
 
@@ -104,8 +105,10 @@ export function ComposerForm({ title, description, initialBody, initialDate, fam
     if (didCommit) try { onCommitted?.(committed) } catch { /* publication is already durable */ }
   }
 
+  const dirty = status !== 'success' && (body !== initialBody || occurredDate !== initialDate || extraFieldsDirty)
+  useUnsavedChanges(dirty)
+
   function cancel() {
-    const dirty = body !== initialBody || occurredDate !== initialDate || extraFieldsDirty
     if (dirty && !window.confirm('Отменить изменения? Введённый текст и дата будут удалены.')) return
     onCancel()
   }

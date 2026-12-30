@@ -15,7 +15,7 @@ D	^webapp/src/features/family/bootstrap\.tsx?$
 D	^webapp/src/features/family/invite-[^/]+\.tsx?$
 D	^webapp/src/features/feed/(video-lifecycle|telegram-video-handoff|use-playback-registration|playback|max-video-[^/]+)\.tsx?$
 D	^webapp/src/features/max-video-upload/
-D	^webapp/public/(service-worker|sw\.)
+D	^webapp/public/(service-worker|sw\.|private-media-sw\.js$)
 D	(^|/)(package\.json|bun\.lockb?|Dockerfile[^/]*|.*\.ya?ml|vite[^/]*\.config\.[cm]?[jt]s|playwright[^/]*\.config\.[cm]?[jt]s|tsconfig[^/]*\.json|eslint[^/]*\.config\.[cm]?[jt]s)$
 D	^(deploy/|scripts/|backend/|packages/|website/|infra/|\.github/|\.githooks/)
 A	^webapp/src/.+\.(css|scss|sass|less)$

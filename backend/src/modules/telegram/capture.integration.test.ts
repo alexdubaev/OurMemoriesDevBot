@@ -633,6 +633,20 @@ describe('Telegram durable capture', () => {
     const membership = await prisma.familyMember.create({
       data: { familyId: owner.familyId, userId: viewer.userId, role: 'viewer' },
     })
+    const former = await admittedUser('59108')
+    const previous = await prisma.familyMember.create({
+      data: { familyId: owner.familyId, userId: former.userId, role: 'viewer' },
+    })
+    const removeFormer = () => Promise.resolve(app.request(`/api/v1/families/${owner.familyId}/members/${former.userId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${owner.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expectedVersion: previous.version }),
+    }))
+    expect((await removeFormer()).status).toBe(204)
+    const other = await familyOwner('59106')
+    const otherMembership = await prisma.familyMember.create({
+      data: { familyId: other.familyId, userId: viewer.userId, role: 'viewer' },
+    })
     const pointer = await prepareVideoPointer(owner, 236, 29, viewer)
     let releaseSend!: () => void
     let reportSendStarted!: () => void
@@ -656,11 +670,24 @@ describe('Telegram durable capture', () => {
     await observer.connect()
     let deliveryResult: ReturnType<typeof delivery.deliverFromStart> | undefined
     let revokeRequest: Promise<Response> | undefined
+    let repeated: Promise<Response> | undefined
 
     try {
       const pendingDelivery = delivery.deliverFromStart(viewer.subject, viewer.subject, pointer, protectedApi, crypto)
       deliveryResult = pendingDelivery
       await sendStarted
+
+      // A slow provider in this family must not hold up the same user's
+      // revocation in another family. Keep sendVideo paused through the commit.
+      const independent = await app.request(`/api/v1/families/${other.familyId}/members/${viewer.userId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${other.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expectedVersion: otherMembership.version }),
+      })
+      expect(independent.status).toBe(204)
+      expect(await prisma.familyMember.findUniqueOrThrow({
+        where: { familyId_userId: { familyId: other.familyId, userId: viewer.userId } },
+      })).toMatchObject({ revokedAt: expect.any(Date), version: otherMembership.version + 1 })
 
       let revokeSettled = false
       const pendingRevoke = Promise.resolve(app.request(`/api/v1/families/${owner.familyId}/members/${viewer.userId}`, {
@@ -673,19 +700,27 @@ describe('Telegram durable capture', () => {
       })
       revokeRequest = pendingRevoke
 
-      await waitForLockedQuery(observer, 'family_members')
+      await waitForRevokeBlockedByDelivery(observer)
       expect(revokeSettled).toBe(false)
+      // A retry can queue behind the same protected send as a first removal.
+      // Keep that lock past Prisma's default 5 s interactive transaction limit.
+      repeated = removeFormer()
+      await Bun.sleep(6_500)
 
       releaseSend()
       expect(await pendingDelivery).toBe('delivered')
       expect((await pendingRevoke).status).toBe(204)
+      expect((await repeated).status).toBe(204)
+      expect(await prisma.familyMember.findUniqueOrThrow({
+        where: { familyId_userId: { familyId: owner.familyId, userId: former.userId } },
+      })).toMatchObject({ revokedAt: expect.any(Date), version: previous.version + 1 })
       expect(await prisma.familyMember.findUniqueOrThrow({
         where: { familyId_userId: { familyId: owner.familyId, userId: viewer.userId } },
       })).toMatchObject({ revokedAt: expect.any(Date), version: membership.version + 1 })
       expect(sentVideos).toEqual([{ chatId: viewer.subject, fileId: 'video-file-29' }])
     } finally {
       releaseSend()
-      await Promise.allSettled([deliveryResult, revokeRequest].filter((value) => value !== undefined))
+      await Promise.allSettled([deliveryResult, revokeRequest, repeated].filter((value) => value !== undefined))
       await observer.end()
     }
   })
@@ -1251,7 +1286,7 @@ describe('Telegram durable capture', () => {
     return body.telegramDeepLink.split('start=')[1]!
   }
 
-  async function waitForLockedQuery(client: Client, queryFragment: string) {
+  async function waitForRevokeBlockedByDelivery(client: Client) {
     for (let attempt = 0; attempt < 40; attempt += 1) {
       await client.query('SELECT pg_stat_clear_snapshot()')
       const result = await client.query<{ waiting: boolean }>(
@@ -1261,9 +1296,15 @@ describe('Telegram durable capture', () => {
             WHERE datname = current_database()
               AND pid <> pg_backend_pid()
               AND wait_event_type = 'Lock'
-              AND query ILIKE $1
+              AND query ILIKE '%FOR UPDATE%'
+              AND (query ILIKE '%FROM users%' OR query ILIKE '%FROM families%')
+              AND EXISTS (
+                SELECT 1 FROM pg_locks AS delivery
+                 WHERE delivery.pid = ANY(pg_blocking_pids(pg_stat_activity.pid))
+                   AND delivery.relation = 'telegram_video_deliveries'::regclass
+                   AND delivery.mode = 'RowShareLock' AND delivery.granted
+              )
          ) AS waiting`,
-        [`%${queryFragment}%`],
       )
       if (result.rows[0]?.waiting) return
       await Bun.sleep(50)
@@ -1282,7 +1323,7 @@ describe('Telegram durable capture', () => {
          AND pid <> pg_backend_pid()
        ORDER BY pid
     `)
-    throw new Error(`Timed out waiting for a blocked PostgreSQL query containing ${queryFragment}: ${JSON.stringify(activity.rows)}`)
+    throw new Error(`Timed out waiting for membership removal to block behind Telegram delivery: ${JSON.stringify(activity.rows)}`)
   }
 
   function captionDbWithInitialAccessBarrier(

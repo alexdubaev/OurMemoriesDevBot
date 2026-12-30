@@ -139,6 +139,7 @@ export function privateFamilyCacheGeneration(userId: string, familyId: string) {
 export async function restorePrivateQueryCache(queryClient: QueryClient, userId: string, generation: number, shouldContinue: () => boolean = () => true) {
   const state = await readEntry<PersistedState>(userId, 'queries', 'state')
   if (!shouldContinue() || !isActivePrivateCacheIdentity(userId, generation)) return false
+  if (typeof indexedDB === 'undefined') return true
   await discardOtherSchemas(userId, generation)
   if (!shouldContinue() || !isActivePrivateCacheIdentity(userId, generation)) return false
   if (!state || estimateSize(state) > PRIVATE_QUERY_LIMIT_BYTES || !validatePersistedState(state, userId)) {
@@ -183,6 +184,7 @@ export async function clearPrivateUserCache(userId: string, expectedGeneration?:
   activeFamilyByUser.delete(userId)
   activeFamilyEpochByUser.delete(userId)
   imageValidators.delete(userId)
+  if (typeof indexedDB === 'undefined') return
   await enqueue(async () => {
     if (expectedGeneration !== undefined && !isActivePrivateCacheIdentity(userId, expectedGeneration)) return
     await withDatabase(async (db) => {
@@ -257,6 +259,7 @@ export async function removePrivateFamilyImages(userId: string, familyId: string
   const familyPrefix = `/api/v1/families/${familyId}/`
   const validators = imageValidators.get(userId)
   for (const key of validators?.etags.keys() ?? []) if (key.startsWith(familyPrefix)) validators!.etags.delete(key)
+  if (typeof indexedDB === 'undefined') return
   await enqueue(() => withDatabase(async (db) => {
     const transaction = db.transaction(CACHE_STORES, 'readwrite')
     const bytes = transaction.objectStore(BYTES_STORE_NAME)
@@ -353,6 +356,7 @@ export function privateImageValidator(userId: string, path: string): { cached: b
 }
 
 export async function cachePrivateImageResponse(userId: string, path: string, response: Response, generation = identityGeneration, capturedFamilyGeneration?: number) {
+  if (typeof indexedDB === 'undefined') return false
   const eligible = eligiblePrivateImage(path)
   const contentType = response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase()
   const lengthHeader = response.headers.get('content-length')
@@ -545,6 +549,7 @@ function touchImage(userId: string, key: string, accessedAt: number, etag: strin
 
 async function removeEntry(userId: string, kind: CacheEntry['kind'], key: string) {
   if (kind === 'image') forgetValidator(userId, key)
+  if (typeof indexedDB === 'undefined') return
   await enqueue(() => withDatabase(async (db) => {
     const id = entryId(userId, kind, key)
     const transaction = db.transaction(kind === 'image' ? CACHE_STORES : [STORE_NAME], 'readwrite')
@@ -787,7 +792,7 @@ function enqueue<T>(operation: () => Promise<T>): Promise<T> {
 /** One connection per IndexedDB factory, reopened after the browser closes it or another tab upgrades. */
 function openConnection(): Promise<IDBDatabase> {
   const factory = indexedDB
-  if (connection?.factory === factory) return connection.database
+  if (connection && connection.factory === factory) return connection.database
   const current: Connection = { factory, database: openDatabase(factory) }
   connection = current
   const forget = () => { if (connection === current) connection = null }

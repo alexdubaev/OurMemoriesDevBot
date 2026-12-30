@@ -8,6 +8,7 @@ import { NavigationAppearanceProvider } from '@/components/NavigationAppearance'
 import { AlbumsPage, ComposerHost } from '@/features/albums'
 import { BrandLogo } from '@/components/BrandLogo'
 import { Button } from '@/components/ui/button'
+import { DraftScope } from '@/components/ui-v2/use-unsaved-changes'
 import { Typography } from '@/components/typography'
 import { composerInitialChildIds, FeedPage, InlineError, normalizeChildFilter, SeenBatchQueue, type ChildFilter, type FeedFilter } from '@/features/feed'
 import { GiftsPage, GuestGiftsPage } from '@/features/gifts'
@@ -951,7 +952,7 @@ function FamilyController({ confirmInvite, maxIntro, currentUserId, hostBridge, 
   const albumsActive = screen === 'albums'
   const albumsMounted = visitedSurfaces.has('albums') || albumsActive
   return <MemberAvatarDirectoryProvider accountId={currentUserId} familyId={familyResponse.family.id} key={`${currentUserId}:${familyResponse.family.id}:${selectedMembershipEpoch ?? 0}`} membershipEpoch={selectedMembershipEpoch ?? 0} seedMembers={members} transport={transport} enabled={avatarScopeConfirmed}>
-  <>
+  <DraftScope.Provider value={selectedMembershipEpoch !== null && currentRole === 'full' ? albumScope : null}>
     {familyResponse.child && feedMounted ? <div aria-hidden={!feedActive || globalEditorOpen} data-navigation-surface="feed" hidden={!feedActive || globalEditorOpen} style={insetsStyle}><FeedPage active={feedActive} key={familyResponse.family.id} accountId={currentUserId} childAvatarCrop={familyResponse.child.avatarCrop} childAvatarMediaId={familyResponse.child.avatarMediaId} childAvatarUrl={childAvatar.url} childAvatarStatus={childAvatar.status} childId={familyResponse.child.id} childName={familyResponse.child.name} childSubtitle={feedChildSubtitle(familyResponse.child.birthDate, familyResponse.family.timezone)} familyId={familyResponse.family.id} familyName={familyResponse.family.name} familyTimezone={familyResponse.family.timezone} filter={filter} hostBridge={hostBridge} insets={insets} isAppBootstrapped maxVideoUploadAcceptance={maxVideoPending} membershipEpoch={selectedMembershipEpoch} onAddRequestHandled={() => setOpenAddFromFamily(false)} onMaxVideoLaunchHandled={() => { maxVideoPendingRef.current = false; setMaxVideoPending(false) }} onOwnCardSeen={maxIntro && !globalEditorOpen ? memoryId => recordIntro(transport, { action: 'cardSeen', familyId: familyResponse.family.id, memoryId }) : undefined} onSeenCandidate={(memoryId) => { if (maxIntro && feedActive && viewedFamily.current !== familyResponse.family.id) {
       viewedFamily.current = familyResponse.family.id
       recordIntro(transport, { action: 'feed', familyId: familyResponse.family.id })
@@ -964,7 +965,7 @@ function FamilyController({ confirmInvite, maxIntro, currentUserId, hostBridge, 
       onBirthdayHandled: () => setGiftIntent(undefined), onProductHandled: () => setGiftIntent(undefined),
     } : {})} profiles={familyChildList} active={giftsActive && !globalEditorOpen} child={{ id: familyResponse.child.id, name: familyResponse.child.name }} currentUserId={currentUserId} familyId={familyResponse.family.id} hostBridge={hostBridge} isOwner={Boolean(current?.isOwner)} membershipEpoch={selectedMembershipEpoch} onAccessLost={() => { seenQueueRef.current?.cancelFamily(familyResponse.family.id); returnHome('Доступ к этой семье закрыт.', familyResponse.family.id) }} onAdd={openGlobalComposer} onAlbums={() => { setOpenAddFromFamily(false); switchSurface('albums') }} onFamily={() => { setOpenAddFromFamily(false); switchSurface('family') }} onFeed={() => { setOpenAddFromFamily(false); switchSurface('feed') }} role={current?.role === 'full' ? 'full' : 'viewer'} timeZone={familyResponse.family.timezone} transport={transport} /></div> : null}
     {globalComposerOpen && familyResponse.child ? <ComposerHost childId={familyResponse.child.id} childOptions={familyChildList && familyChildList.length >= 2 ? familyChildList : undefined} initialChildIds={composerInitialChildIds(childFilter, familyChildList)} familyId={familyResponse.family.id} familyTimezone={familyResponse.family.timezone} hostBridge={hostBridge} key={`composer:${albumScope}`} onClose={() => setGlobalComposer(null)} onEditorOpen={() => setGlobalComposer((current) => current && { ...current, editing: true })} transport={transport} /> : null}
-  </>
+  </DraftScope.Provider>
   </MemberAvatarDirectoryProvider>
 }
 

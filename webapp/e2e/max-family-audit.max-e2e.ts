@@ -1143,6 +1143,66 @@ test('MAX-FULL: owner switches family data while an older feed response is pendi
   await hostContext.close()
 })
 
+test('MAX-FULL: role changes refresh the open feed and dismiss a stale editor', async ({ browser, page }) => {
+  const id = 85_000_000 + Math.floor(Math.random() * 1_000_000)
+  const ownerToken = await signInMax(page, { id, first_name: 'MAX role owner' })
+  const family = await createAuditFamily(page, ownerToken, 'Семья Лены', 'Лена', 'Первая прогулка')
+  const root = `/api/v1/families/${family.id}`
+  const headers = { Authorization: `Bearer ${ownerToken}` }
+  const invite = await page.request.post(root + '/invites', {
+    headers: { ...headers, 'Idempotency-Key': randomUUID() }, data: { role: 'full' },
+  })
+  expect(invite.status()).toBe(201)
+  const user = { id: id + 1, first_name: 'MAX role guest' }
+  const setup = await browser.newContext()
+  const guest = await setup.newPage()
+  const token = await signInMax(guest, user)
+  const joined = await guest.request.post('/api/v1/invites/accept', {
+    headers: { Authorization: `Bearer ${token}` }, data: { token: (await invite.json()).rawToken },
+  })
+  expect(joined.status()).toBe(200)
+  const me = await guest.request.get('/api/v1/me', { headers: { Authorization: `Bearer ${token}` } })
+  expect(me.status()).toBe(200)
+  const userId = (await me.json()).user.id
+  await setup.close()
+  const context = await browser.newContext()
+  const member = await context.newPage()
+  await signInMax(member, user)
+  await selectFamilyFeed(member, 'Лена', 'Первая прогулка')
+  const card = member.locator(`[data-memory-id="${family.noteId}"]`)
+  const actions = card.getByRole('button', { name: 'Действия с воспоминанием' })
+  const menu = member.locator(`[data-memory-actions-for="${family.noteId}"]`)
+  const edit = menu.getByRole('button', { name: /^Редактировать/ })
+  const changeRole = async (role: 'viewer' | 'full') => {
+    const list = await page.request.get(root + '/members', { headers })
+    const current = (await list.json() as { items: ApiFamilyMember[] }).items.find((item) => item.userId === userId)
+    if (!current) throw new Error('Missing family member')
+    const result = await page.request.patch(root + '/members/' + userId, {
+      headers, data: { role, expectedVersion: current.version },
+    })
+    expect(result.status()).toBe(200)
+    const refreshed = member.waitForResponse((response) => response.url().endsWith(root + '/members') && response.ok())
+    await member.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await refreshed
+  }
+  await actions.click()
+  await edit.click()
+  const editor = member.getByRole('textbox', { name: 'Текст заметки' })
+  await expect(editor).toHaveValue('Первая прогулка')
+  await changeRole('viewer')
+  await expect(editor).toHaveCount(0)
+  await expect(card).toBeVisible()
+  await actions.click()
+  await expect(menu.getByRole('button', { name: /^Подробнее/ })).toBeVisible()
+  await expect(menu.getByRole('button', { name: /^(Редактировать|Удалить воспоминание|Отметить детей)/ })).toHaveCount(0)
+  await member.keyboard.press('Escape')
+  await changeRole('full')
+  await expect(editor).toHaveCount(0)
+  await actions.click()
+  await expect(edit).toBeVisible()
+  await context.close()
+})
+
 test('MAX-FULL: revoked viewer loses family access and rejoins with retained history', async ({ browser, page }, testInfo) => {
   const viewerId = 7_900_000 + Math.floor(Math.random() * 80_000)
   const ownerId = viewerId + 100_000
@@ -1649,6 +1709,7 @@ test('MAX full invitee can explicitly retry joining after failure', async ({ bro
   })
   await signInMax(guest, { id: ownerId + 1, first_name: 'Demo full relative' }, `invite_${rawToken}`)
   await expectInviteReady(guest)
+  await expect(guest.getByText('Ваш аккаунт memoLy — Demo full relative', { exact: true })).toBeVisible()
   expect(attempts).toBe(0)
   expect(await guest.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await guest.getByRole('button', { name: 'Присоединиться', exact: true }).click()

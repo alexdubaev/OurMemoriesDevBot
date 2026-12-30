@@ -6,6 +6,7 @@ import { Dialog as DialogPrimitive } from 'radix-ui'
 import useEmblaCarousel from 'embla-carousel-react'
 
 import { Button } from '@/components/ui/button'
+import { useInterruptedDraft } from '@/components/ui-v2/use-unsaved-changes'
 import { BrandLogo } from '@/components/BrandLogo'
 import { MemolyBottomSheet } from '@/components/MemolyBottomSheet'
 import { Typography } from '@/components/typography'
@@ -168,7 +169,7 @@ export function FeedPage({
   const { fetchNextPage, hasNextPage, isFetchNextPageError, isFetchingNextPage } = feed
   const { refetch } = feed
   const reaction = useMemoryReaction(transport, familyId, accountId, membershipEpoch ?? 0)
-  const [actionsMemory, setActionsMemory] = useState<MemoryDto | null>(null)
+  const [actionSelection, setActionsMemory] = useState<MemoryDto | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<MemoryDto | null>(null)
   const [deleteTargetIndex, setDeleteTargetIndex] = useState<number | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
@@ -184,11 +185,33 @@ export function FeedPage({
   const mixedPhotoUrls = useRef(new Map<string, string>())
   const detailReturnFocusRef = useRef<HTMLElement | null>(null)
   const [addSheetOpen, setAddSheetOpen] = useState(openAddInitially && role === 'full')
+  const interruptedDraft = useInterruptedDraft(active && isAppBootstrapped && role === 'full')
   const [composer, setComposer] = useState<ComposerMode | { photoFor: string } | null>(maxVideoUploadAcceptance ? 'video' : null)
   const [editingMemory, setEditingMemory] = useState<MemoryDto | null>(null)
   const [tagsMemory, setTagsMemory] = useState<MemoryDto | null>(null)
+  // A role change does not rotate the membership epoch. Drop write-only UI before
+  // rendering the new role and refresh capabilities in all cached filters.
+  const [previousRole, setPreviousRole] = useState(role)
+  if (previousRole !== role) {
+    setPreviousRole(role)
+    if (role === 'viewer') {
+      setAddSheetOpen(false)
+      setComposer(null)
+      setEditingMemory(null)
+      setTagsMemory(null)
+      setDeleteTarget(null)
+      setDeleteTargetIndex(null)
+      setDeleteError(null)
+    }
+  }
+  const lastFeedRole = useRef(role)
+  useEffect(() => {
+    if (lastFeedRole.current === role) return
+    lastFeedRole.current = role
+    void queryClient.invalidateQueries({ predicate: (query) => isFeedListKey(query.queryKey, familyId) })
+  }, [familyId, queryClient, role])
   const trackUnread = Boolean(onSeenCandidate && membershipEpoch && unreadState !== 'not_enabled')
-  const registerSeenContent = useMemorySeenObserver(active && (trackUnread || Boolean(onOwnCardSeen)), Boolean(detail || mixedViewer || addSheetOpen || actionsMemory || tagsMemory || deleteTarget || commentsSelection || dateSheetOpen), id => {
+  const registerSeenContent = useMemorySeenObserver(active && (trackUnread || Boolean(onOwnCardSeen)), Boolean(detail || mixedViewer || addSheetOpen || actionSelection || tagsMemory || deleteTarget || commentsSelection || dateSheetOpen), id => {
     if (id.startsWith('own:')) onOwnCardSeen?.(id.slice(4))
     else if (trackUnread) onSeenCandidate?.(id)
   })
@@ -271,6 +294,7 @@ export function FeedPage({
     next.splice(index, 0, deleteTarget)
     return next
   })()
+  const actionsMemory = actionSelection && (renderedItems.find((item) => item.id === actionSelection.id) ?? actionSelection)
   const currentDetail = detail && withCurrentVideoRenditions(detail, renderedItems.find((memory) => memory.id === detail.id) ?? latestVideoMemories.get(detail.id))
   const currentMixedViewer = mixedViewer && { ...mixedViewer, memory: withCurrentVideoRenditions(mixedViewer.memory, renderedItems.find((memory) => memory.id === mixedViewer.memory.id) ?? latestVideoMemories.get(mixedViewer.memory.id)) }
 
@@ -486,6 +510,10 @@ export function FeedPage({
             timezone={familyTimezone} scope={[accountId, familyId, membershipEpoch].join(':')}
             onPhoto={photoFor => setComposer({ photoFor })} />
         ) : null}
+      {interruptedDraft.visible ? <div className="feed-unread-note" role="status">
+        <Typography as="p" variant="memoryMeta">Черновик не сохранился после закрытия приложения. Если вы отправляли запись, проверьте ленту перед повтором.</Typography>
+        <Button type="button" variant="outline" onClick={interruptedDraft.dismiss}>Понятно</Button>
+      </div> : null}
       {active && isAppBootstrapped ? <PwaInstallPrompt familyId={familyId} hostBridge={hostBridge} /> : null}
       {unreadOnly ? <div className="feed-unread-note"><Typography as="p" variant="memoryMeta">Просмотренные карточки останутся на месте до обновления списка.</Typography><Button onClick={() => { window.scrollTo({ top: 0, behavior: 'auto' }); setUnreadCycle((value) => value + 1) }} type="button" variant="outline">Обновить список</Button></div> : null}
       {newAvailable ? <div className="feed-new-available" role="status"><div><Typography as="span" variant="bodySm">Есть новые воспоминания</Typography>{refreshError ? <Typography as="p" role="alert" variant="bodySm">Не удалось обновить ленту. Повторите попытку.</Typography> : null}</div><Button onClick={() => { if (unreadOnly) { pendingNewRefresh.current = true; setUnreadOnly(false); setNewAvailableFor(null); return } void refreshFromTop(feed.refetch, knownFirstId, () => currentScope.current === feedScope, () => setNewAvailableFor(null)).then((success) => { if (currentScope.current === feedScope) setRefreshErrorFor(success ? null : feedScope) }) }} type="button">Показать новые</Button></div> : null}
@@ -554,7 +582,7 @@ export function FeedPage({
       onOpenChange={(open) => { setAddSheetOpen(open); if (!open) onAddRequestHandled?.() }}
       onPhoto={() => { const next = composerModeForAdd('photo', childId); if (next) setComposer(next) }}
       onVideo={() => { const next = composerModeForAdd('video', childId); if (next) setComposer(next) }}
-      open={active && (addSheetOpen || openAddInitially && role === 'full')}
+      open={active && role === 'full' && (addSheetOpen || openAddInitially)}
       returnFocusRef={addButtonRef}
       role={role}
     />
@@ -567,14 +595,14 @@ export function FeedPage({
         <MemoryActionsContent
           memory={actionsMemory}
           onChooseReaction={() => { const memoryId = actionsMemory.id; setActionsMemory(null); setReactionPickerRequest((current) => ({ memoryId, revision: current.revision + 1 })) }}
-          onDelete={actionsMemory.capabilities.delete ? () => {
+          onDelete={role === 'full' && actionsMemory.capabilities.delete ? () => {
             setActionsMemory(null)
             setDeleteError(null)
             setDeleteTargetIndex(items.findIndex((item) => item.id === actionsMemory.id))
             setDeleteTarget(actionsMemory)
           } : undefined}
           onDetails={() => { detailReturnFocusRef.current = actionTriggerRef.current; setActionsMemory(null); if (actionsMemory.kind === 'media' || (actionsMemory.kind === 'photo' && actionsMemory.attachments.length > 1)) { const index = mixedIndexes.current.get(actionsMemory.id) ?? 0; setMixedViewer({ memory: actionsMemory, index, photoUrl: mixedPhotoUrls.current.get(actionsMemory.attachments[index]?.id) }) } else setDetail(actionsMemory) }}
-          onEdit={actionsMemory.capabilities.edit ? () => { setActionsMemory(null); setEditingMemory(actionsMemory) } : undefined}
+          onEdit={role === 'full' && actionsMemory.capabilities.edit ? () => { setActionsMemory(null); setEditingMemory(actionsMemory) } : undefined}
           onEditChildTags={canEditChildTags(role, childList, actionsMemory) ? () => { detailReturnFocusRef.current = actionTriggerRef.current; setActionsMemory(null); setTagsMemory(actionsMemory) } : undefined}
         />
       ) : null}

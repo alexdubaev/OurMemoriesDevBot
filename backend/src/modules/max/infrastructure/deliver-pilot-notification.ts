@@ -16,29 +16,34 @@ export function createPilotNotificationDelivery(options: { prisma: DbClient; con
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`max-pilot:${input.identityId}`}, 0))`
       const recipient = await pilotRecipient(tx, options.config, input.familyId, input.identityId)
       if (!recipient || recipient.id !== input.identityId || pilotSubjectHash(recipient.subject) !== input.subjectHash || recipient.botId !== input.botId || recipient.membershipEpoch !== input.membershipEpoch) return 'skipped'
-      let text: string
-      if (input.kind === 'album') {
-        const album = await tx.album.findFirst({ where: { id: input.albumId, familyId: input.familyId, deletedAt: null,
-          entries: { some: { id: input.entryId, deletedAt: null } } }, select: { title: true } })
-        if (!album) return 'skipped'
-        text = albumNotificationText(album.title, input.photoCount)
-      } else {
-        const memory = await tx.memory.findFirst({ where: { id: input.memoryId, familyId: input.familyId, status: 'published', deletedAt: null },
-          select: { kind: true, media: { select: { asset: { select: { mediaKind: true } } } }, maxVideoReferences: { select: { id: true } }, telegramVideoReference: { select: { id: true } } } })
-        if (!memory) return 'skipped'
-        const kinds = memory.media.map(({ asset }) => asset.mediaKind)
-        const videos = memory.maxVideoReferences.length + (memory.telegramVideoReference ? 1 : 0) + kinds.filter((kind) => kind === 'video').length
-        const photos = kinds.filter((kind) => kind === 'photo').length
-        text = memory.kind === 'note' ? 'В семейной ленте — новая заметка ✨'
-          : memory.kind === 'voice' ? 'В семейной ленте — новое голосовое сообщение 🎤'
-            : photos && !videos ? `В семейной ленте — ${photos === 1 ? 'новое фото' : 'новые фото'} 📸`
-              : videos && !photos ? 'В семейной ленте — новое видео 🎬' : 'В семейной ленте — новая публикация 📷'
+      const readText = async () => {
+        if (input.kind === 'album') {
+          const album = await tx.album.findFirst({ where: { id: input.albumId, familyId: input.familyId, deletedAt: null,
+            entries: { some: { id: input.entryId, deletedAt: null } } }, select: { title: true } })
+          if (!album) return null
+          return albumNotificationText(album.title, input.photoCount)
+        } else {
+          const memory = await tx.memory.findFirst({ where: { id: input.memoryId, familyId: input.familyId, status: 'published', deletedAt: null },
+            select: { kind: true, media: { select: { asset: { select: { mediaKind: true } } } }, maxVideoReferences: { select: { id: true } }, telegramVideoReference: { select: { id: true } } } })
+          if (!memory) return null
+          const kinds = memory.media.map(({ asset }) => asset.mediaKind)
+          const videos = memory.maxVideoReferences.length + (memory.telegramVideoReference ? 1 : 0) + kinds.filter((kind) => kind === 'video').length
+          const photos = kinds.filter((kind) => kind === 'photo').length
+          return memory.kind === 'note' ? 'В семейной ленте — новая заметка ✨'
+            : memory.kind === 'voice' ? 'В семейной ленте — новое голосовое сообщение 🎤'
+              : photos && !videos ? `В семейной ленте — ${photos === 1 ? 'новое фото' : 'новые фото'} 📸`
+                : videos && !photos ? 'В семейной ленте — новое видео 🎬' : 'В семейной ленте — новая публикация 📷'
+        }
       }
+      // Avoid a provider call for work which has already become obsolete.
+      if (await readText() === null) return 'skipped'
       try {
         const bot = await options.api.getMe(signal)
         if (!bot.isBot || String(bot.userId) !== recipient.botId || bot.username.toLowerCase() !== options.config.MAX_BOT_EXPECTED_USERNAME!.toLowerCase()) return 'skipped'
         await tx.$executeRaw`SELECT pg_sleep(0.55)`
-        // Recheck stop state after provider identity lookup/delay, immediately before the send.
+        // The post or album may have been removed or renamed during the provider round trip.
+        const text = await readText()
+        if (text === null) return 'skipped'
         const current = await pilotRecipient(tx, options.config, input.familyId, input.identityId)
         if (!current || current.id !== recipient.id || current.subject !== recipient.subject ||
           current.botId !== recipient.botId || current.membershipEpoch !== recipient.membershipEpoch) return 'skipped'

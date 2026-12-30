@@ -277,6 +277,37 @@ describe('MAX durable capture', () => {
     } finally { await fixture.cleanup() }
   })
 
+test('direct channel photo cannot publish after its family switches channels during download', async () => {
+    const fixture = await imageFixture('78009', 'channel-switch')
+    try {
+      const chatId = -79560265048692n
+      const familyId = fixture.familyId
+      await prisma.family.update({ where: { id: familyId }, data: { maxBackupChatId: chatId } })
+      const event: Extract<MaxInboundEvent, { kind: 'message_created' }> = {
+        kind: 'message_created', isChannel: true, senderId: '78009', recipientId: String(chatId),
+        messageId: 'channel-before-switch', occurredAt: '2026-09-30T10:01:00.000Z', text: null,
+        attachments: [{ kind: 'image', providerAttachmentId: '51' }],
+      }
+      const accepted = await accept(event)
+      let downloads = 0
+      const processor = createMaxTaskProcessor({
+        runtime: fixture.runtime, crypto, media: fixture.media, api: fixture.api(event),
+        download: async () => {
+          downloads++
+          await prisma.family.update({ where: { id: familyId }, data: { maxBackupChatId: chatId - 1n } })
+          return { bytes: pngFixture, contentType: 'image/png', contentLength: pngFixture.byteLength }
+        },
+      })
+      await processor({ inboxId: accepted.inboxId })
+      await processor({ inboxId: accepted.inboxId })
+      expect(downloads).toBe(1)
+      expect(await prisma.memory.count()).toBe(0)
+      expect(await prisma.mediaAsset.count({ where: { familyId, deletedAt: null } })).toBe(0)
+      expect(await prisma.maxSource.findFirstOrThrow()).toMatchObject({ status: 'denied', familyId })
+      expect(await prisma.maxOutgoingResponse.count()).toBe(0)
+    } finally { await fixture.cleanup() }
+  })
+
   test('publishes a channel video with the existing MAX video reference and readiness path', async () => {
     const fixture = await imageFixture('78010', 'channel-video')
     try {

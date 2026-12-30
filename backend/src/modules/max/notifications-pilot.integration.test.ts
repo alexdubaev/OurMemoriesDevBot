@@ -956,6 +956,47 @@ describe('MAX notification pilot PostgreSQL integration', () => {
     expect(await outboxForFamily()).toHaveLength(2)
   })
 
+test('a feed post deleted during provider lookup cancels delivery and replay', async () => {
+    await engage()
+    const config = pilotConfig()
+    const id = randomUUID()
+    await createSourceMemoryPublisher(prisma, await access(), config).publish({
+      familyId, principal: { userId: ownerId, sessionId },
+    }, { id, kind: 'note', body: 'Withdrawn', occurredAt: new Date(), mediaIds: [] })
+    const [intent] = await outboxForFamily()
+    const token = await authToken()
+    let sends = 0
+    const api = fakeApi({ onGetMe: async () => {
+      const result = await app.request(`/api/v1/families/${familyId}/memories/${id}`, {
+        method: 'DELETE', headers: { authorization: token, 'If-Match': '1' },
+      })
+      expect(result.status).toBe(204)
+    }, onSend: async () => { sends++ } })
+    const deliver = createPilotNotificationDelivery({ prisma, config, api })
+    expect(await deliver(intent!.payload)).toBe('skipped')
+    expect(await deliver(intent!.payload)).toBe('skipped')
+    expect(sends).toBe(0)
+  })
+
+  test('an album renamed during provider lookup sends only the current title', async () => {
+    await engage()
+    const repository = await createAlbumRepo()
+    const { album, entry } = await createAlbumRows('Withdrawn')
+    const scope = { familyId, principal: { userId: ownerId, sessionId } }
+    await repository.setSources(scope, album.id, entry.id, {
+      expectedVersion: 1, sources: [{ sourceId: (await photo()).id, memoryId: null, sourceKind: 'private_storage' }],
+    }, randomUUID(), 'a'.repeat(64))
+    const [intent] = await outboxForFamily()
+    const texts: unknown[] = []
+    const api = fakeApi({ onGetMe: async () => {
+      await repository.updateAlbum(scope, album.id, { expectedVersion: 2, title: 'Updated' })
+    }, onSend: async ({ body }) => { texts.push(body.text) } })
+    expect(await createPilotNotificationDelivery({ prisma, config: pilotConfig(), api })(intent!.payload)).toBe('done')
+    expect(texts).toHaveLength(1)
+    expect(texts[0]).toContain('Updated')
+    expect(texts[0]).not.toContain('Withdrawn')
+  })
+
   test('revocation during MAX identity lookup is observed immediately before delivery', async () => {
     await engage()
     const publisher = createSourceMemoryPublisher(prisma, await access(), pilotConfig())

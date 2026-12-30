@@ -307,6 +307,13 @@ describe('risk based verification', () => {
     expect(classifyChanges(['nested/.autopilot/state.js'])).toBe('review-required')
   })
 
+  test('the deployed private media worker always requires FULL and rejects a frontend-only release', () => {
+    const path = 'webapp/public/private-media-sw.js'
+    expect(classifyChanges([path])).toBe('full')
+    expect(() => validateFrontendScope([path])).toThrow('sensitive or unknown')
+    expect(classifyChanges([path + '.other'])).toBe('review-required')
+  })
+
   test('package-local unit tests follow their package, sensitive ones and root release-guard tests stay FULL', () => {
     expect(explainChanges(['webapp/tests/albums-layout.test.ts']).reasons[0]).toMatchObject({ profile: 'standard', rule: 'scoped-package-source' })
     expect(classifyChanges(['website/tests/boundary.test.ts'])).toBe('standard')
