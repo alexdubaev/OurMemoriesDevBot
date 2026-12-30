@@ -32,6 +32,7 @@ test('The feed, albums and comments only consume defined color roles', () => {
     'features/albums/albums.css',
     'features/albums/cinema-albums.css',
     'features/comments/comments.css',
+    'features/photo-books/books.css',
   ]
   for (const file of sheets) {
     const sheet = readFileSync(new URL('../src/' + file, import.meta.url), 'utf8')

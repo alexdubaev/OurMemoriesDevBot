@@ -27,6 +27,7 @@ export function AlbumCardPresentation({ album, cover, onOpen }: AlbumCardPresent
 }
 
 export type AlbumCatalogPresentationProps = {
+  hasTabs?: boolean
   albums: AlbumDto[]
   catalogCursor?: string | null
   error?: boolean
@@ -44,11 +45,11 @@ export type AlbumCatalogPresentationProps = {
 }
 
 /** Pure catalog shell. Fetching, routing and mutations remain owned by AlbumsPage. */
-export function AlbumCatalogPresentation({ albums, catalogCursor = null, error = false, filter, groups = null, loading, loadingMore = false, refreshing = false, onCreate, onFilterChange, onLoadMore, onOpenAlbum, renderCover, role }: AlbumCatalogPresentationProps) {
+export function AlbumCatalogPresentation({ hasTabs, albums, catalogCursor = null, error = false, filter, groups = null, loading, loadingMore = false, refreshing = false, onCreate, onFilterChange, onLoadMore, onOpenAlbum, renderCover, role }: AlbumCatalogPresentationProps) {
   const albumCard = (album: AlbumDto) => <AlbumCardPresentation album={album} cover={renderCover?.(album)} key={album.id} onOpen={onOpenAlbum} />
   return <>
     <div className="albums-heading">
-      <h1>Альбомы</h1>
+      <h1 className={hasTabs ? 'sr-only' : undefined}>Альбомы</h1>
       {role === 'full' ? <Button aria-label="Создать альбом" onClick={onCreate} type="button" variant="link"><WebpIcon decorative name="plus" size={20} />Создать</Button> : null}
     </div>
     <div aria-label="Фильтр альбомов" className="albums-chips">
