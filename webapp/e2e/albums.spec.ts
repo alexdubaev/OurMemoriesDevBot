@@ -1184,6 +1184,31 @@ test('changing only child tags guards the draft until the selection is restored'
   expect(messages).toEqual(['Удалить несохранённые изменения?'])
 })
 
+test('an interrupted draft warns once in the same scope, never while its tab is live', async ({ context, page }) => {
+  const url = '/e2e/selected-family-app.harness.html?channelMemory&giftSiblings'
+  const warning = /Черновик не сохранился/
+  await page.goto(url, { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: 'Добавить', exact: true }).click()
+  await page.getByRole('button', { name: 'Добавить фото и видео', exact: true }).click()
+  await page.getByRole('textbox', { name: 'Подпись к фотографиям' }).fill('Синтетический черновик')
+  const markers = () => page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('memoly:unsaved:')))
+  await expect.poll(markers).toHaveLength(1)
+  const other = await context.newPage()
+  await other.goto(url, { waitUntil: 'domcontentloaded' })
+  await expect(other.locator('.memory-card').first()).toBeVisible()
+  await expect(other.getByText(warning)).toHaveCount(0)
+  await expect.poll(markers).toHaveLength(1)
+  await page.close()
+  await other.reload({ waitUntil: 'domcontentloaded' })
+  await expect(other.getByText(warning)).toBeVisible()
+  expect(await other.evaluate(() => Object.keys(localStorage).some(key => key.startsWith('memoly:unsaved:')))).toBe(false)
+  await expect(other.getByText('Синтетический черновик')).toHaveCount(0)
+  await other.getByRole('button', { name: 'Понятно', exact: true }).click()
+  await other.reload({ waitUntil: 'domcontentloaded' })
+  await expect(other.locator('.memory-card').first()).toBeVisible()
+  await expect(other.getByText(warning)).toHaveCount(0)
+})
+
 test('album new upload opens photos directly and central Add keeps its chooser', async ({ page }) => {
   await openSynthetic(page, 'albums=24&delayedPublish')
   await page.getByRole('button', { name: /У бабушки/ }).click()

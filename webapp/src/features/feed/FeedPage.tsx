@@ -6,6 +6,7 @@ import { Dialog as DialogPrimitive } from 'radix-ui'
 import useEmblaCarousel from 'embla-carousel-react'
 
 import { Button } from '@/components/ui/button'
+import { useInterruptedDraft } from '@/components/ui-v2/use-unsaved-changes'
 import { BrandLogo } from '@/components/BrandLogo'
 import { MemolyBottomSheet } from '@/components/MemolyBottomSheet'
 import { Typography } from '@/components/typography'
@@ -184,6 +185,7 @@ export function FeedPage({
   const mixedPhotoUrls = useRef(new Map<string, string>())
   const detailReturnFocusRef = useRef<HTMLElement | null>(null)
   const [addSheetOpen, setAddSheetOpen] = useState(openAddInitially && role === 'full')
+  const interruptedDraft = useInterruptedDraft(active && isAppBootstrapped && role === 'full')
   const [composer, setComposer] = useState<ComposerMode | { photoFor: string } | null>(maxVideoUploadAcceptance ? 'video' : null)
   const [editingMemory, setEditingMemory] = useState<MemoryDto | null>(null)
   const [tagsMemory, setTagsMemory] = useState<MemoryDto | null>(null)
@@ -508,6 +510,10 @@ export function FeedPage({
             timezone={familyTimezone} scope={[accountId, familyId, membershipEpoch].join(':')}
             onPhoto={photoFor => setComposer({ photoFor })} />
         ) : null}
+      {interruptedDraft.visible ? <div className="feed-unread-note" role="status">
+        <Typography as="p" variant="memoryMeta">Черновик не сохранился после закрытия приложения. Если вы отправляли запись, проверьте ленту перед повтором.</Typography>
+        <Button type="button" variant="outline" onClick={interruptedDraft.dismiss}>Понятно</Button>
+      </div> : null}
       {active && isAppBootstrapped ? <PwaInstallPrompt familyId={familyId} hostBridge={hostBridge} /> : null}
       {unreadOnly ? <div className="feed-unread-note"><Typography as="p" variant="memoryMeta">Просмотренные карточки останутся на месте до обновления списка.</Typography><Button onClick={() => { window.scrollTo({ top: 0, behavior: 'auto' }); setUnreadCycle((value) => value + 1) }} type="button" variant="outline">Обновить список</Button></div> : null}
       {newAvailable ? <div className="feed-new-available" role="status"><div><Typography as="span" variant="bodySm">Есть новые воспоминания</Typography>{refreshError ? <Typography as="p" role="alert" variant="bodySm">Не удалось обновить ленту. Повторите попытку.</Typography> : null}</div><Button onClick={() => { if (unreadOnly) { pendingNewRefresh.current = true; setUnreadOnly(false); setNewAvailableFor(null); return } void refreshFromTop(feed.refetch, knownFirstId, () => currentScope.current === feedScope, () => setNewAvailableFor(null)).then((success) => { if (currentScope.current === feedScope) setRefreshErrorFor(success ? null : feedScope) }) }} type="button">Показать новые</Button></div> : null}
