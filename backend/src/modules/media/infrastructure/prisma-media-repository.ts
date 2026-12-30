@@ -20,6 +20,9 @@ export class PrismaMediaRepository implements MediaRepository {
 
   async reserve(input: PendingMediaUpload & { quotaBytes: number; maxPendingUploads: number; now: Date }) {
     await this.db.$transaction(async (tx) => {
+      // Publication locks the author before the family. Take the uploader FK lock
+      // in that order too, instead of acquiring it implicitly at mediaAsset.create.
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${input.userId}::uuid FOR KEY SHARE`
       const family = await lockFamilyAndMember(tx, {
         principal: { userId: input.userId, sessionId: '' }, familyId: input.familyId,
       })

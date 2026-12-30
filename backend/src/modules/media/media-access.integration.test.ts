@@ -703,6 +703,38 @@ describe('Private media API', () => {
     }
   }, 60_000)
 
+  test('an upload waiting for its uploader leaves the family lock available to a concurrent publisher', async () => {
+    const owner = await admittedUser('Автор', '43103')
+    const { body } = await createFamily(owner.token, 'Семья')
+    const familyId = body.family.id
+    let upload!: ReturnType<typeof jsonRequest>
+    const available = await prisma.$transaction(async (tx) => {
+      // Hold the first lock used by publication before the upload starts.
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${owner.userId}::uuid FOR UPDATE`
+      upload = jsonRequest(`/api/v1/families/${familyId}/uploads`, owner.token, 'POST', {
+        purpose: 'memory', kind: 'photo', contentType: 'image/png', byteSize: 100,
+      })
+      const deadline = Date.now() + 5_000
+      for (;;) {
+        await tx.$executeRaw`SELECT pg_stat_clear_snapshot()`
+        const [row] = await tx.$queryRaw<Array<{ waiting: boolean }>>`
+          SELECT EXISTS (
+            SELECT FROM pg_stat_activity WHERE datname = current_database()
+              AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+          ) AS waiting
+        `
+        if (row?.waiting) break
+        if (Date.now() >= deadline) throw new Error('Upload did not wait for the publisher')
+        await Bun.sleep(10)
+      }
+      return tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM families WHERE id = ${familyId}::uuid FOR UPDATE SKIP LOCKED
+      `
+    }, { timeout: 10_000 })
+    expect((await upload).response.status).toBe(201)
+    expect(available).toEqual([{ id: familyId }])
+  }, 15_000)
+
   test('serializes quota reservations and viewers cannot reserve uploads', async () => {
     const owner = await admittedUser('Владелец', '43101')
     const viewer = await admittedUser('Зритель', '43102')
