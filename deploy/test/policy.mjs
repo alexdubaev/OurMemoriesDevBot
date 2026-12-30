@@ -6,7 +6,10 @@ import { reviewKey } from '../../scripts/release-risk.mjs'
 export const sha = /^[a-f0-9]{40}$/
 export const hash = data => createHash('sha256').update(data).digest('hex')
 // GNU tar in the isolated build container. Fresh Vite output must reproduce the signed bytes.
-export const siteTarOptions = ['--format=gnu','--sort=name','--mtime=@0','--owner=0','--group=0','--numeric-owner','--mode=a=rX,u+w']
+const tarOptions = ['--format=gnu','--sort=name','--mtime=@0','--owner=0','--group=0','--numeric-owner']
+export const siteTarOptions = [...tarOptions,'--mode=a=rX,u+w']
+export const runtimeTarArgs = packages => [...tarOptions,'--mode=0644','--hard-dereference','-cf','-',
+  ...packages.map(name=>'node_modules/'+name)]
 export const git = (...args) => execFileSync('git', ['--no-replace-objects', ...args], { encoding: 'utf8', maxBuffer: 32 << 20 }).trimEnd()
 export const catalogs = ['backend/src/content/questions.json', 'webapp/src/content/ru.ts']
 const baseline = '29a4b9bc2e0ba3ab8365e51f14f09706d6537407'
@@ -17,7 +20,27 @@ const wishlist = new Map([
   ['webapp/package.json','e71f6a853ee1fe75f6167d6bb70fca75c61e17ec4899586d4d36ea634b0c7971'],
   ['bun.lock','adc113dae9fe09a25fdf3dd300de60da03615d77a7088ab1c4ea02ec54b5d4bb'],
 ])
-export const migrationFiles = [...wishlist.keys()].filter(path => path.startsWith('backend/prisma/'))
+const patched = new Map([...wishlist,
+  ['package.json','4fa33beadc5ac479244fbf177108da43ccfc0628164115a6264f2eb4c5c4d05a'],
+  ['bun.lock','29150d304c5667ecfd099e3a386eb810f1a38672620a69a35d6672a0e90631e6'],
+])
+const books = new Map([...patched,
+  ['backend/package.json','4708dd6beab96664f0d5d237aea5cfc3987c3ce3fca937f2f54620b67d30ef9a'],
+  ['backend/prisma/migrations/20261230121500_photo_books/migration.sql','b308d75a43ea014c2458562ef4764a119bea7fa21c46da1ba3551aa1937185a5'],
+  ['backend/prisma/schema.prisma','a108d84fe19c3250c899088577db61a5e9d5956f2ef4885f231bfd803d5bc2c6'],
+  ['bun.lock','a73823a2fbcb87aeeac99d2f5c36a9f65132a3eb5859227539969b8251d93ca7'],
+])
+const states = {initial:new Map(),wishlist,patched,books}
+const patchBundle = {file:'patch.tar',digest:'9c2fd6c9a6fa8f138c351abcd96b75993f446b4f44c4524f51d06583f758b7ba',
+  packages:['@isaacs/nonrecursive-glob-match','balanced-match','brace-expansion','minimatch']}
+const pdfBundle = {file:'pdf.tar',digest:'376bf2eac9bb4e6549417a3739b5bfc3ba2f74b39645de99e165f8ae3c4aa8e5',
+  packages:['@pdf-lib/fontkit','@pdf-lib/standard-fonts','@pdf-lib/upng','dejavu-fonts-ttf','fflate','pako','pdf-lib']}
+export const runtimeBundles = schema => schema===73 ? [patchBundle,pdfBundle] : [patchBundle]
+export function rolloutFiles({schema,migration,dependencies}) {
+  if (schema===73 && migration) return [...books.keys()].filter(path=>patched.get(path)!==books.get(path)).concat('package.json')
+  if (migration) return [...wishlist.keys()].filter(path=>path.startsWith('backend/prisma/'))
+  return dependencies ? ['package.json','bun.lock'] : []
+}
 const server = /^(backend\/src\/|packages\/contracts\/src\/|deploy\/test\/(?:preview\.ts|profiles\.html)$)/
 const docs = /^(?:docs\/|AGENTS\.md$|README\.md$|CHANGELOG\.md$)/
 const controlled = /^(?:bun\.lockb?$|bunfig\.toml$|(?:backend\/|webapp\/|website\/|packages\/contracts\/)?package\.json$|backend\/(?:prisma|Dockerfile|certificates|tsconfig)|packages\/contracts\/(?!src\/)|deploy\/test\/(?:Caddyfile|ensure-route\.sh)$)/
@@ -71,26 +94,36 @@ export function classify(paths, copyOnly, classifyOther = explainChanges) {
   return result.required
 }
 
-function schemaPlan(source, api, web, special) {
-  const migration = special.length > 0
-  if (!migration && !git('ls-tree',source,'--',migrationFiles[0])) return {migration,schema:70}
-  const expected = [...wishlist.keys()].sort()
-  if (migration && JSON.stringify(special) !== JSON.stringify(expected))
+// Validate each component independently against every controlled change since schema 70.
+function inputState(ref) {
+  const diff = range(baseline,ref).filter(r=>controlled.test(r.path))
+  for (const [name,pins] of Object.entries(states)) {
+    if (diff.length!==pins.size || diff.some(({path,mode})=>!pins.has(path) ||
+        mode!==(path.endsWith('.sql')?'000000 100644':'100644 100644'))) continue
+    for (const [path,checksum] of pins) {
+      if (hash(execFileSync('git',['--no-replace-objects','cat-file','blob',ref+':'+path]))!==checksum)
+        throw Error('Unapproved TEST input: '+path)
+    }
+    return name
+  }
+  throw Error('Unexpected TEST schema or dependencies at '+ref)
+}
+
+export function transition(api,web,target,special) {
+  if (api!==web || !Object.hasOwn(states,api) || !Object.hasOwn(states,target) ||
+      (api!==target && !['initial:wishlist','wishlist:patched','wishlist:books','patched:books'].includes(api+':'+target)))
+    throw Error('Unsupported or mixed TEST inputs')
+  const expected=[...states[target]].filter(([path,sum])=>states[api].get(path)!==sum).map(([path])=>path).sort()
+  if (JSON.stringify(special)!==JSON.stringify(expected))
     throw Error('Dedicated migration, configuration or dependency rollout required: '+special.join(', '))
-  for (const [path,checksum] of wishlist) {
-    const blob = git('ls-tree',source,'--',path)
-    if (!blob.startsWith('100644 blob ') || hash(execFileSync('git',['--no-replace-objects','cat-file','blob',source+':'+path])) !== checksum)
-      throw Error('Unapproved TEST input: '+path)
-  }
-  // Both deployed components must carry the same reviewed inputs, even after a static-only release.
-  for (const base of new Set([source,api,web])) {
-    const diff = range(baseline,base).filter(r => controlled.test(r.path))
-    const upgraded = base === source || !migration
-    if (diff.length !== (upgraded ? expected.length : 0) || diff.some(({path,mode}) =>
-      !wishlist.has(path) || mode !== (path.endsWith('.sql') ? '000000 100644' : '100644 100644')))
-      throw Error('Unexpected TEST schema or dependencies at '+base)
-  }
-  return {migration,schema:72}
+  const schema=target==='books'?73:target==='initial'?70:72
+  return {schema,migration:api!==target && target!=='patched',dependencies:api!==target && ['patched','books'].includes(target)}
+}
+
+export function schemaPlan(source,api,web,special) {
+  if (!special.length && !git('ls-tree',source,'--',[...wishlist.keys()][0])) return transition('initial','initial','initial',[])
+  const inputs=new Map([...new Set([source,api,web])].map(ref=>[ref,inputState(ref)]))
+  return transition(inputs.get(api),inputs.get(web),inputs.get(source),special)
 }
 
 export function plan({ api, web }, content = false) {
@@ -119,9 +152,9 @@ export function plan({ api, web }, content = false) {
   const schema = raw.some(r => catalogs.includes(r.path) && r.mode !== '100644 100644')
   if (restricted && schema) throw Error('Content scope forbids catalog creation, removal or mode changes')
   const level = schema ? 'full' : classify(changed,restricted)
-  const backend = rollout.migration || changed.some(p => server.test(p))
+  const backend = rollout.migration || rollout.dependencies || changed.some(p => server.test(p))
   const profile = !changed.length ? 'current' : backend && level === 'fast' ? 'standard' : level
-  if (rollout.migration && profile !== 'full') throw Error('Schema upgrade requires FULL')
+  if ((rollout.migration || rollout.dependencies) && profile !== 'full') throw Error('TEST upgrade requires FULL')
   const review = profile === 'full' ? hash(JSON.stringify(['TEST-FULL',source,tree,api,web,main])) :
     profile === 'standard' ? reviewKey([api,web,main]) : ''
   return {source, tree, main, api, web, paths:changed, profile, review, special,
@@ -130,7 +163,7 @@ export function plan({ api, web }, content = false) {
 
 export function matches(proof, now) {
   if (!proof || !['content','fast','standard','full'].includes(proof.profile)) return false
-  return ['tree','api','web','profile','backend','policy','instance','migration','schema'].every(k => proof[k] === now[k]) &&
+  return ['tree','api','web','profile','backend','policy','instance','migration','schema','dependencies'].every(k => proof[k] === now[k]) &&
     JSON.stringify(proof.paths) === JSON.stringify(now.paths) &&
     ((proof.source === now.source && proof.main === now.main) ||
       (now.source === now.main && git('show','-s','--format=%P',now.source) === proof.main &&

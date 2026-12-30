@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync, existsSync, mkdtempSync, rmSync, mkdirSync
 import { join } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { hash, sha, git, plan, matches, migrationFiles, siteTarOptions } from './policy.mjs'
+import { hash, sha, git, plan, matches, rolloutFiles, runtimeBundles, runtimeTarArgs, siteTarOptions } from './policy.mjs'
 import { requireReview } from '../../scripts/release-risk.mjs'
 
 const home = join(homedir(),'.memoly-test-release')
@@ -54,6 +54,18 @@ const output = mkdtempSync(join(tmpdir(),'memoly-test-'))
 const lock = join(home,'busy')
 let startedRunner=false, startedDb=false
 const running = name => docker('inspect','-f','{{.State.Running}}',name)==='true'
+// The signer only reads deterministic GNU tar output from the isolated frozen install.
+// Recheck after the build as well. Neither credentials nor package scripts run here.
+function dependencyArchives(p) {
+  if (!p.dependencies) return []
+  return runtimeBundles(p.schema).map(({file,digest,packages})=>{
+    const data=run('docker',['exec','-w',root,runner,'tar',...runtimeTarArgs(packages)])
+    if (hash(data)!==digest) throw Error('Unapproved TEST runtime: '+file)
+    const path=join(output,file)
+    writeFileSync(path,data,{mode:0o600})
+    return '--add-file='+path
+  })
+}
 function sync(p) {
   const settings = name=>JSON.parse(docker('inspect',name))[0]
   const db = settings(pg), build = settings(runner)
@@ -71,9 +83,10 @@ function sync(p) {
   if (repo('ls-tree','HEAD','--',...dependencies)!==git('ls-tree',p.source,'--',...dependencies))
     throw Error('Refresh frozen dependencies separately')
   if (repo('diff','--name-only',base,'HEAD','--',...dependencies) &&
-      (!p.migration || repo('rev-parse','HEAD^{tree}') !== p.tree))
+      (!(p.migration || p.dependencies) || repo('rev-parse','HEAD^{tree}') !== p.tree))
     throw Error('Stale runner dependencies')
-  if (p.schema===72) {
+  dependencyArchives(p)
+  if (p.schema>=72) {
     for (const [name,version] of [['@liquid-js/qrcode-generator','1.1.10'],['jsqr','1.4.0']]) {
       const pkg=JSON.parse(docker('exec','-w',root,runner,'cat','node_modules/'+name+'/package.json'))
       if (pkg.name!==name || pkg.version!==version) throw Error('Refresh frozen QR dependencies separately')
@@ -118,11 +131,11 @@ function artifact(p,proof) {
   docker('cp',runner+':'+temp+'/site.tar',file)
   docker('exec',runner,'node','-e',"require('fs').rmSync(process.argv[1],{recursive:true})",temp)
   const web=readFileSync(file)
-  const backend=p.backend ? run('git',['--no-replace-objects','-c','core.autocrlf=false','archive','--format=tar',p.source,
-    'backend/src','packages/contracts/src','deploy/test/preview.ts','deploy/test/profiles.html',...(p.migration?migrationFiles:[])]) : Buffer.alloc(0)
+  const backend=p.backend ? run('git',['--no-replace-objects','-c','core.autocrlf=false','archive','--format=tar',...dependencyArchives(p),p.source,'--',
+    'backend/src','packages/contracts/src','deploy/test/preview.ts','deploy/test/profiles.html',...rolloutFiles(p)]) : Buffer.alloc(0)
   const data = Buffer.concat([web,backend])
   const manifest = Buffer.from(JSON.stringify({version:2,source:p.source,tree:p.tree,api:p.api,web:p.web,
-    schema:p.schema,migration:p.migration,
+    schema:p.schema,migration:p.migration,dependencies:p.dependencies,
     instance:p.instance,policy:p.policy,checked:proof.source,profile:p.profile,verifiedAt:proof.verifiedAt,
     issued:Date.now(),size:data.length,split:web.length,digest:hash(data),backend:p.backend}))
   live('git',['fetch','origin','main'])
@@ -154,7 +167,7 @@ function release() {
   const p={...plan(base,action==='content'),instance:base.instance,policy}
   console.log(JSON.stringify(p,null,2))
   if (action==='plan' || ['docs','current'].includes(p.profile)) return
-  if (p.special.length && !p.migration) throw Error('Dedicated migration, configuration or dependency rollout required: '+p.special.join(', '))
+  if (p.special.length && !p.migration && !p.dependencies) throw Error('Dedicated migration, configuration or dependency rollout required: '+p.special.join(', '))
   if (p.source===p.web && (!p.backend || p.source===p.api)) {console.log('TEST already current');return}
   const cache=join(home,'receipt.json')
   let proof
