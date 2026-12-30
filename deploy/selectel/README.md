@@ -800,6 +800,31 @@ The accepted PR #280 bridge supplies bounded nonyear
 viewing without an intermediate production deploy. Existing backup, access,
 storage and host safeguards remain mandatory.
 
+#### Family photo books, schema 72 to 73
+
+Use the locked `ci-release.sh` entry with `DEPLOY true` after TEST, FULL and
+independent review. Stage the verified backend and webapp from accepted main
+`8ccacdfa218aee26298fab1fe7931ed3a2755a07` as a separate recovery pair. Check
+their immutable IDs, revision labels and S3 readiness before migration. Keep
+the application and private storage online. The additive migration creates
+the book tables without rewriting existing family photos.
+
+1. Check disk, memory and active transactions. Only the measured schema-72
+   backend, worker and scheduler from `f826daf3` may write during migration.
+   The release rechecks all three services, the exact 72-row history, public
+   schema and a fully readable private dump before running Prisma.
+2. Require the exact 73-row history through `20261230121500_photo_books`,
+   public schema, grants and migration status before promotion. On failure,
+   keep promotion stopped. Inspect the private job log and actual database
+   state. Only complete 72 or 73 under the original writers can re-enter
+   this path. Never rewrite the ledger or blindly replay SQL.
+3. Check public readiness, service revisions, the static build and the TEST
+   route. Use the guarded application rollback only with the measured
+   `8ccacdfa` pair. It preserves schema 73, book jobs and private editions.
+   It shares the released application code, so a shared product defect needs
+   a forward fix. The pre-book images cannot manage book files. Database
+   restore requires separate authorization and reconciliation of later writes.
+
 #### Wishlist events and MAX introduction, schema 68 to 72
 
 This transition requires the exact reviewed executable tree, independent review,
