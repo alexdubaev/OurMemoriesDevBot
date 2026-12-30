@@ -18,7 +18,7 @@ const eventMigrations = [
 ]
 const migrationName = '20261105110000_album_month_photos'
 
-test('S3 photo guard keeps legacy catalogs and limits the 72-file release to 68 before SQL or completed 72', async () => {
+test('S3 photo guard keeps legacy catalogs and gates 68 to 72 and 72 to 73 separately', async () => {
   const base = new URL(requireIntegrationDatabaseUrl()!)
   if (base.hostname !== '127.0.0.1' || !base.pathname.endsWith('_test')) throw Error('Isolated loopback test database required')
   const name = `s3_month_guard_${randomUUID().replaceAll('-', '')}_test`, url = new URL(base); url.pathname = `/${name}`
@@ -258,7 +258,10 @@ test('S3 photo guard keeps legacy catalogs and limits the 72-file release to 68 
     }
     check('complete', release + '\n20990101000000_other:' + '0'.repeat(64) + ':' + '1'.repeat(64), false)
     check('complete', release, true)
-    check('pre-sql', photoBooksRelease, false); check('complete', photoBooksRelease, false)
+    check('pre-sql', photoBooksRelease, true); check('complete', photoBooksRelease, false)
+    for (const digest of photoBooksMigration.split(':').slice(1)) {
+      check('pre-sql', photoBooksRelease.replace(digest, '0'.repeat(64)), false)
+    }
     await apply(current, 72)
     const { rows: applied } = await db.query('SELECT migration_name, checksum FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name')
     expect(applied).toHaveLength(73)
@@ -268,9 +271,17 @@ test('S3 photo guard keeps legacy catalogs and limits the 72-file release to 68 
       expect([lf, crlf]).toContain(row.checksum)
     }
     for (const phase of ['pre-sql', 'complete']) {
-      check(phase, photoBooksRelease, false)
+      check(phase, photoBooksRelease, true)
       check(phase, release, false)
+      check(phase, photoBooksRelease + '\n20990101000000_other:' + '0'.repeat(64) + ':' + '1'.repeat(64), false)
     }
+    await db.query("UPDATE _prisma_migrations SET applied_steps_count=0 WHERE migration_name='20261230121500_photo_books'")
+    check('complete', photoBooksRelease, false)
+    await db.query("UPDATE _prisma_migrations SET applied_steps_count=1 WHERE migration_name='20261230121500_photo_books'")
+    check('complete', photoBooksRelease, true)
+    await db.query('ALTER TABLE photo_books ADD COLUMN unexpected text')
+    check('pre-sql', photoBooksRelease, false)
+    check('complete', photoBooksRelease, false)
     console.log(`S3 photo release guard: ${cases} real PostgreSQL assertions across legacy and 68-to-73 states`)
   } finally { await db.end(); await admin.query(`DROP DATABASE "${name}" WITH (FORCE)`); await admin.end() }
 }, 300_000)

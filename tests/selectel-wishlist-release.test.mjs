@@ -6,10 +6,13 @@ import { linuxPath, runLinuxRoot } from './bash-runtime.mjs'
 const controller = linuxPath(resolve(import.meta.dirname, '../deploy/selectel/redeploy.sh'))
 const run = (script, fault = '') => runLinuxRoot(`set -euo pipefail\n. '${controller}'\nFAULT=${fault}\n${script}`, { timeout: 15_000 })
 
-test('wishlist SQL gate accepts exactly one measured, running schema-68 writer per service', { timeout: 60_000 }, () => {
+for (const [schema, verify, revision, digest] of [
+  [68, 'verify_event_release_writers', '853204333bbdb0ef2f6728ca4d1f8ccb55b43207', 'sha256:a61c06f772a3c506f45ac79d1a9fffe9d6ca9aee99d5a4ec7ef42e544fed82eb'],
+  [72, 'verify_photo_book_release_writers', 'f826daf3bf1ce594cae86d95a7f48e609addc50c', 'sha256:5721744bcbc5fc1f52279cf0ff8ca1ebb44efaa6c8e3586278fcb64d4aa2c5c6'],
+]) test(`SQL gate accepts exactly one measured, running schema-${schema} writer per service`, { timeout: 60_000 }, () => {
   const script = `
-tag=853204333bbdb0ef2f6728ca4d1f8ccb55b43207
-id=sha256:a61c06f772a3c506f45ac79d1a9fffe9d6ca9aee99d5a4ec7ef42e544fed82eb
+tag=${revision}
+id=${digest}
 docker() {
   case "$1" in
     ps)
@@ -29,11 +32,35 @@ docker() {
     *) return 1 ;;
   esac
 }
-verify_event_release_writers
+${verify}
 `
   for (const fault of ['', 'missing', 'duplicate', 'enumerate', 'drift', 'tag', 'label']) {
     const result = run(script, fault)
     assert.equal(result.status, fault ? 1 : 0, fault + ': ' + result.stderr)
+  }
+})
+
+test('book recovery binds the accepted runtime to the reviewed installer and executable inputs', { timeout: 60_000 }, () => {
+  const script = `
+APP_ROOT=$(cd "$(dirname '${controller}')/../.." && pwd)
+dir=$(mktemp -d)
+trap 'rm -f -- "$dir/index"; rmdir "$dir"' EXIT
+export GIT_INDEX_FILE="$dir/index"
+git -C "$APP_ROOT" read-tree "$PHOTO_BOOK_RECOVERY_SHA"
+git -C "$APP_ROOT" update-index --add --cacheinfo 100755,"$PHOTO_BOOK_RELEASE_INSTALLER_BLOB",deploy/selectel/ci-release.sh
+fixture=$(git -C "$APP_ROOT" write-tree)
+compose() { [[ "$*" == *PRIVATE_STORAGE_DRIVER* ]] && [ "$FAULT" != storage ]; }
+case "$FAULT" in
+  runtime) PHOTO_BOOK_RECOVERY_RUNTIME_FINGERPRINT=wrong ;;
+  product) PHOTO_BOOK_EXECUTABLE_FINGERPRINT=wrong ;;
+  installer) PHOTO_BOOK_RELEASE_INSTALLER_BLOB=$MONTH_PHOTO_RELEASE_INSTALLER_BLOB ;;
+esac
+rollback_source_compatibility_profile "$fixture" "$PHOTO_BOOK_RECOVERY_SHA"
+`
+  for (const fault of ['', 'runtime', 'product', 'installer', 'storage']) {
+    const result = run(script, fault)
+    assert.equal(result.status, fault ? 1 : 0, fault + ': ' + result.stderr)
+    if (!fault) assert.equal(result.stdout.trim(), 's3-album-month-photos')
   }
 })
 
@@ -65,7 +92,7 @@ echo READY
   assert.doesNotMatch(bad.stdout, /evidence|READY/)
 })
 
-test('locked event release checks backup and old writers before SQL, then the final ledger before status', { timeout: 60_000 }, () => {
+for (const books of [false, true]) test(`locked ${books ? 'photo book' : 'event'} release checks backup and old writers before SQL, then the final ledger before status`, { timeout: 60_000 }, () => {
   const script = `
 SERVER_ROOT=$(mktemp -d)
 trap 'rm -f -- "$SERVER_ROOT/.selectel-deploy.lock" "$SERVER_ROOT"/backups/selectel-db-deploy.*.log; rmdir "$SERVER_ROOT/backups" "$SERVER_ROOT"' EXIT
@@ -77,10 +104,16 @@ if [ "$FAULT" != unlocked ]; then exec 9>"$SERVER_ROOT/.selectel-deploy.lock"; f
 preflight() { :; }
 validate_database_target() { :; }
 backup_database() { [ "$1" = migration ] || exit 7; echo backup; [ "$FAULT" != backup ] || die 'damaged backup'; }
-rollback_source_compatibility_profile() { echo s3-album-month-photos; }
-git() { [[ "$*" == *album_month_photos* ]]; }
-rollback_migration_catalog_checksums() { printf 'prefix\\n20261228180000_max_introduction:lf:crlf\\n'; }
-verify_event_release_writers() { echo writers; [ "$FAULT" != writers ]; }
+rollback_source_compatibility_profile() {
+  [ "$2" = "${books ? '$PHOTO_BOOK_RECOVERY_SHA' : '$MONTH_PHOTO_RECOVERY_SHA'}" ] || return 1
+  echo s3-album-month-photos
+}
+git() { [[ "$*" == *album_month_photos* ${books ? '|| "$*" == *photo_books*' : ''} ]]; }
+rollback_migration_catalog_checksums() {
+  printf 'prefix\\n20261228180000_max_introduction:lf:crlf\\n'
+  ${books ? "echo '20261230121500_photo_books:lf:crlf'" : ':'}
+}
+${books ? 'verify_photo_book_release_writers' : 'verify_event_release_writers'}() { echo writers; [ "$FAULT" != writers ]; }
 exec 3>&1
 compose() {
   case "$*" in

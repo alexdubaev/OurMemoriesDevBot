@@ -27,6 +27,12 @@ MONTH_PHOTO_RECOVERY_WEBAPP_IMAGE_ID=sha256:518b45471faee399850827f1223058902ce1
 MONTH_PHOTO_RECOVERY_RUNTIME_FINGERPRINT=c813c065f3c08c2ad4bbbba3f6e00e7bda210ecbe607f8c977f7e0c58e7126c4
 MONTH_PHOTO_EXECUTABLE_FINGERPRINT=24e9a6d2112a4c115904513010977c41ec6d2898e8e4f5eda48e7a2c7287ab3f
 MONTH_PHOTO_RELEASE_INSTALLER_BLOB=9e8e7f0cb47d8784447951f2eb28129093e15247
+PHOTO_BOOK_RECOVERY_SHA=8ccacdfa218aee26298fab1fe7931ed3a2755a07
+PHOTO_BOOK_RECOVERY_BACKEND_IMAGE_ID=sha256:1269331ccc0d7d5cf9d4204b5e6b520c286aa3c533c5f89b28ad432e6329a186
+PHOTO_BOOK_RECOVERY_WEBAPP_IMAGE_ID=sha256:fb607ebeb4f66c12228dbcbf53bb53be4b23330515ee53bf5e5c411b7ecbabab
+PHOTO_BOOK_RECOVERY_RUNTIME_FINGERPRINT=44bd1e89ee969bb0fbdbd9183639969a5583f05432df2eac0f85e884881886f3
+PHOTO_BOOK_EXECUTABLE_FINGERPRINT=05cf867c8f33bcb20c154eab7869c5ccb30ad2f1078f5981008e7a9c519c364d
+PHOTO_BOOK_RELEASE_INSTALLER_BLOB=644bd3c4ea3af6bdf5e3db44c7ea24f78cd1e5ae
 MAX_VIDEO_COMPATIBILITY_FINGERPRINT=ff5758a7a3adb23b028a96e56c6deda68e83bd2f7cad6b2e54c0bd8b5cfa5ca4
 MAX_INVITE_ENTRY_COMPATIBILITY_FINGERPRINT=cda103e46f3e415d92ddcf1b7dcbe44269ccac991bc6d52534a05e8e242d1179
 MAX_VIDEO_PIN_INSTALLER_BLOB=d34a87ec84df49987dc01339481750320f10f203
@@ -628,17 +634,27 @@ validate_database_target() {
 verify_event_release_writers() {
 	# Only the measured 68 runtime can stay online through the four additive
 	# migrations. It cannot populate the new tables before promotion.
-	local service running actual label
 	local tag=853204333bbdb0ef2f6728ca4d1f8ccb55b43207
 	local image=sha256:a61c06f772a3c506f45ac79d1a9fffe9d6ca9aee99d5a4ec7ef42e544fed82eb
+	verify_release_writers "$tag" "$image"
+}
+
+verify_photo_book_release_writers() {
+	# Only this 72 runtime may stay online while the additive book tables are created.
+	verify_release_writers f826daf3bf1ce594cae86d95a7f48e609addc50c \
+		sha256:5721744bcbc5fc1f52279cf0ff8ca1ebb44efaa6c8e3586278fcb64d4aa2c5c6
+}
+
+verify_release_writers() {
+	local expected_tag=$1 image=$2 service running actual label
 	label=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image") || return 1
-	[ "$label" = "$tag" ] || return 1
+	[ "$label" = "$expected_tag" ] || return 1
 	for service in backend worker scheduler; do
 		running=$(docker ps -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT" \
 			--filter "label=com.docker.compose.service=$service") || return 1
 		[[ "$running" =~ ^[0-9a-f]{12,64}$ ]] || return 1
 		actual=$(docker inspect --format '{{.Config.Image}} {{.Image}} {{.State.Running}}' "$running") || return 1
-		[ "$actual" = "memoly-backend:$tag $image true" ] || return 1
+		[ "$actual" = "memoly-backend:$expected_tag $image true" ] || return 1
 	done
 }
 
@@ -716,7 +732,12 @@ migrate() {
 		[ -n "$MONTH_PHOTO_RECOVERY_SHA" ] && [ -n "$MONTH_PHOTO_RECOVERY_RUNTIME_FINGERPRINT" ] &&
 			[ -n "$MONTH_PHOTO_EXECUTABLE_FINGERPRINT" ] ||
 			die 'month-photo recovery pins have not been measured; refusing database migration'
-		profile=$(rollback_source_compatibility_profile "$MEMOLY_PRODUCT_SHA" "$MONTH_PHOTO_RECOVERY_SHA") ||
+		local recovery_sha=$MONTH_PHOTO_RECOVERY_SHA
+		if git -c "safe.directory=$APP_ROOT" -C "$APP_ROOT" cat-file -e \
+			"$MEMOLY_PRODUCT_SHA:backend/prisma/migrations/20261230121500_photo_books/migration.sql" 2>/dev/null; then
+			recovery_sha=$PHOTO_BOOK_RECOVERY_SHA
+		fi
+		profile=$(rollback_source_compatibility_profile "$MEMOLY_PRODUCT_SHA" "$recovery_sha") ||
 			die 'month-photo migration requires the exact reviewed S3 recovery profile'
 		[ "$profile" = s3-album-month-photos ] || die 'month-photo migration has an unexpected recovery profile'
 		rollback_verify_s3_album_month_photos_migration_history pre-sql ||
@@ -884,6 +905,12 @@ rollback_source_compatibility_profile() {
 				"$S3_RECOVERY_SHA:$S3_RECOVERY_RUNTIME_FINGERPRINT:3d939c75a4a6ec1ac6582ac7bcec70edb015c694267bad966aa096f4813df8d2:s3-album-social"
 				"$S3_RECOVERY_SHA:$S3_RECOVERY_RUNTIME_FINGERPRINT:2cd72b36e5fb2ccd01b9533d353419931ccf8d62d919c63a79e29c283b59a63f:s3-album-social"
 				"$S3_RECOVERY_SHA:$S3_RECOVERY_RUNTIME_FINGERPRINT:6432b47cca29849707ee916f7fcdf442d687b67e4c44c33e47e73e6ed8a5b027:s3-album-social") ;;
+		"$PHOTO_BOOK_RECOVERY_SHA")
+			[ "$(rollback_runtime_fingerprint "$target")" = "$PHOTO_BOOK_RECOVERY_RUNTIME_FINGERPRINT" ] || return 1
+			[ "$candidate_hash" = "$PHOTO_BOOK_EXECUTABLE_FINGERPRINT" ] || return 1
+			rollback_s3_host_inputs_match "$revision" "$PHOTO_BOOK_RELEASE_INSTALLER_BLOB" || return 1
+			printf '%s\n' s3-album-month-photos
+			return 0 ;;
 		"$MONTH_PHOTO_RECOVERY_SHA")
 			[ -n "$MONTH_PHOTO_RECOVERY_SHA" ] &&
 			[ -n "$MONTH_PHOTO_RECOVERY_RUNTIME_FINGERPRINT" ] &&
@@ -1244,7 +1271,11 @@ rollback_verify_s3_album_month_photos_migration_history() {
 	candidate_catalog=$(rollback_migration_catalog_checksums "$MEMOLY_PRODUCT_SHA") || return 1
 	if [ "$phase" = pre-sql ] && [[ "$candidate_catalog" == *$'\n20261228180000_max_introduction:'* ]]; then
 		[ "${MM0_BACKUP_PREPARED:-false}" != true ] || return 1
-		verify_event_release_writers || return 1
+		if [[ "$candidate_catalog" == *$'\n20261230121500_photo_books:'* ]]; then
+			verify_photo_book_release_writers || return 1
+		else
+			verify_event_release_writers || return 1
+		fi
 	fi
 	MEMOLY_S3_MONTH_BASELINE="$baseline_catalog" MEMOLY_S3_MONTH_CANDIDATE="$candidate_catalog" MEMOLY_S3_MONTH_PHASE="$phase" \
 	compose run --rm --no-deps -e "MEMOLY_S3_MONTH_BASELINE=$baseline_catalog" \
@@ -1270,15 +1301,17 @@ try {
  const historySuffix={name:'20261228094000_question_history',lf:'94d8cf73c07c50877623934704272b9ea780a8ea9bd4e638528a145d80ae25e0',crlf:'c541f74ab5263d160138102ed1557e1c49ee3d8aee25a3b6ab803e23f66024bc'};
  const events={name:'20261228120000_gift_events',lf:'c11e0bffb13e3b2b842589e8673a7f3bef31ed1a9cdc45e867d59902b6dc0d75',crlf:'4cb54e86ffb91b1cd61ab3e2608e7a7ddc38d18ae74cef121071cd5f068bcc00'};
  const introduction={name:'20261228180000_max_introduction',lf:'ecb39139e0629a4d72f2b6c9dbada31b9cbcfb18810636206c3f7e927b2fe9d1',crlf:'a4fcfd71b5bbb88e95e97f6d69edcb8534731f8274245f9b0297c654156b5c10'};
- const reviewed=[...base,suffix,collectionSuffix,guestSuffix,wishSuffix,historySuffix,events,introduction];
- if(!['pre-sql','complete'].includes(phase)||base.length!==65||![66,67,68,69,70,72].includes(candidate.length)||
+ const books={name:'20261230121500_photo_books',lf:'b308d75a43ea014c2458562ef4764a119bea7fa21c46da1ba3551aa1937185a5',crlf:'cd8fd99b77c81af8b88f32c2f3e9cf2c54ed86952ac3604e6ddee4495c5fadd9'};
+ const reviewed=[...base,suffix,collectionSuffix,guestSuffix,wishSuffix,historySuffix,events,introduction,books];
+ if(!['pre-sql','complete'].includes(phase)||base.length!==65||![66,67,68,69,70,72,73].includes(candidate.length)||
     JSON.stringify(candidate)!==JSON.stringify(reviewed.slice(0,candidate.length))) throw Error('unmeasured catalog');
  await db.connect(); await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
  await db.query('SET LOCAL search_path=pg_catalog,public');
  const {rows}=await db.query('SELECT migration_name,checksum,finished_at,rolled_back_at,applied_steps_count FROM public._prisma_migrations ORDER BY migration_name COLLATE "C"');
  const count=phase==='complete'?candidate.length:rows.length;
- const eventRelease=candidate.length===72;
- const allowed=eventRelease?[68,72]:[65,66,67,68,69,70];
+ const bookRelease=candidate.length===73;
+ const eventRelease=candidate.length===72||bookRelease;
+ const allowed=bookRelease?[72,73]:eventRelease?[68,72]:[65,66,67,68,69,70];
  if(!allowed.includes(count)||count>candidate.length||rows.length!==count||rows.some((r,i)=>!r.finished_at||r.rolled_back_at||
     (eventRelease&&r.applied_steps_count!==1)||r.migration_name!==candidate[i]?.name||![candidate[i]?.lf,candidate[i]?.crlf].includes(r.checksum))) throw Error('ledger');
  const {rows:s}=await db.query(`SELECT
@@ -1351,7 +1384,7 @@ try {
   ) SELECT encode(sha256(convert_to(string_agg(item,E'\\n' ORDER BY item COLLATE "C"),'UTF8')),'hex') AS fingerprint FROM parts`);
  const questionSchema='53a6ed21b067efb2ce385137f347144c87b8096b52390713831b0ac92e4c92f4';
  const eventSchema='596bd9fd63d5c90be1b578f86931b7aedb5e46f3b39a9c29a74e50a202e877c3';
- if(wish.fingerprint!==(count===72?eventSchema:count===70?questionSchema:count===69?'2d34f4f93fd936cfa5cd81b8b3c09e5094dc1fb0e9dd820355115d663f7d1590':null)) throw Error('wishlist schema');
+ if(wish.fingerprint!==(count>=72?eventSchema:count===70?questionSchema:count===69?'2d34f4f93fd936cfa5cd81b8b3c09e5094dc1fb0e9dd820355115d663f7d1590':null)) throw Error('wishlist schema');
  if(count<69&&(await db.query("SELECT 1 FROM pg_class WHERE relnamespace='public'::regnamespace AND relname IN ('gift_circles','free_wishlists','little_questions','gift_shares_circle_id_identity_id_key')")).rowCount) throw Error('unexpected wishlist objects');
  if(eventRelease) {
    // PostgreSQL 18.6 public catalog. Bind logical definitions, including enum order,
@@ -1381,7 +1414,8 @@ try {
     FROM pg_type t WHERE t.typnamespace='public'::regnamespace
  )
  SELECT encode(sha256(convert_to(string_agg(item,chr(10) ORDER BY item COLLATE "C"),'UTF8')),'hex') AS fingerprint FROM objects`);
-   const expected=count===68?'e91baff200b81e7e5a390a60bc38d961d0b74a21929f744e50bd18dccae384f9':
+   const expected=count===73?'c923554f3b6ffbe71149471107e889eadce618cc888cc746128aefc3f415791e':
+     count===68?'e91baff200b81e7e5a390a60bc38d961d0b74a21929f744e50bd18dccae384f9':
      'fcf8b65b5ce25ace349b8da297616398566d8c9ff22f30b63dc2bf86663c116e';
    if(state.fingerprint!==expected) throw Error('event release schema');
  }
@@ -1868,6 +1902,7 @@ rollback_auth_gate_for_verified_pair() {
 			;;
 		"$max_video_backend_target:$max_video_webapp_target") gate=false ;;
 		"$S3_RECOVERY_SHA:$S3_RECOVERY_SHA") gate=false ;;
+		"$PHOTO_BOOK_RECOVERY_SHA:$PHOTO_BOOK_RECOVERY_SHA") gate=false ;;
 		"$MONTH_PHOTO_RECOVERY_SHA:$MONTH_PHOTO_RECOVERY_SHA") gate=false ;;
 		*) die 'rollback target pair has no verified runtime compatibility attestation' ;;
 	esac
@@ -1946,6 +1981,15 @@ verify_application_rollback() {
 			expected_target_runtime=$S3_RECOVERY_RUNTIME_FINGERPRINT
 			profile=s3
 			;;
+		"$PHOTO_BOOK_RECOVERY_SHA:$PHOTO_BOOK_RECOVERY_SHA")
+			[ -n "$PHOTO_BOOK_RECOVERY_SHA" ] && [ -n "$PHOTO_BOOK_RECOVERY_BACKEND_IMAGE_ID" ] &&
+			[ -n "$PHOTO_BOOK_RECOVERY_WEBAPP_IMAGE_ID" ] && [ -n "$PHOTO_BOOK_RECOVERY_RUNTIME_FINGERPRINT" ] &&
+			[ -n "$PHOTO_BOOK_EXECUTABLE_FINGERPRINT" ] || die 'photo-book recovery artifact pins are not measured'
+			target=$PHOTO_BOOK_RECOVERY_SHA
+			expected_backend_target_runtime=$PHOTO_BOOK_RECOVERY_RUNTIME_FINGERPRINT
+			expected_target_runtime=$PHOTO_BOOK_RECOVERY_RUNTIME_FINGERPRINT
+			profile=s3-album-month-photos
+			;;
 		"$MONTH_PHOTO_RECOVERY_SHA:$MONTH_PHOTO_RECOVERY_SHA")
 			[ -n "$MONTH_PHOTO_RECOVERY_SHA" ] && [ -n "$MONTH_PHOTO_RECOVERY_BACKEND_IMAGE_ID" ] &&
 			[ -n "$MONTH_PHOTO_RECOVERY_WEBAPP_IMAGE_ID" ] && [ -n "$MONTH_PHOTO_RECOVERY_RUNTIME_FINGERPRINT" ] &&
@@ -2004,7 +2048,9 @@ verify_application_rollback() {
 		elif [ "$profile" = s3-album-social ]; then
 			rollback_s3_host_inputs_match "$MEMOLY_PRODUCT_SHA" || die 'S3 album social recovery requires the exact S3-backed host inputs'
 		elif [ "$profile" = s3-album-month-photos ]; then
-			rollback_s3_host_inputs_match "$MEMOLY_PRODUCT_SHA" "$MONTH_PHOTO_RELEASE_INSTALLER_BLOB" || die 'S3 month-photo recovery requires the exact S3-backed host inputs'
+			local installer=$MONTH_PHOTO_RELEASE_INSTALLER_BLOB
+			if [ "$target" = "$PHOTO_BOOK_RECOVERY_SHA" ]; then installer=$PHOTO_BOOK_RELEASE_INSTALLER_BLOB; fi
+			rollback_s3_host_inputs_match "$MEMOLY_PRODUCT_SHA" "$installer" || die 'S3 month-photo recovery requires the exact S3-backed host inputs'
 		elif [ "$profile" = s3 ]; then
 			[ "$migration_phase" = complete ] || die 'S3 recovery requires the exact completed migration catalog'
 			rollback_s3_host_inputs_match "$MEMOLY_PRODUCT_SHA" || die 'S3 recovery requires the exact S3-backed host inputs'
@@ -2058,6 +2104,10 @@ verify_application_rollback() {
 		"$S3_RECOVERY_SHA")
 			expected_backend_id=$S3_RECOVERY_BACKEND_IMAGE_ID
 			expected_webapp_id=$S3_RECOVERY_WEBAPP_IMAGE_ID
+			;;
+		"$PHOTO_BOOK_RECOVERY_SHA")
+			expected_backend_id=$PHOTO_BOOK_RECOVERY_BACKEND_IMAGE_ID
+			expected_webapp_id=$PHOTO_BOOK_RECOVERY_WEBAPP_IMAGE_ID
 			;;
 		"$MONTH_PHOTO_RECOVERY_SHA")
 			expected_backend_id=$MONTH_PHOTO_RECOVERY_BACKEND_IMAGE_ID
@@ -2158,6 +2208,7 @@ rollback() {
 	local running_backend backend_count backend_started=false running_backend_tag
 	if [ "$gate_policy" = false ]; then
 		if { [ "$PREVIOUS_BACKEND_IMAGE_TAG" = "$S3_RECOVERY_SHA" ] && [ "$PREVIOUS_WEBAPP_IMAGE_TAG" = "$S3_RECOVERY_SHA" ]; } ||
+			{ [ -n "$PHOTO_BOOK_RECOVERY_SHA" ] && [ "$PREVIOUS_BACKEND_IMAGE_TAG" = "$PHOTO_BOOK_RECOVERY_SHA" ] && [ "$PREVIOUS_WEBAPP_IMAGE_TAG" = "$PHOTO_BOOK_RECOVERY_SHA" ]; } ||
 			{ [ -n "$MONTH_PHOTO_RECOVERY_SHA" ] && [ "$PREVIOUS_BACKEND_IMAGE_TAG" = "$MONTH_PHOTO_RECOVERY_SHA" ] && [ "$PREVIOUS_WEBAPP_IMAGE_TAG" = "$MONTH_PHOTO_RECOVERY_SHA" ]; }; then
 			# Verify normal routing against the proven target, including when the
 			# failed release's backend is absent. Storage and database stay in place.
