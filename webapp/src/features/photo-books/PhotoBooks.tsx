@@ -1,5 +1,5 @@
 import { Typography } from '@/components/typography'
-import { useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ChildDto, PhotoBook } from '@web-app-demo/contracts'
 import type { HostBridge } from '@/platform/telegram'
 import type { AuthenticatedTransport } from '@/platform/api'
@@ -30,14 +30,20 @@ export function PhotoBooks({ familyId, familyName, timezone, profiles, role, hos
     }
   })
   useLayoutEffect(() => { session.update(transport, onAccessLost) }, [session, transport, onAccessLost])
-  const scope = familyId + role
+  const scope = familyId + ':' + role
+  const [visits, setVisits] = useState<{ scope: string; ids: string[] }>(() => ({ scope, ids: [] }))
+  const recordOpen = useCallback((id: string) => {
+    setVisits(old => ({ scope, ids: [id, ...(old.scope === scope ? old.ids.filter(value => value !== id) : [])] }))
+  }, [scope])
+  const recent = visits.scope === scope ? visits.ids : []
+  if (visits.scope !== scope) setVisits({ scope, ids: [] })
   const api = useMemo(() => photoBooksApi(session.client, familyId, session.lost), [familyId, session])
   useLayoutEffect(() => { api.renew(); return api.abort }, [api, scope])
   const [start, setStart] = useState<Start | null>(null)
   const [prior, setPrior] = useState(scope)
   if (prior !== scope) { setPrior(scope); setStart(null) }
   const full = role === 'full'
-  return <LibraryContext.Provider value={{ api, host: hostBridge, profiles, full, familyName, timezone, visible: start !== null, open: setStart }}>
+  return <LibraryContext.Provider value={{ api, host: hostBridge, profiles, full, familyName, timezone, visible: start !== null, open: setStart, recent, recordOpen }}>
     <div inert={!!start} aria-hidden={start ? true : undefined} style={{ display: 'contents' }}>{children}</div>
     {start && (full || 'book' in start) ? <BookDialog start={start} host={hostBridge} close={() => setStart(null)} /> : null}
   </LibraryContext.Provider>

@@ -6,6 +6,7 @@ import { WebpIcon } from '@/components/WebpIcon'
 import { artifact } from './api'
 import { BookImage } from './BookImage'
 import { LibraryContext } from './scope'
+import { sortRecent } from './recent'
 
 export function Shelf({ albumId }: { albumId?: string }) {
   const library = useContext(LibraryContext)
@@ -40,7 +41,7 @@ export function Shelf({ albumId }: { albumId?: string }) {
     {failed ? <div role="alert"><Typography as="span" variant="memoryBodyMedium">Не удалось открыть полку </Typography><Button variant="link" onClick={() => setRetry(n => n + 1)}>Повторить</Button></div> :
       items?.length === 0 && !library.full ? <div role="status"><Typography as="span" variant="memoryBodyMedium">Здесь пока нет книг</Typography></div> : null}
     {items?.length ? <div className="book-covers">
-      {items.map(item => <button key={item.id} aria-label={item.title} type="button" onClick={() => library.open({ book: item.id })}>
+      {sortRecent(items, library.recent).map(item => <button key={item.id} aria-label={item.title} type="button" onClick={() => library.open({ book: item.id })}>
         {item.coverFileId ? <BookImage lazy path={artifact(item.id, item.coverFileId)} onUnavailable={() => setItems(old => old?.filter(i => i.id !== item.id))} /> : <Typography as="span">{item.title}</Typography>}
       </button>)}
     </div> : null}

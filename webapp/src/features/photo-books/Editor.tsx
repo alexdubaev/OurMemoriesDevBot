@@ -10,12 +10,13 @@ import { useDraft } from './draft'
 import { previewPlan, type Size } from './preview'
 
 const sections = { photos: 'Фото', theme: 'Оформление', captions: 'Подписи' } as const
-export function Editor({ initial, back, done, unavailable, startPage }: {
+export function Editor({ initial, back, done, unavailable, startPage, initialTarget }: {
+  initialTarget?: Target
   initial: PhotoBookAuthor; back: RefCallback<() => void>; unavailable: () => void; startPage: number
   done: (value: PhotoBookAuthor, page: number, check: boolean) => void
 }) {
-  const [section, setSection] = useState<Section>('photos')
-  const [target, setTarget] = useState<Target>()
+  const [section, setSection] = useState<Section>(initialTarget?.type === 'cover' ? 'theme' : initialTarget?.type === 'comments' ? 'captions' : 'photos')
+  const [target, setTarget] = useState<Target | undefined>(initialTarget)
   const [page, turn] = useState(startPage)
   const { book, draft, apply, undo, redo, save, failed, dirty, saving, conflict, resolve, pollFailed, retryPoll } = useDraft(initial, page, unavailable)
   const [leaving, setLeaving] = useState(false)

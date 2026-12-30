@@ -8,7 +8,8 @@ import { artifact } from './api'
 import { BookImage } from './BookImage'
 import { CreateBook } from './CreateBook'
 import { Editor } from './Editor'
-import { Pages } from './Pages'
+import { Pages, type Target } from './Pages'
+import { symbolTarget } from './warnings'
 import { useLibrary } from './scope'
 import { useBookAccess } from './useBookAccess'
 
@@ -28,7 +29,7 @@ function downloadName(title: string, kind: PhotoBookJob['kind']) {
 }
 
 export function ReadBook({ initial, back, close, revoke }: Props) {
-  const { api, familyName, full, timezone, host } = useLibrary()
+  const { api, familyName, full, timezone, host, recordOpen } = useLibrary()
   const [book, setBook] = useState(initial)
   const [panel, setPanel] = useState<Panel>()
   const [edition, setEdition] = useState<string>()
@@ -36,6 +37,7 @@ export function ReadBook({ initial, back, close, revoke }: Props) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [page, setPage] = useState(initial.role === 'author' ? initial.lastPage : 0)
+  const [editTarget, setEditTarget] = useState<Target>()
   const [exporting, setExporting] = useState<PhotoBookJob>()
   const [refresh, setRefresh] = useState(0)
   const key = useRef<{ token: string; scope: string } | null>(null)
@@ -49,8 +51,10 @@ export function ReadBook({ initial, back, close, revoke }: Props) {
   const index = Math.max(0, Math.min(page, book.pages.length - 1))
   const warnings = author?.warnings ?? author?.plan?.warnings ?? []
   const printWarnings = warnings.filter(w => w.code === 'low_ppi' || w.code === 'blocked_ppi')
+  const symbolWarnings = !edition ? warnings.filter(w => w.code === 'unsupported') : []
   const [retry, setRetry] = useState<(() => void) | null>(null)
 
+  useLayoutEffect(() => { recordOpen(id) }, [id, recordOpen])
   function unavailable() {
     download.current?.abort()
     revoke()
@@ -73,8 +77,19 @@ export function ReadBook({ initial, back, close, revoke }: Props) {
     } finally { setBusy(false) }
   }
   function show(next?: Panel) {
+    if (next !== 'edit') setEditTarget(undefined)
     setPanel(next); setError(''); setRetry(null)
   }
+  function fixSymbol(warning: typeof warnings[number]) {
+    if (!author || edition) return
+    setPage(warning.page)
+    setEditTarget(symbolTarget(author, warning))
+    show('edit')
+  }
+  const symbolNotice = symbolWarnings.map((warning, index) => <div key={index}>
+    <Typography as="span" variant="memoryBodyMedium">Страница {warning.page + 1}. Не удаётся напечатать «{warning.symbol}». Замените знак в тексте.</Typography>
+    <Button variant="link" onClick={() => fixSymbol(warning)}>Заменить знак</Button>
+  </div>)
   async function open(copy?: string) {
     const next = await api.open(id, copy)
     setEdition(copy); setBook(next); show()
@@ -171,7 +186,7 @@ export function ReadBook({ initial, back, close, revoke }: Props) {
     <Button variant="ghost" onClick={close}>Назад</Button>
     <div role="alert"><Typography as="span" variant="memoryBodyMedium">Некоторые фото больше недоступны</Typography></div>
   </div>
-  if (panel === 'edit' && author && !edition) return <Editor initial={author} back={back} startPage={index} unavailable={unavailable}
+  if (panel === 'edit' && author && !edition) return <Editor initial={author} back={back} startPage={index} initialTarget={editTarget} unavailable={unavailable}
     done={(value, position, check) => { setPage(position); setBook(value); show(check ? 'check' : undefined) }} />
   if (panel === 'check' && author) return <CreateBook start={author.source} current={author} back={back} close={() => show()} unavailable={unavailable}
     done={value => { setBook(value); setPage(0); setExporting(undefined); show() }} />
@@ -226,6 +241,7 @@ export function ReadBook({ initial, back, close, revoke }: Props) {
         Страница {warning.page + 1}. При печати фото может получиться размытым.
         </Typography><Button variant="link" onClick={() => { turn(warning.page); show(old ? undefined : 'edit') }}>Проверить</Button>
       </div>)}
+      <>{symbolNotice}</>
       <Button disabled={printWarnings.some(w => w.code === 'blocked_ppi') || waiting} loading={busy} onClick={() => run(() => start('print'))}>Скачать комплект</Button>
     </> : <>
       {book.pages[0] ? <div className="book-small"><BookImage path={artifact(id, book.pages[0])} onUnavailable={unavailable} /></div> : null}
@@ -246,6 +262,7 @@ export function ReadBook({ initial, back, close, revoke }: Props) {
     <>{message}</>
     {ready ? <Pages book={book} index={index} turn={turn} hidden={hidden} toggle={() => setHidden(value => !value)} unavailable={unavailable} /> : null}
     {!hidden && author ? <footer>
+      <>{symbolNotice}</>
       {waiting ? <div role="status"><Typography as="span" variant="memoryBodyMedium">{job?.kind === 'pdf' ? 'Готовим PDF…' : job?.kind === 'print' ? 'Готовим комплект…' : 'Собираем книгу…'}</Typography>
         {job?.actions.includes('cancel') ? <Button variant="ghost" onClick={() => run(cancel)}>Отменить</Button> : null}</div> : null}
       {failed ? <div role="alert">

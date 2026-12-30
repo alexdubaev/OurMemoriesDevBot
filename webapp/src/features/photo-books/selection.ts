@@ -12,6 +12,13 @@ export function toggleIds(items: Set<string>, ids: string[], add: boolean) {
   }
   return next
 }
+
+export function selectionDelta(previous: readonly string[], next: readonly string[], known: ReadonlySet<string>) {
+  const added = next.filter(id => !previous.includes(id))
+  const removed = previous.filter(id => !next.includes(id))
+  // A removed photo must remain excluded if it later returns to the source.
+  return { added, removed, exclude: [...added.filter(id => !known.has(id)), ...removed] }
+}
 export function eventDate(date?: PhotoBookChapter['date']) {
   if (!date?.value || date.precision === 'year') return date?.value ?? ''
   return new Intl.DateTimeFormat('ru-RU', {

@@ -12,6 +12,8 @@ export type Library = {
   familyName: string
   timezone: string
   open: (start: Start) => void
+  recent: readonly string[]
+  recordOpen: (id: string) => void
   visible: boolean
 }
 export const LibraryContext = createContext<Library | null>(null)

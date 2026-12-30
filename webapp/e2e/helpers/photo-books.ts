@@ -5,7 +5,6 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
 import { assertE2eDatabaseConfiguration } from '../env'
-
 type AlbumFixtures = {
   signedInitData: () => string
   solidPng: (r: number, g: number, b: number, width: number, height: number) => Buffer
@@ -310,7 +309,87 @@ async function openFeed(page: Page, query = '', books = 0) {
 export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
   test.describe('Photo books', () => {
     liveScenarios(fixtures)
-
+    test('B15 refreshes a conflicting selection without adding new or removed photos', async ({ page }) => {
+      await openFeed(page, '&sourceConflict')
+      await button(page, 'Меню memoLy').click()
+      await page.getByRole('menuitem', { name: 'Создать книгу' }).click()
+      await button(page, 'Изменить выбор фотографий').click()
+      await button(page, 'Фото 2').click()
+      await button(page, 'Готово').click()
+      await button(page, 'Собрать книгу').click()
+      await expect(page.getByText('Отбор обновлён. Новых фото — 1, вне отбора — 1')).toBeVisible()
+      const posts = () => page.evaluate(() => (window as unknown as {
+        __bookEvents: { method: string; path: string; body?: { excludedIds?: string[] } }[]
+      }).__bookEvents.filter(e => e.method === 'POST' && e.path.endsWith('/photo-books')).map(e => e.body))
+      expect(await posts()).toHaveLength(1)
+      await button(page, 'Изменить выбор фотографий').click()
+      await expect(button(page, 'Фото 1')).toHaveAttribute('aria-pressed', 'false')
+      await expect(button(page, 'Фото 2')).toHaveAttribute('aria-pressed', 'true')
+      await expect(button(page, 'Фото 3')).toHaveAttribute('aria-pressed', 'false')
+      await button(page, 'Готово').click()
+      await button(page, 'Собрать книгу').click()
+      await expect(button(page, 'Скачать PDF')).toBeVisible()
+      expect((await posts())[1]?.excludedIds).toEqual(expect.arrayContaining(['forest-2', 'forest-4']))
+    })
+    test('B14 changing the period or choosing another album selects the requested photos', async ({ page }) => {
+      await openFeed(page)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(page, 'Создать книгу').click()
+      await button(page, 'Из ленты').click()
+      await expect(button(page, 'Изменить выбор фотографий').locator('img')).toHaveCount(3)
+      await button(page, 'Изменить выбор фотографий').click()
+      await button(page, 'Фото 2').click()
+      await button(page, 'Готово').click()
+      await page.getByLabel('Начало периода').fill('2026-09-16')
+      await expect(page.getByText('Отбор обновлён. Новых фото — 0, вне отбора — 2')).toBeVisible()
+      await expect(button(page, 'Изменить выбор фотографий').locator('img')).toHaveCount(1)
+      await page.getByLabel('Начало периода').fill('2026-09-15')
+      await expect(page.getByText('Отбор обновлён. Новых фото — 2, вне отбора — 0')).toBeVisible()
+      await expect(button(page, 'Изменить выбор фотографий').locator('img')).toHaveCount(2)
+      await button(page, 'Изменить выбор фотографий').click()
+      for (const [name, selected] of [['Фото 1', 'true'], ['Фото 2', 'false'], ['Фото 3', 'true']])
+        await expect(button(page, name!)).toHaveAttribute('aria-pressed', selected!)
+      await button(page, 'Готово').click()
+      await button(page, 'Назад').click()
+      await button(page, 'Из альбома').click()
+      await button(page, 'Первый год Алисы').click()
+      await expect(button(page, 'Изменить выбор фотографий').locator('img')).toHaveCount(3)
+      await button(page, 'Назад').click()
+      await button(page, 'Из альбома').click()
+      await button(page, 'Первые открытия').click()
+      await expect(button(page, 'Изменить выбор фотографий').locator('img')).toHaveCount(2)
+    })
+    test('B27 shows the specific unsupported symbol and opens its text before export', async ({ page }) => {
+      await openFeed(page, '&symbol', 1)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(page, 'Осенняя прогулка').click()
+      await expect(page.getByText(/Не удаётся напечатать «🦄»/)).toBeVisible()
+      await button(page, 'Заменить знак').click()
+      await expect(page.getByRole('textbox', { name: 'Рассказ' })).toHaveValue(/🦄/)
+      await expect(page.getByRole('dialog')).not.toContainText('Скачать PDF')
+      expect(await page.evaluate(() => (window as unknown as {
+        __bookEvents: { path: string }[]
+      }).__bookEvents.filter(e => e.path.endsWith('/jobs')).length)).toBe(0)
+    })
+    test('recently opened books stay first after closing and remounting the reader and shelf', async ({ page }) => {
+      await openFeed(page, '&distinct', 2)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(page, 'Книга 2').click()
+      await expect(button(page, 'Скачать PDF')).toBeVisible()
+      await button(page, 'Назад').click()
+      await page.getByRole('tab', { name: 'Альбомы' }).click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await expect(page.locator('.book-covers button')).toHaveCount(2)
+      expect(await page.locator('.book-covers button').evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label'))))
+        .toEqual(['Книга 2', 'Книга 1'])
+      await button(page, 'Книга 1').click()
+      await button(page, 'Назад').click()
+      expect(await page.locator('.book-covers button').evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label'))))
+        .toEqual(['Книга 1', 'Книга 2'])
+    })
     test('a shared page exposes printed text and releases its Blob when showing is revoked', async ({ page }) => {
       await openFeed(page, '&viewer', 1)
       await button(page, 'Альбомы').click()

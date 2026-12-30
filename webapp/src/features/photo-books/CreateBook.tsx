@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { ApiRequestError } from '@/platform/api'
 import { BookImage } from './BookImage'
 import { fiveMonths, useLibrary } from './scope'
-import { affectedPages, eventDate, photoIds, retainedEdits, toggleIds } from './selection'
+import { affectedPages, eventDate, photoIds, retainedEdits, selectionDelta, toggleIds } from './selection'
 import { artifact } from './api'
 import { DraftPage } from './DraftPage'
 import { bookFonts, previewPlan } from './preview'
@@ -117,11 +117,23 @@ export function CreateBook({ start, close, done, back, current, unavailable = cl
   const [initialIds] = useState(() => current ? photoIds(current.content.chapters) : undefined)
   const previous = useRef(initialIds)
   const known = useRef(new Set(initialIds))
+  const selectionChange = useRef<'range' | 'refresh'>('refresh')
   const submissions = useRef(new Map<string, string>())
   const submitted = useRef(false)
   const top = useRef<HTMLDivElement>(null)
   function change(value: PhotoBookSource | null) {
     setReview(undefined)
+    const sameSource = !!source && !!value && source.source === value.source &&
+      (source.source !== 'album' || value.source === 'album' && source.albumId === value.albumId)
+    if (sameSource) selectionChange.current = 'range'
+    else {
+      previous.current = undefined
+      known.current = new Set()
+      selectionChange.current = 'refresh'
+      exclude(new Set())
+      includeText(new Set())
+    }
+    setChanges('')
     setSelection(undefined); setError(''); setSource(value); setAlbums(false); setManual(false); setSplit(false)
   }
   function goBack() {
@@ -143,16 +155,14 @@ export function CreateBook({ start, close, done, back, current, unavailable = cl
         const ids = photoIds(result.chapters)
         const old = previous.current
         if (old) {
-          const added = ids.filter(id => !old.includes(id))
-          const removed = old.filter(id => !ids.includes(id))
-          setChanges(added.length || removed.length ? `Новых фото — ${added.length}, вне отбора — ${removed.length}` : '')
-          if (current) {
-            const unseen = added.filter(id => !known.current.has(id))
-            exclude(existing => toggleIds(existing, unseen, true))
-            for (const id of unseen) known.current.add(id)
-          }
+          const { added, removed, exclude: excludedChanges } = selectionDelta(old, ids, known.current)
+          setChanges(`Отбор обновлён. Новых фото — ${added.length}, вне отбора — ${removed.length}`)
+          if (selectionChange.current === 'refresh') exclude(existing => toggleIds(existing, excludedChanges, true))
         }
+        for (const id of ids) known.current.add(id)
+        selectionChange.current = 'refresh'
         previous.current = ids
+        setError('')
         setSelection(result)
       }, () => { if (!controller.signal.aborted) setError('Не удалось загрузить фото') })
     }, 140)
@@ -171,7 +181,10 @@ export function CreateBook({ start, close, done, back, current, unavailable = cl
   ]) ?? []
   const composition = [...selected, ...textPages]
   const large = parts.length > 1 && parts.flat().length === composition.length && parts.flat().every(id => composition.includes(id))
-  function refresh() { change(source); setRetry(n => n + 1) }
+  function refresh() {
+    selectionChange.current = 'refresh'
+    setSelection(undefined); setReview(undefined); setError(''); setRetry(n => n + 1)
+  }
 
   async function submit() {
     if (!selection || submitted.current || !selected.length) return
@@ -207,10 +220,21 @@ export function CreateBook({ start, close, done, back, current, unavailable = cl
       if (reason instanceof ApiRequestError && reason.status === 404) {
         setReview(undefined)
         setSelection(undefined); setError('Нужно обновить отбор')
-      } else if (reason instanceof ApiRequestError && reason.status === 409) setError('Книгу изменили на другом устройстве')
+      } else if (reason instanceof ApiRequestError && reason.status === 409 && reason.code === 'CONFLICT') {
+        refresh()
+      } else if (reason instanceof ApiRequestError && reason.status === 409 && reason.code === 'VERSION_CONFLICT') setError('Книгу изменили на другом устройстве')
       else setError('Не удалось сохранить')
     } finally { submitted.current = false; setBusy(false) }
   }
+  async function reopen() {
+    if (!current) return
+    setBusy(true)
+    try { done(await api.open(current.id)) }
+    catch { setError('Книгу изменили на другом устройстве') }
+    finally { setBusy(false) }
+  }
+  const recovery = error === 'Книгу изменили на другом устройстве' ? <Button variant="link" loading={busy} onClick={reopen}>Открыть актуальную книгу</Button> :
+    <Button variant="link" onClick={refresh}>Обновить отбор</Button>
   if (review && current) {
     const number = review.numbers[review.index]!
     const page = review.pages[number]
@@ -231,9 +255,9 @@ export function CreateBook({ start, close, done, back, current, unavailable = cl
           {review.index + 1 < review.numbers.length ? <Button variant="ghost" onClick={() => setReview({ ...review, index: review.index + 1 })}>Следующая</Button> : null}
         </div>
       </> : null}
-      {error ? <div role="alert"><Typography as="span" variant="memoryBodyMedium">{error}</Typography></div> : null}
+      {error ? <div role="alert"><Typography as="span" variant="memoryBodyMedium">{error + ' '}</Typography><>{recovery}</></div> : null}
       <Button variant="secondary" disabled={busy} onClick={() => { setReview(undefined); setManual(true) }}>Изменить выбор</Button>
-      <Button variant="destructive" loading={busy} onClick={submit}>Обновить без этих правок</Button>
+      <Button variant="destructive" disabled={!!error} loading={busy} onClick={submit}>Обновить без этих правок</Button>
     </div>
   }
   return <div className="book-panel book-create" ref={top}>
@@ -241,7 +265,7 @@ export function CreateBook({ start, close, done, back, current, unavailable = cl
       <Button variant="ghost" onClick={goBack}>Назад</Button>
       <Typography as="h1" variant="memoryScreen">{manual ? 'Выбрать фото' : albums ? 'Из альбома' : current ? 'Проверить книгу' : 'Создать книгу'}</Typography>
     </header>
-    {error ? <div role="alert"><Typography as="span" variant="memoryBodyMedium">{error}</Typography> <Button variant="link" onClick={selection ? submit : refresh}>Повторить</Button></div> : null}
+    {error ? <div role="alert"><Typography as="span" variant="memoryBodyMedium">{error + ' '}</Typography><>{recovery}</></div> : null}
     {albums ? <Albums choose={album => change({ source: 'album', albumId: album.id, entryIds: [] })} /> : !source ?
       <div className="book-list book-sources">
         <Button variant="secondary" onClick={() => change({ source: 'feed', ...fiveMonths(timezone), childIds: [], includeUntagged: false })}>Из ленты</Button>

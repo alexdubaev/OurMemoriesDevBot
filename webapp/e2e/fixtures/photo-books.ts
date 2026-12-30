@@ -5,6 +5,7 @@ import {
 import { ApiRequestError } from '@/platform/api'
 import type { HttpRequestOptions } from '../../src/platform/api/http-client'
 import { memolyV4ReferenceImages } from './memoly-v4-reference-images'
+import { previewPlan } from '../../src/features/photo-books/preview'
 
 // Optional local visual walkthrough uses the renderer's JPEGs. CI does not need generated files.
 export function bookFixture(params: URLSearchParams) {
@@ -31,6 +32,15 @@ export function bookFixture(params: URLSearchParams) {
     id: crypto.randomUUID(), role: 'author', title: content.title, source, revision: 1, content, sharedEditionId: null,
     pages, plan: null, editions: [], lastPage: 0, job: null,
   }
+  if (params.has('symbol')) {
+    content.chapters[0]!.stories[0]!.text += ' 🦄'
+    const plan = previewPlan(content, null, new Map())!
+    const page = plan.pages.find(p => p.lines.some(line => line.role === 'story'))!.number
+    plan.warnings = [{ page, code: 'unsupported', symbol: '🦄' }]
+    base.plan = plan
+    base.pages = pages.slice(0, plan.pages.length)
+    base.warnings = plan.warnings
+  }
   if (params.has('volumes')) {
     const id = crypto.randomUUID()
     books.set(id, { ...base, id, pages: [], content: { ...content, edits: {
@@ -45,10 +55,13 @@ export function bookFixture(params: URLSearchParams) {
   }
   for (let i = 0; i < Number(params.get('books')); i++) {
     const id = crypto.randomUUID()
-    books.set(id, { ...base, id })
+    books.set(id, { ...base, id, title: params.has('distinct') ? `Книга ${i + 1}` : base.title })
   }
   let fail = params.has('failSave')
   let conflict = params.has('conflict')
+  let sourceConflict = params.has('sourceConflict')
+  let refreshed = false
+  let firstAlbum: string | undefined
   const pdf = crypto.randomUUID()
   const print = crypto.randomUUID()
   const events: unknown[] = []
@@ -63,15 +76,23 @@ export function bookFixture(params: URLSearchParams) {
       if (route === '/selections') {
         const source = photoBookSourceSchema.parse(body)
         const filter = source.source === 'feed' && source.from === '2026-09-16'
-        const chapters = filter ? [{ id: 'one', stories: [{ id: 'walk', photos: [{ id: 'forest-3' }] }] }] : content.chapters
+        if (source.source === 'album') firstAlbum ??= source.albumId
+        const selected = refreshed ? ['forest-2', 'forest-3', 'forest-4'] :
+          source.source === 'album' && firstAlbum !== source.albumId ? ['other-1', 'other-2'] :
+          filter ? ['forest-3'] : ids
+        const chapters = [{ ...content.chapters[0]!, stories: [{ ...content.chapters[0]!.stories[0]!, photos: selected.map(id => ({ id })) }] }]
         return {
           selectionId: crypto.randomUUID(), source, timezone: 'Europe/Moscow',
-          expiresAt: '2027-01-01T00:00:00Z', title: content.title, coverId: filter ? ids[2] : ids[0], chapters,
-          photoCount: filter ? 1 : 3, storyCount: 1, nextCursor: null,
+          expiresAt: '2027-01-01T00:00:00Z', title: content.title, coverId: selected[0], chapters,
+          photoCount: selected.length, storyCount: 1, nextCursor: null,
         }
       }
       if (!route && method === 'POST') {
         createPhotoBookRequestSchema.parse(body)
+        if (sourceConflict) {
+          sourceConflict = false; refreshed = true
+          throw new ApiRequestError(409, 'CONFLICT', 'Некоторые фото больше недоступны. Проверьте книгу')
+        }
         const id = crypto.randomUUID()
         books.set(id, { ...base, id })
         return books.get(id)
@@ -119,7 +140,8 @@ export function bookFixture(params: URLSearchParams) {
     async raw(path: string) {
       const id = path.split('?')[0]!.split('/').at(-1)!
       const file = id === pdf ? 'forest.pdf' : id === print ? 'forest.zip' :
-        pages.includes(id) ? 'page-' + pages.indexOf(id) + '.jpg' : ids.includes(id) ? id + '.png' : ''
+        pages.includes(id) ? 'page-' + pages.indexOf(id) + '.jpg' :
+          ids.includes(id) || id === 'forest-4' || /^other-[12]$/.test(id) ? id + '.png' : ''
       if (!file) throw new ApiRequestError(404, 'NOT_FOUND', 'Нет файла')
       if (visual) return fetch(prefix + file)
       if (id === pdf) return new Response('synthetic file', { headers: { 'Content-Type': 'application/pdf' } })
