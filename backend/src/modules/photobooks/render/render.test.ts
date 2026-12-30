@@ -1,0 +1,219 @@
+import { unzipSync, strFromU8 } from 'fflate'
+import { expect, test } from 'bun:test'
+import { photoBookContentSchema, photoBookPlanSchema } from '@web-app-demo/contracts'
+import { PDFDocument } from 'pdf-lib'
+import sharp from 'sharp'
+import { layoutPhotoBook, splitPhotoBook, renderPhotoBook, renderPhotoBookPage } from './index'
+
+const photo = (width: number, height: number) =>
+  sharp({ create: { width, height, channels: 3, background: '#8a9582' } }).jpeg().toBuffer()
+const fixture = await photo(1254, 1254)
+const read = async () => fixture
+const forest = photoBookContentSchema.parse({
+  title: 'В лесу', settings: { age: true },
+  chapters: [{ id: 'chapter', stories: [{
+    id: 'walk', photos: [{ id: 'first' }, { id: 'second' }, { id: 'third' }],
+    date: { precision: 'day', value: '2026-09-15' }, age: '2 года 8 месяцев', text: 'Вот это мы сегодня были в лесу',
+  }] }],
+})
+
+test('the forest spread, screen and PDF all use the same physical pages', async () => {
+  const plan = photoBookPlanSchema.parse(await layoutPhotoBook(forest, read))
+  expect(plan.pages.map(p => p.kind)).toEqual(['front', 'title', 'story', 'story', 'back'])
+  const [, , left, right] = plan.pages
+  expect(left.frames.map(f => f.photoId)).toEqual(['first'])
+  expect(right.frames.map(f => f.photoId)).toEqual(['second', 'third'])
+  expect(right.frames[0].x + right.frames[0].width).toBeLessThan(right.frames[1].x)
+  expect([...left.lines, ...right.lines].map(l => l.text)).toEqual([
+    '15 сентября 2026 года · 2 года 8 месяцев', 'Вот это мы сегодня были в лесу',
+  ])
+  const bytes = await renderPhotoBook(plan, 'pdf', read)
+  const pdf = await PDFDocument.load(bytes)
+  expect(pdf.getPages().map(p => Math.round(p.getWidth() * 25.4 / 72))).toEqual([200, 200, 200, 200, 200])
+  const preview = await sharp(await renderPhotoBookPage(plan, 3, read)).metadata()
+  expect(preview).toMatchObject({ format: 'jpeg', width: 1200, height: 1200 })
+})
+
+test('a long account wraps complete graphemes and reports missing glyphs before export', async () => {
+  const content = structuredClone(forest)
+  const story = content.chapters[0].stories[0]
+  const end = 'ё». Конец'
+  const start = '«Е\u0308лки 😊\n\n' + 'я'.repeat(390) + '\n'
+  story.text = start + 'Берёза '.repeat(1200).slice(0, 8000 - start.length - end.length) + end
+  const plan = await layoutPhotoBook(content, read)
+  expect(plan.warnings.filter(w => w.code === 'unsupported')).toEqual([])
+  const lines = plan.pages.flatMap(p => p.lines.filter(l => l.role === 'story'))
+  expect(lines.length).toBeGreaterThan(50)
+  expect(lines.map(l => l.text).join('').replace(/\s/g, '')).toEqual(story.text.normalize().replace(/\s/g, ''))
+  for (const l of lines) {
+    expect(l.x >= 10 && l.x + l.width <= 190 && l.baseline <= 187).toBe(true)
+  }
+  story.text = 'Знак 🦄'
+  const bad = await layoutPhotoBook(content, read)
+  expect(bad.warnings).toContainEqual({ page: 3, code: 'unsupported', symbol: '🦄' })
+  await expect(renderPhotoBook(bad, 'pdf', read)).rejects.toMatchObject({ code: 'unsupported' })
+})
+
+test('saved edits survive a global toggle and chapter text is printed once', async () => {
+  const book = structuredClone(forest)
+  book.datedTitle = true
+  book.title = 'Сентябрь 2026'
+  const chapter = book.chapters[0]
+  chapter.title = 'Первый месяц · Первый день'
+  chapter.caption = 'Рассказ     месяца'
+  chapter.quote = 'Мама!'
+  const story = chapter.stories[0]
+  story.comments = [{ id: 'one', text: 'Как вырос!', author: 'Саша' }, { id: 'two', text: 'Не выбирали' }]
+  book.edits = {
+    photos: [{ id: 'third', caption: 'Сапожок' }],
+    stories: [{ id: 'walk', text: 'Рассказ месяца', commentIds: ['one'] }],
+    dedication: 'Тебе', closing: 'До встречи', subtitle: 'Семейная книга',
+  }
+  book.settings.comments = true
+  const getText = async () => (await layoutPhotoBook(book, read)).pages.flatMap(p => p.lines.map(l => l.text)).join('|')
+  const original = await getText()
+  expect(original).toContain('Сапожок')
+  expect(original).toContain('Как вырос!')
+  expect(original).not.toContain('Саша')
+  expect(original).not.toContain('Не выбирали')
+  expect(original.match(/Рассказ/g)).toHaveLength(1)
+  expect(original).toContain('Первый месяц · Первый день')
+  expect(original).toContain('До встречи')
+  book.settings.text = book.settings.dates = false
+  const hidden = await getText()
+  expect(hidden).not.toMatch(/2026|Рассказ|Сапожок|Мама|вырос|До встречи/)
+  expect(hidden).toContain('Тебе')
+  expect(hidden).toContain('2 года 8 месяцев')
+  book.settings.text = book.settings.dates = true
+  expect(await getText()).toBe(original)
+})
+
+test('both themes paginate series in order and respect explicit breaks and pinned layouts', async () => {
+  for (const theme of ['classic', 'minimal'] as const) {
+    for (const n of [1, 2, 4, 6, 11]) {
+      const book = structuredClone(forest)
+      book.theme = theme
+      const story = book.chapters[0].stories[0]
+      story.photos = Array.from({ length: n }, (_, i) => ({ id: 'p' + i }))
+      const plan = await layoutPhotoBook(book, read)
+      const pages = plan.pages.slice(2, -1)
+      expect(pages.flatMap(p => p.frames.map(f => f.photoId))).toEqual(story.photos.map(p => p.id))
+      expect(pages.every(p => p.frames.length <= 4)).toBe(true)
+      expect(pages.flatMap(p => p.lines).filter(l => l.role === 'story')).toHaveLength(1)
+      expect(pages[0].frames[0].x).toBeGreaterThanOrEqual(theme === 'minimal' ? 22 : 13)
+      expect(pages.at(-1)?.lines.at(-1)?.font).toBe(theme === 'minimal' ? 'sans' : 'serif')
+    }
+  }
+  const book = structuredClone(forest)
+  book.edits = {
+    photos: [{ id: 'first', breakBefore: true }],
+    stories: [{ id: 'walk', layout: 'pair', photoOrder: ['third', 'first', 'second'] }],
+  }
+  const pinned = await layoutPhotoBook(book, read)
+  expect(pinned.pages.slice(2, -1).map(p => p.frames.map(f => f.photoId))).toEqual([['third'], ['first', 'second']])
+  book.edits.stories![0].layout = 'single'
+  expect((await layoutPhotoBook(book, read)).pages.slice(2, -1).map(p => p.frames.length)).toEqual([1, 1, 1])
+})
+
+test('effective ppi uses cropped pixels and the actual frame, with inclusive thresholds', async () => {
+  const book = structuredClone(forest)
+  book.edits = { photos: [{ id: 'first', scale: 25.4 / 169, crop: { x: .5, y: 0, width: .5, height: 1 } }] }
+  for (const ppi of [149, 150, 199, 200, 300]) {
+    const input = await photo(2 * ppi, ppi)
+    const source = async (id: string) => id === 'first' ? input : fixture
+    const plan = await layoutPhotoBook(book, source)
+    const frame = plan.pages[2].frames[0]
+    expect(frame.width).toBeCloseTo(25.4, 6)
+    expect(frame.ppi).toBeCloseTo(ppi, 6)
+    expect(plan.warnings.filter(w => w.page === 2).map(w => w.code))
+      .toEqual(ppi < 150 ? ['blocked_ppi'] : ppi < 200 ? ['low_ppi'] : [])
+    if (ppi === 149) {
+      await expect(renderPhotoBook(plan, 'print', source)).rejects.toMatchObject({ code: 'quality' })
+      expect((await renderPhotoBook(plan, 'pdf', source)).length).toBeGreaterThan(1000)
+    }
+  }
+})
+
+test('DEMO-200 keeps trim and bleed, adds the indicated blank and wraps the external cover', async () => {
+  const plan = await layoutPhotoBook(forest, read)
+  expect(plan.print.blank).toBe(true)
+  expect(plan.pages[2].frames[0].x + plan.pages[2].frames[0].width).toBeLessThanOrEqual(185)
+  expect(plan.pages[3].frames[0].x).toBeGreaterThanOrEqual(15)
+  const archive = unzipSync(await renderPhotoBook(plan, 'print', read))
+  expect(Object.keys(archive).sort()).toEqual(['cover.pdf', 'interior.pdf', 'preflight.txt'])
+  const interior = await PDFDocument.load(archive['interior.pdf'])
+  const cover = await PDFDocument.load(archive['cover.pdf'])
+  expect(interior.getPageCount()).toBe(4)
+  expect(cover.getPageCount()).toBe(1)
+  const mm = (num: number) => Math.round(num * 25.4 / 72 * 100) / 100
+  for (const p of [...interior.getPages(), ...cover.getPages()]) {
+    const width = p === cover.getPage(0) ? 414 : 206
+    expect([mm(p.getWidth()), mm(p.getHeight())]).toEqual([width, 206])
+    expect(p.getBleedBox()).toEqual(p.getMediaBox())
+    const trim = p.getTrimBox()
+    expect([trim.x, trim.y, trim.width, trim.height].map(mm)).toEqual([3, 3, width - 6, 200])
+  }
+  expect(strFromU8(archive['preflight.txt'])).toContain('Пробный макет')
+})
+
+test('orientation precedes the requested crop, and a changed original cannot stretch into a saved frame', async () => {
+  const red = { create: { width: 400, height: 100, channels: 3 as const, background: '#ff0000' } }
+  const blue = { create: { width: 400, height: 100, channels: 3 as const, background: '#0000ff' } }
+  const rotated = await sharp({ create: { ...red.create, height: 200 } })
+    .composite([{ input: blue, left: 0, top: 100 }]).withMetadata({ orientation: 6 }).jpeg().toBuffer()
+  const source = async (id: string) => id === 'third' ? photo(1800, 300) : rotated
+  const book = structuredClone(forest)
+  book.edits = { photos: [{ id: 'first', crop: { x: .5, y: 0, width: .5, height: 1 } }] }
+  const plan = await layoutPhotoBook(book, source)
+  const [cropped, portrait, panorama] = plan.pages.slice(2, 4).flatMap(p => p.frames)
+  expect(cropped.height / cropped.width).toBeCloseTo(4)
+  expect(portrait.height / portrait.width).toBeCloseTo(2)
+  expect(panorama.width / panorama.height).toBeCloseTo(6)
+  const preview = await renderPhotoBookPage(plan, 2, source)
+  const center = await sharp(preview).extract({ left: 600, top: 600, width: 1, height: 1 }).raw().toBuffer()
+  expect(center[0]).toBeGreaterThan(240)
+  expect(center[2]).toBeLessThan(12)
+  expect((await sharp(preview).metadata()).exif).toBeUndefined()
+  await expect(renderPhotoBookPage(plan, 2, read)).rejects.toMatchObject({ code: 'unavailable' })
+})
+
+test('oversized books stop before losing frames, and long cover text cannot invert the photo', async () => {
+  const huge = structuredClone(forest)
+  huge.chapters[0].stories[0].photos = Array.from({ length: 301 }, (_, i) => ({ id: 'p' + i }))
+  let reads = 0
+  await expect(layoutPhotoBook(huge, async () => {
+    reads++
+    return fixture
+  })).rejects.toMatchObject({ code: 'too_large' })
+  expect(reads).toBe(0)
+  await expect(layoutPhotoBook(forest, read, { maxPages: 2 })).rejects.toMatchObject({ code: 'too_large' })
+  const book = structuredClone(forest)
+  book.theme = 'minimal'
+  book.edits = { title: 'Щ\n'.repeat(120), subtitle: 'W'.repeat(240) }
+  book.chapters[0].title = 'А\n'.repeat(120)
+  const plan = photoBookPlanSchema.parse(await layoutPhotoBook(book, read))
+  for (const page of plan.pages) {
+    for (const frame of page.frames) {
+      expect(frame.y >= 10 && frame.y + frame.height <= 190).toBe(true)
+    }
+    for (const line of page.lines) expect(line.baseline).toBeLessThanOrEqual(190)
+  }
+})
+
+test('splitting uses the final pagination, preferring intact chapters and never dropping a story', async () => {
+  const book = structuredClone(forest)
+  const chapter = book.chapters[0]
+  book.chapters = ['a', 'b', 'c'].map(id => ({
+    ...chapter, id,
+    stories: [1, 2].map(n => ({ id: id + n, photos: [{ id: 'p' + id + n }] })),
+  }))
+  const reads: string[] = []
+  const parts = await splitPhotoBook(book, async id => { reads.push(id); return fixture }, { maxPhotos: 5, maxPages: 4 })
+  expect(parts.map(v => v.chapterIds)).toEqual([['a'], ['b'], ['c']])
+  expect(parts.map(v => v.pageCount)).toEqual([3, 3, 3])
+  expect(parts.flatMap(v => v.photoIds)).toEqual(['pa1', 'pa2', 'pb1', 'pb2', 'pc1', 'pc2'])
+  expect(reads.length).toBe(6)
+  book.chapters = [book.chapters[0]]
+  expect((await splitPhotoBook(book, read, { maxPhotos: 1 })).map(v => v.storyIds)).toEqual([['a1'], ['a2']])
+  await expect(splitPhotoBook(forest, read, { maxPhotos: 2 })).rejects.toMatchObject({ code: 'too_large' })
+})
