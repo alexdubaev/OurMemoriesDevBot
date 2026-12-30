@@ -10,6 +10,9 @@ import { memolyV4ReferenceImages } from './memoly-v4-reference-images'
 export function bookFixture(params: URLSearchParams) {
   const visual = params.has('forest')
   const viewer = params.has('viewer')
+  const editionId = crypto.randomUUID()
+  let revoked = false
+  if (viewer) Object.assign(window, { __revokeBook: () => { revoked = true } })
   const prefix = '/e2e/.artifacts/'
   const ids = ['forest-1', 'forest-2', 'forest-3']
   const content = photoBookContentSchema.parse({
@@ -18,6 +21,10 @@ export function bookFixture(params: URLSearchParams) {
       age: '2 года 8 месяцев', text: 'Вот это мы сегодня были в лесу', photos: ids.map(id => ({ id })) }] }],
   })
   const books = new Map<string, PhotoBookAuthor>()
+  if (params.has('editTargets')) {
+    content.chapters[0]!.title = 'Первый месяц'
+    content.chapters[0]!.stories[0]!.photos[0]!.caption = 'В шапочке'
+  }
   const pages = Array.from({ length: 5 }, () => crypto.randomUUID() as string)
   const source = photoBookSourceSchema.parse({ source: 'feed', from: '2026-08-01', to: '2026-12-17' })
   const base: PhotoBookAuthor = {
@@ -26,7 +33,9 @@ export function bookFixture(params: URLSearchParams) {
   }
   if (params.has('volumes')) {
     const id = crypto.randomUUID()
-    books.set(id, { ...base, id, pages: [], job: {
+    books.set(id, { ...base, id, pages: [], content: { ...content, edits: {
+      title: 'Вместе', coverId: ids[2], photos: [{ id: ids[0]!, caption: 'Прогулка' }, { id: ids[2]!, scale: .65 }],
+    } }, job: {
       jobId: crypto.randomUUID(), kind: 'preview', revision: 1, state: 'failed',
       error: 'too_large', actions: ['check'], fileId: null, processed: 3, total: 3,
     }, volumes: [
@@ -67,12 +76,14 @@ export function bookFixture(params: URLSearchParams) {
         books.set(id, { ...base, id })
         return books.get(id)
       }
-      if (!route) return { items: [...books.values()].map(({ id, title }) => ({
+      if (!route) return { items: revoked ? [] : [...books.values()].map(({ id, title }) => ({
         id, title, state: 'ready', role: viewer ? 'reader' : 'author', coverFileId: pages[0],
       })) }
       const [, id, action] = route.split('/')
       const book = books.get(id!)!
-      if (viewer) return { id, title: book.title, pages, role: 'reader', editionId: crypto.randomUUID() }
+      if (revoked) throw new ApiRequestError(404, 'NOT_FOUND', 'Нет книги')
+      if (viewer) return { id, title: book.title, pages, role: 'reader', editionId,
+        pageText: [book.title, book.title, '', 'Вот это мы сегодня были в лесу', ''] }
       if (method === 'DELETE') { books.delete(book.id); return { deletedId: book.id } }
       if (method === 'PATCH') {
         const { expectedRevision, edits, theme, settings, lastPage } = updatePhotoBookRequestSchema.parse(body)
@@ -83,6 +94,12 @@ export function bookFixture(params: URLSearchParams) {
           if (expectedRevision !== book.revision) throw new ApiRequestError(409, 'CONFLICT', 'Изменено')
           book.content = { ...book.content, edits: edits ?? {}, theme: theme ?? content.theme, settings: settings ?? content.settings }
           book.revision++
+          if (params.has('editTargets')) {
+            book.pages = []
+            book.plan = null
+            book.job = { jobId: crypto.randomUUID(), kind: 'preview', revision: book.revision, state: 'queued',
+              error: null, actions: ['cancel'], fileId: null, processed: 0, total: 3 }
+          }
         }
       }
       if (action === 'editions') {

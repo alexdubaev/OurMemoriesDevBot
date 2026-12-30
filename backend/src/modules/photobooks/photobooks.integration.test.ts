@@ -180,6 +180,9 @@ test('real private storage and outbox, immutable edition, reuse, revoke and sour
   const reader = (await f.request(url, viewer.token)).body
   expect(reader.role).toBe('reader')
   expect(reader.content).toBeUndefined()
+  expect(reader.plan).toBeUndefined()
+  expect(reader.pageText).toEqual(photoBookPlanSchema.parse(draft.plan).pages.map(p => p.lines.map(l => l.text).join('\n')))
+  expect(reader.pageText[0]).toContain(reader.title)
   await f.request(url, token, 'PATCH', { expectedRevision: 1, edits: { title: 'Закрытая правка' } })
   expect((await f.request(url, viewer.token)).body.title).toBe(reader.title)
   await f.request(url + '/sharing', token, 'PUT', { editionId: null })
@@ -438,12 +441,18 @@ test('examples feedAll and forest views use event dates, remove video, preserve 
   expect(empty.photoCount).toBe(0)
   expect((await f.request(route, token, 'POST', { selectionId: empty.selectionId, mode: 'all' }, randomUUID())).response.status).toBe(400)
   const selectedIds = [early.assets[0]!.id, forest.assets[0]!.id]
-  const draft = (await f.request(route, token, 'POST', { selectionId: first.selectionId, mode: 'explicit', selectedIds, theme: 'classic' }, randomUUID())).body
+  const volume = { selectionId: first.selectionId, mode: 'explicit', selectedIds, theme: 'classic' }
+  const edits = { photos: [{ id: forest.assets[0]!.id, caption: 'Бежим' }] }
+  const foreign = { photos: [{ id: end.assets[0]!.id, caption: 'Другой том' }] }
+  expect((await f.request(route, token, 'POST', { ...volume, edits: foreign }, randomUUID())).response.status).toBe(400)
+  const draft = (await f.request(route, token, 'POST', { ...volume, edits }, randomUUID())).body
+  expect(draft.content.edits).toEqual(edits)
   expect(draft.content.chapters[0].stories[1]).toMatchObject({ text: body, photos: [{ id: forest.assets[0]!.id }] })
   const url = route + '/' + draft.id
   await drain()
   const plan = photoBookPlanSchema.parse((await f.request(url, token)).body.plan)
   expect(plan.theme).toBe('classic')
+  expect(plan.pages.flatMap(p => p.lines).some(line => line.text === 'Бежим')).toBe(true)
   expect(plan.pages.flatMap(p => p.lines).filter(line => line.text === body)).toHaveLength(1)
   expect(plan.pages.filter(p => p.kind === 'story').flatMap(p => p.frames.map(frame => frame.photoId))).toEqual(selectedIds)
   const subset = await f.request(url, token, 'PATCH', { expectedRevision: 1,

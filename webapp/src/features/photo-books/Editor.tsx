@@ -1,5 +1,5 @@
 import { Typography } from '@/components/typography'
-import { useState, useLayoutEffect, useRef, type RefCallback } from 'react'
+import { useState, useLayoutEffect, useRef, useMemo, type RefCallback } from 'react'
 import type { PhotoBookAuthor } from '@web-app-demo/contracts'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { UndoIcon, RedoIcon } from '@hugeicons/core-free-icons'
@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Pages, type Target } from './Pages'
 import { EditControls, Compare, type Section } from './EditControls'
 import { useDraft } from './draft'
+import { previewPlan, type Size } from './preview'
 
 const sections = { photos: 'Фото', theme: 'Оформление', captions: 'Подписи' } as const
 export function Editor({ initial, back, done, unavailable, startPage }: {
@@ -20,7 +21,18 @@ export function Editor({ initial, back, done, unavailable, startPage }: {
   const [leaving, setLeaving] = useState(false)
   const [compare, setCompare] = useState(false)
   const actions = useRef<HTMLDivElement>(null)
-  const index = Math.max(0, Math.min(page, book.pages.length - 1))
+  const [restored, setRestored] = useState(() => new Map<string, Size>())
+  const preview = useMemo(() => {
+    if (!dirty && book.plan && book.pages.length) return null
+    return previewPlan({ ...book.content, ...draft }, book.plan ?? initial.plan, restored)
+  }, [book, initial.plan, dirty, draft, restored])
+  const pages = (preview ?? book.plan)?.pages
+  const count = pages?.length ?? book.pages.length
+  const index = Math.max(0, Math.min(page, count - 1))
+  function measure(id: string, size: Size) {
+    if (restored.has(id) || (book.plan ?? initial.plan)?.pages.some(p => p.frames.some(f => f.photoId === id))) return
+    setRestored(old => new Map(old).set(id, size))
+  }
   const warnings = book.warnings ?? book.plan?.warnings ?? []
   async function finish(check = false) {
     if (saving || conflict) { setLeaving(true); return }
@@ -38,10 +50,13 @@ export function Editor({ initial, back, done, unavailable, startPage }: {
   })
   useLayoutEffect(() => { actions.current?.scrollTo(0, 0) }, [target, section])
   function select(choice?: Target) {
-    setSection(choice?.type === 'cover' ? 'theme' : 'photos')
+    setSection(choice?.type === 'cover' ? 'theme' : choice?.type === 'comments' ? 'captions' : 'photos')
     setTarget(choice)
     if (choice?.id) {
-      const match = book.plan?.pages.find(p => p.kind === 'story' && (
+      const current = pages?.[index]
+      if (current?.kind === 'story' && (current.lines.some(line => line.targetId === choice.id) ||
+        current.frames.some(frame => frame.photoId === choice.id))) return
+      const match = pages?.find(p => p.kind === 'story' && (
         p.frames.some(f => f.photoId === choice.id) || p.storyId === choice.id || p.chapterId === choice.id
       ))
       if (match) turn(match.number)
@@ -70,7 +85,7 @@ export function Editor({ initial, back, done, unavailable, startPage }: {
     {failed ? <div role="alert"><Typography as="span" variant="memoryBodyMedium">Не удалось сохранить </Typography><Button size="sm" variant="link" onClick={save}>Повторить</Button></div> : null}
     {conflict ? <div role="alert"><Typography as="span" variant="memoryBodyMedium">Книгу изменили на другом устройстве </Typography><Button size="sm" variant="link" onClick={() => setCompare(true)}>Сравнить</Button></div> : null}
     {pollFailed ? <div role="alert"><Typography as="span" variant="memoryBodyMedium">Не удалось открыть книгу </Typography><Button size="sm" variant="link" onClick={retryPoll}>Повторить</Button></div> : null}
-    {book.pages.length ? <Pages book={book} index={index} turn={turn} hidden={false} toggle={() => setTarget(undefined)} select={select} unavailable={unavailable} /> :
+    {count ? <Pages book={book} preview={preview} measure={measure} index={index} turn={turn} hidden={false} toggle={() => setTarget(undefined)} select={select} unavailable={unavailable} /> :
       <div className="book-wait" role="status"><Typography as="span" variant="memoryBodyMedium">{book.job?.state === 'failed' ? 'Проверьте правки' : 'Собираем книгу…'}</Typography></div>}
     <div className="book-modes">
       {(Object.keys(sections) as Section[]).map(mode => <Button key={mode} size="sm" variant={section === mode ? 'secondary' : 'ghost'}
@@ -82,7 +97,15 @@ export function Editor({ initial, back, done, unavailable, startPage }: {
           'На этой странице лучше поместится другая композиция' : 'При печати фото может получиться размытым'}</Typography>
         {w.photoId && !target ? <Button variant="link" onClick={() => select({ type: 'photo', id: w.photoId })}>Изменить фото</Button> : null}
       </div>)}
-      <EditControls book={book} draft={draft} apply={apply} section={section} target={target} select={select}
+      <EditControls book={book} draft={draft} apply={next => {
+        if (section === 'theme') {
+          if (next.edits?.closing !== undefined && next.edits.closing !== draft.edits.closing) turn(count - 1)
+          else if ((next.edits && next.edits.dedication !== draft.edits.dedication) ||
+            (next.settings && next.settings.dedication !== draft.settings.dedication)) turn(1)
+          else if (next.edits || next.settings) turn(0)
+        }
+        apply(next)
+      }} section={section} target={target} select={select}
         refresh={() => finish(true)} unavailable={unavailable} />
     </div>
   </div>

@@ -81,7 +81,12 @@ test('saved edits survive a global toggle and chapter text is printed once', asy
   expect(original).toContain('До встречи')
   book.settings.text = book.settings.dates = false
   const hidden = await getText()
-  expect(hidden).not.toMatch(/2026|Рассказ|Сапожок|Мама|вырос|До встречи/)
+  expect(hidden).not.toMatch(/2026|Первый месяц|Рассказ|Сапожок|Мама|вырос|До встречи/)
+  book.edits.chapters = [{ id: chapter.id, title: 'Отредактированная глава' }]
+  expect(await getText()).not.toContain('Отредактированная глава')
+  book.settings.text = true
+  expect(await getText()).toContain('Отредактированная глава')
+  book.edits.chapters = []
   expect(hidden).toContain('Тебе')
   expect(hidden).toContain('2 года 8 месяцев')
   book.settings.text = book.settings.dates = true

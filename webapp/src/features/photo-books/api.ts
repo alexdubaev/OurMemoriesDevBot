@@ -47,8 +47,10 @@ export function photoBooksApi(transport: AuthenticatedTransport, familyId: strin
     albums: (cursor?: string) => scoped(signal => transport.request(base + '/albums?filter=all&limit=50' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), albumPageSchema, { signal })),
     shelf: (albumId?: string) => request(albumId ? '?albumId=' + encodeURIComponent(albumId) : '', photoBookShelfSchema),
     select,
-    create: (choice: PhotoBookChoice, key: string, style?: PhotoBookContent) => request('', photoBookSchema, 'POST', style ? { ...choice, theme: style.theme, settings: style.settings } : choice, key),
-    open: (id: string, edition?: string) => request('/' + id + (edition ? '?editionId=' + edition : ''), photoBookSchema),
+    create: (choice: PhotoBookChoice, key: string, style?: Pick<PhotoBookContent, 'settings' | 'theme' | 'edits'>) =>
+      request('', photoBookSchema, 'POST', style ? { ...choice, theme: style.theme, settings: style.settings, edits: style.edits } : choice, key),
+    open: (id: string, edition?: string, signal?: AbortSignal) =>
+      request('/' + id + (edition ? '?editionId=' + edition : ''), photoBookSchema, 'GET', undefined, undefined, signal),
     update: (id: string, body: UpdatePhotoBookRequest, key?: string) => request('/' + id, photoBookSchema, 'PATCH', body, key),
     edition: (id: string, revision: number) => request(`/${id}/editions`, photoBookEditionSchema, 'POST', { revision }),
     share: (id: string, editionId: string | null) => request(`/${id}/sharing`, photoBookSchema, 'PUT', { editionId }),

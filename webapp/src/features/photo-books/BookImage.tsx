@@ -4,8 +4,9 @@ import { Button } from '@/components/ui/button'
 import { useLibrary } from './scope'
 
 // A rendered page has its own access check. Discard its bytes on unmount or a change of identity.
-export function BookImage({ path, alt = '', onUnavailable, lazy = false }: {
+export function BookImage({ path, alt = '', onUnavailable, lazy = false, onSize }: {
   path: string; alt?: string; lazy?: boolean; onUnavailable?: () => void
+  onSize?: (size: { width: number; height: number }) => void
 }) {
   const { api } = useLibrary()
   const ref = useRef<HTMLSpanElement>(null)
@@ -24,7 +25,7 @@ export function BookImage({ path, alt = '', onUnavailable, lazy = false }: {
       } catch (reason) {
         if (controller.signal.aborted) return
         setImage({ path, url: '' })
-        if (reason instanceof ApiRequestError && reason.status === 404) unavailable()
+        if (reason instanceof ApiRequestError && [401, 403, 404, 409].includes(reason.status)) unavailable()
       }
     }
     const observer = lazy && typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(entries => {
@@ -36,7 +37,10 @@ export function BookImage({ path, alt = '', onUnavailable, lazy = false }: {
   }, [api, lazy, path, retry])
   const src = image?.path === path ? image.url : undefined
   return <span className="book-image" ref={ref} aria-busy={src === undefined}>
-    {src ? <img alt={alt} draggable="false" src={src} /> : src === '' && alt ?
+    {src ? <img alt={alt} draggable="false" src={src} onLoad={event => {
+      const { naturalWidth: width, naturalHeight: height } = event.currentTarget
+      if (width && height) onSize?.({ width, height })
+    }} /> : src === '' && alt ?
       <Button variant="secondary" onClick={() => setRetry(n => n + 1)}>Повторить</Button> : null}
   </span>
 }

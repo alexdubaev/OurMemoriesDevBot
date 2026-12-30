@@ -19,22 +19,59 @@ export function eventDate(date?: PhotoBookChapter['date']) {
   }).format(new Date(date.value))
 }
 
+type ReviewPage = {
+  number: number; chapterId?: string; storyId?: string
+  frames: { photoId: string }[]; lines: { targetId?: string }[]
+}
+
+export function affectedPages(edits: PhotoBookEdits, selection: PhotoBookSelection, ids: string[], pages: ReviewPage[]) {
+  const kept = retainedEdits(edits, selection, ids)
+  const dropped = new Set(edits.photos?.filter(photo => !ids.includes(photo.id)).map(photo => photo.id))
+  const stories = new Set<string>()
+  const chapters = new Set<string>()
+  for (const id of edits.chapterOrder ?? []) if (!kept.chapterOrder?.includes(id)) chapters.add(id)
+  for (const chapter of edits.chapters ?? []) {
+    const next = kept.chapters?.find(c => c.id === chapter.id)
+    if (!next || next.storyOrder?.length !== chapter.storyOrder?.length) chapters.add(chapter.id)
+  }
+  for (const story of edits.stories ?? []) {
+    const next = kept.stories?.find(s => s.id === story.id)
+    const changedLayout = story.layout && story.layout !== 'auto' &&
+      pages.some(page => page.storyId === story.id && page.frames.some(frame => !ids.includes(frame.photoId)))
+    if (!next || changedLayout || next.commentIds?.length !== story.commentIds?.length ||
+      next.photoOrder?.length !== story.photoOrder?.length) stories.add(story.id)
+  }
+  const affected = pages.filter(page =>
+    (!page.number && edits.coverId && !ids.includes(edits.coverId)) ||
+    (page.chapterId && chapters.has(page.chapterId)) || (page.storyId && stories.has(page.storyId)) ||
+    (page.storyId && page.frames.some(frame => dropped.has(frame.photoId))) ||
+    page.lines.some(line => line.targetId && dropped.has(line.targetId)))
+  if (affected.length) return affected.map(page => page.number)
+  // An excluded or hidden item can have no currently printable page.
+  return dropped.size || chapters.size || stories.size || (edits.coverId && !ids.includes(edits.coverId)) ? [-1] : []
+}
+
 // A composition refresh must never reset all edits or retain an unavailable reference.
 export function retainedEdits(edits: PhotoBookEdits, selection: PhotoBookSelection, ids: string[]): PhotoBookEdits {
   const chapters = selection.chapters.filter(c => ids.includes(c.id) || photoIds([c]).some(id => ids.includes(id)))
   const stories = chapters.flatMap(c => c.stories).filter(s => s.photos.some(p => ids.includes(p.id)))
   const chapterIds = chapters.map(c => c.id)
   const storyIds = stories.map(s => s.id)
-  const comments = stories.flatMap(s => s.comments?.map(c => c.id) ?? [])
-  const removed = edits.removedIds?.filter(id => ids.includes(id))
   return {
     ...edits, coverId: edits.coverId && ids.includes(edits.coverId) ? edits.coverId : null,
-    removedIds: removed,
+    // The selection already excludes removed photos. Re-selecting one restores it.
+    removedIds: [],
     chapterOrder: edits.chapterOrder?.filter(id => chapterIds.includes(id)),
-    chapters: edits.chapters?.filter(c => chapterIds.includes(c.id)).map(c => ({ ...c, storyOrder: c.storyOrder?.filter(id => storyIds.includes(id)) })),
-    stories: edits.stories?.filter(s => storyIds.includes(s.id)).map(s => ({
-      ...s, photoOrder: s.photoOrder?.filter(id => ids.includes(id)), commentIds: s.commentIds?.filter(id => comments.includes(id)),
+    chapters: edits.chapters?.filter(c => chapterIds.includes(c.id)).map(c => ({
+      ...c, storyOrder: c.storyOrder?.filter(id => storyIds.includes(id) && chapters.find(item => item.id === c.id)?.stories.some(s => s.id === id)),
     })),
+    stories: edits.stories?.filter(s => storyIds.includes(s.id)).map(s => {
+      const story = stories.find(item => item.id === s.id)!
+      return {
+        ...s, photoOrder: s.photoOrder?.filter(id => ids.includes(id) && story.photos.some(photo => photo.id === id)),
+        commentIds: s.commentIds?.filter(id => story.comments?.some(comment => comment.id === id)),
+      }
+    }),
     photos: edits.photos?.filter(photo => ids.includes(photo.id)),
   }
 }

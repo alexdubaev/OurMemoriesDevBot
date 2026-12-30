@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { albumDateSchema } from './albums'
 import { MAX_FAMILY_CHILDREN } from './children'
 
+export * as photoBookLayout from './photobook-layout'
+
 const uuid = z.uuid().toLowerCase()
 // Occurrences are scoped to a selection/book. The same image may occur in multiple chapters.
 const id = z.string().regex(/^[A-Za-z0-9_:-]{1,160}$/)
@@ -43,7 +45,6 @@ const settings = {
   theme: photoBookThemeSchema.default('minimal'),
   settings: photoBookSettingsSchema.default(photoBookSettingsSchema.parse({})),
 }
-export const createPhotoBookRequestSchema = z.discriminatedUnion('mode', [all.extend(settings), explicit.extend(settings)])
 
 const unit = z.number().min(0).max(1)
 export const photoBookCropSchema = z.object({
@@ -73,6 +74,8 @@ export const photoBookEditsSchema = z.object({
   stories: z.array(storyEdit).max(1000).refine(distinct).optional(),
   photos: z.array(photoEdit).max(1000).refine(distinct).optional(),
 }).strict()
+const initialSettings = { ...settings, edits: photoBookEditsSchema.optional() }
+export const createPhotoBookRequestSchema = z.discriminatedUnion('mode', [all.extend(initialSettings), explicit.extend(initialSettings)])
 export const updatePhotoBookRequestSchema = z.object({
   expectedRevision: positive, choice: photoBookChoiceSchema.optional(),
   theme: photoBookThemeSchema.optional(), settings: photoBookSettingsSchema.optional(),
@@ -145,10 +148,11 @@ export const photoBookShelfItemSchema = z.object({
   state: z.enum(['ready', 'building', 'check', 'failed']),
 }).strict()
 export const photoBookShelfSchema = z.object({ items: z.array(photoBookShelfItemSchema) }).strict()
-// Only opaque references to rendered pages cross the sharing boundary.
+// Only opaque page references and the text actually printed on each page.
 export const photoBookReaderSchema = z.object({
   id: uuid, title: text(240), role: z.literal('reader'), editionId: uuid, pages: z.array(uuid).min(1),
-}).strict()
+  pageText: z.array(text(64_000)),
+}).strict().refine(value => value.pages.length === value.pageText.length)
 export const photoBookVolumeSchema = z.object({
   photoIds: ids.refine(items => items.length > 0), chapterIds: ids, storyIds: ids, pageCount: positive,
 }).strict()

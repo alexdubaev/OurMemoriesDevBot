@@ -189,6 +189,18 @@ function liveScenarios(fixtures: AlbumFixtures) {
     await button(page, 'Показать семье').click()
     const { sharedEditionId } = await (await sharing).json()
     expect(sharedEditionId).toBeTruthy()
+    await button(page, 'Меню книги').click()
+    await button(page, 'Подготовить к печати').click()
+    await expect(page.getByText(/^Пробный макет/)).toBeVisible()
+    await expect(page.getByText(/будет пустая страница для печати/)).toBeVisible()
+    const back = page.getByRole('img', { name: 'Задняя обложка' })
+    const front = page.getByRole('img', { name: 'Передняя обложка' })
+    await expect(back).toBeVisible()
+    await expect(front).toBeVisible()
+    const first = (await back.boundingBox())!
+    const last = (await front.boundingBox())!
+    expect((last.x - first.x - first.width) / first.width).toBeCloseTo(8 / 200, 2)
+    await button(page, 'Назад').click()
     await button(page, 'Изменить').click()
     await button(page, 'Оформление').click()
     await expect(button(page, 'Минимализм')).toHaveAttribute('aria-pressed', 'true')
@@ -202,6 +214,10 @@ function liveScenarios(fixtures: AlbumFixtures) {
       await text.setChecked(checked)
       await expect(page.getByRole('checkbox', { name: 'Даты', exact: true })).toBeChecked()
       expect((await save).status()).toBe(200)
+      const live = page.locator('.book-draft')
+      await expect(live).toBeVisible()
+      await expect(live).toContainText('года')
+      expect((await live.textContent())?.includes(story)).toBe(checked)
       drain()
       await expect(image).toHaveAttribute('alt', /года/)
       expect((await image.getAttribute('alt'))?.includes(story)).toBe(checked)
@@ -209,10 +225,12 @@ function liveScenarios(fixtures: AlbumFixtures) {
     await button(page, 'Фото').click()
     await button(page, 'Фото 1').click()
     const changed = page.waitForResponse(r => r.url().includes('/photo-books/') && r.request().method() === 'PATCH')
-    await page.getByLabel('Подпись к фото').fill('Лес после дождя')
+    await page.getByRole('textbox', { name: 'Подпись к фото', exact: true }).fill('Лес после дождя')
     const revision = await changed
     expect(revision.status()).toBe(200)
     expect(await revision.json()).toMatchObject({ sharedEditionId, job: { state: 'queued' } })
+    await expect(page.locator('.book-draft')).toContainText('Лес после дождя')
+    await expect(page.locator('.book-draft img')).toBeVisible()
     drain()
     await expect(image).toHaveAttribute('alt', /Лес после дождя/, { timeout: 30_000 })
     await button(page, 'Готово').click()
@@ -279,9 +297,9 @@ function liveScenarios(fixtures: AlbumFixtures) {
   })
 }
 
-async function openFeed(page: Page, query = '') {
+async function openFeed(page: Page, query = '', books = 0) {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/e2e/selected-family-app.harness.html?albums=8&feedPhotos&books=0' + query)
+  await page.goto('/e2e/selected-family-app.harness.html?albums=8&feedPhotos&books=' + books + query)
   const welcome = page.getByRole('button', { name: 'Продолжить', exact: true })
   const menu = page.getByRole('button', { name: 'Меню memoLy' })
   await expect(welcome.or(menu).first()).toBeVisible()
@@ -292,6 +310,64 @@ async function openFeed(page: Page, query = '') {
 export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
   test.describe('Photo books', () => {
     liveScenarios(fixtures)
+
+    test('a shared page exposes printed text and releases its Blob when showing is revoked', async ({ page }) => {
+      await openFeed(page, '&viewer', 1)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(page, 'Осенняя прогулка').click()
+      for (let i = 0; i < 3; i++) await button(page, 'Следующая страница').click()
+      const image = page.getByRole('dialog').getByRole('img', { name: new RegExp(story) })
+      await expect(image).toBeVisible()
+      const url = await image.getAttribute('src')
+      expect(url).toMatch(/^blob:/)
+      await page.evaluate(() => {
+        (window as unknown as { __revokeBook: () => void }).__revokeBook()
+        window.dispatchEvent(new Event('focus'))
+      })
+      await expect(page.getByText(/Книга или некоторые фото больше недоступны/)).toBeVisible()
+      await expect(page.getByRole('dialog').locator('img')).toHaveCount(0)
+      await expect(page.getByRole('dialog')).not.toContainText(story)
+      await expect.poll(() => page.evaluate(value => (window as unknown as {
+        __selectedFamilyIsBlobLive: (value: string) => boolean
+      }).__selectedFamilyIsBlobLive(value), url!)).toBe(false)
+      await button(page, 'Назад').click()
+      await expect(button(page, 'Осенняя прогулка')).toHaveCount(0)
+    })
+
+    test('tap targets, pending autosave and loss review keep the edited page visible', async ({ page }) => {
+      await openFeed(page, '&editTargets')
+      await button(page, 'Меню memoLy').click()
+      await page.getByRole('menuitem', { name: 'Создать книгу' }).click()
+      const proof = button(page, 'Выбрать фото')
+      await expect(proof).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+      await expect(proof.getByText('Осенняя прогулка')).toHaveCSS('font-family', /sans-serif/)
+      await button(page, 'Собрать книгу').click()
+      await button(page, 'Изменить').click()
+      await button(page, 'Следующая страница').click()
+      await button(page, 'Следующая страница').click()
+      await button(page, 'Изменить главу · Первый месяц').click()
+      await expect(page.getByLabel('Название главы')).toHaveValue('Первый месяц')
+      await button(page, 'Изменить фото 1').click()
+      await expect(page.getByLabel('Подпись к фото', { exact: true })).toHaveValue('В шапочке')
+      await button(page, 'Изменить подпись к фото · В шапочке').click()
+      await page.getByLabel('Подпись к фото', { exact: true }).fill('С мамой')
+      await expect(page.locator('.book-draft')).toContainText('С мамой')
+      await expect.poll(() => page.evaluate(() => (window as unknown as {
+        __bookEvents: { method: string }[]
+      }).__bookEvents.some(e => e.method === 'PATCH'))).toBe(true)
+      await expect(page.locator('.book-draft')).toContainText('С мамой')
+      await button(page, 'Все фото').click()
+      await button(page, 'Обновить состав').click()
+      await button(page, 'Выбрать фото').click()
+      await button(page, 'Фото 1').click()
+      await button(page, 'Готово').click()
+      await button(page, 'Обновить состав').click()
+      await expect(page.getByText('Страница 3')).toBeVisible()
+      await expect(page.locator('.book-review')).toContainText('С мамой')
+      await button(page, 'Изменить выбор').click()
+      await expect(button(page, 'Фото 1')).toHaveAttribute('aria-pressed', 'false')
+    })
 
     test('switching families and going back revokes the first book cover', async ({ page }) => {
       await openFeed(page)
@@ -359,14 +435,14 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await dates.uncheck()
       await button('Фото').click()
       await button('Фото 1').click()
-      await page.getByLabel('Подпись к фото').fill('Вот и осень')
+      await page.getByRole('textbox', { name: 'Подпись к фото', exact: true }).fill('Вот и осень')
       await button('Ниже').click()
       await button('Готово').click()
       await expect(button('Скачать PDF')).toBeVisible()
       await button('Изменить').click()
       await button('Фото').click()
       await button('Фото 2').click()
-      await expect(page.getByLabel('Подпись к фото')).toHaveValue('Вот и осень')
+      await expect(page.getByRole('textbox', { name: 'Подпись к фото', exact: true })).toHaveValue('Вот и осень')
     })
     test('Conflicting copies show both titles before the local override can be applied', async ({ page }) => {
       await openFeed(page, '&conflict')
@@ -432,6 +508,13 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await button('Собрать книги').click()
       await expect(button('Скачать PDF')).toBeVisible()
       expect(await snapshots()).toEqual([['forest-1', 'forest-2'], ['forest-3']])
+      const edits = await page.evaluate(() => (window as unknown as {
+        __bookEvents: Array<{ body?: { mode?: string; edits?: unknown } }>
+      }).__bookEvents.filter(event => event.body?.mode === 'explicit').map(event => event.body?.edits))
+      expect(edits).toMatchObject([
+        { title: 'Вместе', coverId: null, photos: [{ id: 'forest-1', caption: 'Прогулка' }] },
+        { title: 'Вместе', coverId: 'forest-3', photos: [{ id: 'forest-3', scale: .65 }] },
+      ])
     })
   })
 }

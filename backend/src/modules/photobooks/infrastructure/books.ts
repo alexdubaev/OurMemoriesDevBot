@@ -21,7 +21,7 @@ async function fromChoice(tx: Tx, access: Access, choice: CreatePhotoBookRequest
 export async function create(tx: Tx, access: Access, input: CreatePhotoBookRequest) {
   const { projection, source } = await fromChoice(tx, access, input)
   const book = await tx.photoBook.create({ data: { familyId: access.familyId, authorId: access.userId, accessStamp: access.stamp } })
-  const row = await storeVersion(tx, book, projection, source, { theme: input.theme, settings: input.settings, edits: {} })
+  const row = await storeVersion(tx, book, projection, source, { theme: input.theme, settings: input.settings, edits: input.edits ?? {} })
   await enqueue(tx, row, projection.refs.filter(r => r.mediaId).length)
   return book.id
 }
@@ -101,7 +101,8 @@ async function view(tx: Tx, access: Access, book: PhotoBook, row: PhotoBookRevis
   const pages = plan ? await files(tx, row) : []
   if (!own) {
     if (!plan || pages.length !== plan.pages.length) throw missing()
-    return photoBookSchema.parse({ role: 'reader', title, id, editionId: row.editionId, pages })
+    const pageText = plan.pages.map(page => page.lines.map(line => line.text).join('\n'))
+    return photoBookSchema.parse({ role: 'reader', title, id, editionId: row.editionId, pages, pageText })
   }
   const current = await tx.photoBookJob.findFirst({ where: keyOf(row), orderBy: { createdAt: 'desc' } })
   const editions = await tx.photoBookRevision.findMany({

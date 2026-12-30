@@ -1,24 +1,9 @@
-import type { PhotoBookCrop } from '@web-app-demo/contracts'
+import { photoBookLayout } from '@web-app-demo/contracts'
 import sharp from 'sharp'
-import { type Box, type Frame, type ReadPhoto, PhotoBookRenderError } from './common'
+import { type Frame, type ReadPhoto, PhotoBookRenderError } from './common'
 
-export type Photo = {
-  id: string
-  width: number
-  height: number
-  crop: PhotoBookCrop
-  scale: number
-}
-const full = { x: 0, y: 0, width: 1, height: 1 }
-function pixels(crop: PhotoBookCrop, width: number, height: number) {
-  const left = Math.min(width - 1, Math.round(crop.x * width))
-  const top = Math.min(height - 1, Math.round(crop.y * height))
-  return {
-    left, top,
-    width: Math.max(1, Math.round((crop.x + crop.width) * width) - left),
-    height: Math.max(1, Math.round((crop.y + crop.height) * height) - top),
-  }
-}
+export type Photo = photoBookLayout.Photo
+const { full, pixels } = photoBookLayout
 
 async function source(id: string, read: ReadPhoto) {
   const image = sharp(await read(id), { failOn: 'error' })
@@ -33,17 +18,6 @@ export async function inspect(id: string, read: ReadPhoto, crop = full, scale = 
   const info = await source(id, read)
   const { width, height } = pixels(crop, info.width, info.height)
   return { id, width, height, crop, scale }
-}
-
-export function fit(photo: Photo, box: Box): Frame {
-  const ratio = Math.min(box.width / photo.width, box.height / photo.height) * photo.scale
-  const width = ratio * photo.width
-  const height = ratio * photo.height
-  const ppi = Math.min(photo.width * 25.4 / width, photo.height * 25.4 / height)
-  return {
-    photoId: photo.id, crop: photo.crop, x: box.x + (box.width - width) / 2,
-    y: box.y + (box.height - height) / 2, width, height, ppi: Math.round(ppi * 1e8) / 1e8,
-  }
 }
 
 export async function jpeg(frame: Frame, read: ReadPhoto, ppi: number) {

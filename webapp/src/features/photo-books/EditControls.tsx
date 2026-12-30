@@ -75,7 +75,7 @@ export function EditControls({ book, draft, apply, section, target, select, refr
 
   if (section === 'captions') return <>
     <div className="book-row"><>{check('text')}</><>{check('dates')}</></div>
-    <details><summary><Typography as="span" variant="memoryBodyMedium">Дополнительно</Typography></summary>
+    <details open={target?.type === 'comments' || undefined}><summary><Typography as="span" variant="memoryBodyMedium">Дополнительно</Typography></summary>
       <>{check('publications')}</><>{check('captions')}</><>{check('author')}</>
       <>{stories.some(s => s.age) ? check('age') : null}</>
       <>{stories.some(s => s.comments?.length) ? check('comments') : null}</>

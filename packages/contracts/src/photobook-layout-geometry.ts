@@ -1,6 +1,59 @@
-import type { Box, Frame } from './common'
-import { fit, type Photo } from './photos'
-import type { stories } from './stories'
+import type { PhotoBookCrop, PhotoBookPage, PhotoBookTheme } from './photobooks'
+import type { stories } from './photobook-layout-stories'
+
+export type Frame = PhotoBookPage['frames'][number]
+export type Line = PhotoBookPage['lines'][number]
+export type Box = Pick<Frame, 'x' | 'y' | 'width' | 'height'>
+export class PhotoBookRenderError extends Error {
+  readonly code: 'quality' | 'unsupported' | 'too_large' | 'unavailable'
+  constructor(code: PhotoBookRenderError['code']) {
+    super(code)
+    this.code = code
+  }
+}
+export const engine = 'memoly-1'
+export const fontVersion = 'dejavu-2_37_3'
+export const point = 25.4 / 72
+export const millimetres = (points: number) => points * point
+export const points = (mm: number) => mm / point
+export const styles = {
+  classic: { paper: '#fcf8f0', ink: '#292924', accent: '#845133', font: 'serif', inset: 3, gap: 5 },
+  minimal: { paper: '#ffffff', ink: '#25282b', accent: '#396464', font: 'sans', inset: 12, gap: 7 },
+} as const
+
+export function safeBox(theme: PhotoBookTheme, number: number): Box {
+  const inset = styles[theme].inset
+  return { x: (number % 2 ? 15 : 10) + inset, y: 10 + inset, width: 175 - 2 * inset, height: 180 - 2 * inset }
+}
+
+export type Photo = {
+  id: string
+  width: number
+  height: number
+  crop: PhotoBookCrop
+  scale: number
+}
+export const full = { x: 0, y: 0, width: 1, height: 1 }
+export function pixels(crop: PhotoBookCrop, width: number, height: number) {
+  const left = Math.min(width - 1, Math.round(crop.x * width))
+  const top = Math.min(height - 1, Math.round(crop.y * height))
+  return {
+    left, top,
+    width: Math.max(1, Math.round((crop.x + crop.width) * width) - left),
+    height: Math.max(1, Math.round((crop.y + crop.height) * height) - top),
+  }
+}
+
+export function fit(photo: Photo, box: Box): Frame {
+  const ratio = Math.min(box.width / photo.width, box.height / photo.height) * photo.scale
+  const width = ratio * photo.width
+  const height = ratio * photo.height
+  const ppi = Math.min(photo.width * 25.4 / width, photo.height * 25.4 / height)
+  return {
+    photoId: photo.id, crop: photo.crop, x: box.x + (box.width - width) / 2,
+    y: box.y + (box.height - height) / 2, width, height, ppi: Math.round(ppi * 1e8) / 1e8,
+  }
+}
 
 type Story = ReturnType<typeof stories>[number]
 

@@ -26,6 +26,9 @@ test('new books default to minimal for either selection mode and respect an expl
 
 test('only selection IDs and versioned edits can enter the book', () => {
   const request = { selectionId: id, mode: 'explicit', selectedIds: ['a'] }
+  const edits = { photos: [{ id: 'a', caption: 'Сапожок' }], stories: [{ id: 's', photoOrder: ['a'] }] }
+  expect(createPhotoBookRequestSchema.parse({ ...request, edits }).edits).toEqual(edits)
+  expect(createPhotoBookRequestSchema.safeParse({ ...request, edits: { ...edits, plan: {} } }).success).toBe(false)
   expect(createPhotoBookRequestSchema.safeParse({ ...request, selectedIds: [] }).success).toBe(false)
   for (const extra of [{ selectedIds: ['a', 'a'] }, { excludedIds: [] }, { photoIds: ['extra'] }, { plan: {} }]) {
     expect(createPhotoBookRequestSchema.safeParse({ ...request, ...extra }).success).toBe(false)
@@ -39,8 +42,9 @@ test('only selection IDs and versioned edits can enter the book', () => {
 })
 
 test('reader edition cannot contain editable content, excluded photos or object keys', () => {
-  const reader = { id, title: 'Лес', role: 'reader' as const, editionId: id, pages: [id] }
-  for (const extra of [{ content: {} }, { edits: { removedIds: ['p'] } }, { storageKey: 'key' }]) {
+  const reader = { id, title: 'Лес', role: 'reader' as const, editionId: id, pages: [id], pageText: ['В лесу'] }
+  for (const extra of [{ content: {} }, { edits: { removedIds: ['p'] } }, { storageKey: 'key' },
+    { pageText: [] }, { pageText: ['Лес', 'Лишняя страница'] }, { pageText: [{ text: 'Лес', targetId: 'p' }] }]) {
     expect(photoBookReaderSchema.safeParse({ ...reader, ...extra }).success).toBe(false)
   }
   expect(photoBookReaderSchema.parse(reader)).toEqual(reader)

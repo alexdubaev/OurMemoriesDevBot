@@ -1,5 +1,5 @@
-import type { PhotoBookContent, PhotoBookStory } from '@web-app-demo/contracts'
-import type { Paragraph } from './type'
+import type { PhotoBookContent, PhotoBookStory } from './photobooks'
+import type { Paragraph } from './photobook-layout-text'
 
 function dateText(date: PhotoBookStory['date']) {
   if (!date || date.precision === 'unknown') return ''
@@ -22,7 +22,7 @@ export function stories({ settings, edits, chapters }: PhotoBookContent) {
   const captions = settings.text && settings.captions
   return ordered(chapters, edits.chapterOrder).flatMap(chapter => {
     const section = edits.chapters?.find(c => c.id === chapter.id)
-    const heading = section?.title ?? chapter.title
+    const heading = settings.text ? section?.title ?? chapter.title : null
     const caption = captions && !section?.hidden ? section?.caption ?? chapter.caption : null
     const quote = captions && !section?.hidden ? section?.quote ?? chapter.quote : null
     let first = true

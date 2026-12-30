@@ -1,12 +1,25 @@
 import { Typography } from '@/components/typography'
 import { useState, useEffect, useRef } from 'react'
-import type { PhotoBook, PhotoBookPage } from '@web-app-demo/contracts'
+import { photoBookLayout, type PhotoBook, type PhotoBookPage, type PhotoBookPlan } from '@web-app-demo/contracts'
 import { Button } from '@/components/ui/button'
 import { WebpIcon } from '@/components/WebpIcon'
 import { artifact } from './api'
 import { BookImage } from './BookImage'
+import { DraftPage } from './DraftPage'
+import type { Size } from './preview'
 
-export type Target = { type: 'photo' | 'story' | 'chapter' | 'cover'; id?: string }
+export type Target = { type: 'photo' | 'story' | 'chapter' | 'cover' | 'comments'; id?: string }
+const labels = {
+  chapter: 'Изменить главу', photo: 'Изменить подпись к фото', story: 'Изменить рассказ',
+  comments: 'Изменить выбор комментариев', cover: 'Изменить обложку и название',
+}
+function lineTarget(page: PhotoBookPage, line: PhotoBookPage['lines'][number]): Target {
+  const id = line.targetId
+  if (!id) return { type: 'cover' }
+  if (id === page.chapterId) return { type: 'chapter', id }
+  if (id === page.storyId) return { type: 'story', id }
+  return { type: line.role === 'caption' ? 'photo' : 'comments', id }
+}
 function PageTargets({ page, select }: { page: PhotoBookPage; select: (value: Target) => void }) {
   const relative = (mm: number) => mm / 2 + '%'
   if (page.kind !== 'story') return <button type="button" className="book-target" aria-label="Изменить обложку и название" onClick={() => select({ type: 'cover' })} />
@@ -14,21 +27,27 @@ function PageTargets({ page, select }: { page: PhotoBookPage; select: (value: Ta
     {page.frames.map((frame, i) => <button key={frame.photoId} className="book-target" aria-label={`Изменить фото ${i + 1}`}
       style={{ left: relative(frame.x), top: relative(frame.y), width: relative(frame.width), height: relative(frame.height) }}
       onClick={() => select({ type: 'photo', id: frame.photoId })} type="button" />)}
-    {page.lines.length ? <button className="book-target" aria-label="Изменить текст страницы" type="button" style={{
-      top: relative(Math.max(0, page.lines[0]!.baseline - 7)), height: relative(page.lines.at(-1)!.baseline - page.lines[0]!.baseline + 11),
-    }} onClick={() => select({ type: page.storyId ? 'story' : 'chapter', id: page.storyId ?? page.chapterId })} /> : null}
+    {page.lines.map((line, i) => {
+      const height = photoBookLayout.millimetres(line.sizePt) * 1.33
+      const target = lineTarget(page, line)
+      return <button key={i} className="book-target" aria-label={labels[target.type] + ' · ' + line.text} type="button" style={{
+        top: relative(line.baseline - height * .76), height: relative(height),
+        left: relative(line.x), width: relative(line.width),
+      }} onClick={() => select(target)} />
+    })}
   </>
 }
 
-export function Pages({ book, index, turn, hidden, toggle, select, unavailable }: {
+export function Pages({ book, index, turn, hidden, toggle, select, unavailable, preview, measure }: {
   book: PhotoBook; index: number; turn: (value: number) => void; hidden: boolean
   toggle: () => void; select?: (value: Target) => void; unavailable: () => void
+  preview?: PhotoBookPlan | null; measure?: (id: string, size: Size) => void
 }) {
   const [zoom, setZoom] = useState(false)
   const [landscape, setLandscape] = useState(() => window.innerWidth > window.innerHeight)
   const [number, setNumber] = useState(false)
   const gesture = useRef<{ x: number; y: number } | null>(null)
-  const last = book.pages.length - 1
+  const last = (preview?.pages.length ?? book.pages.length) - 1
   const spread = landscape && !zoom && !select && index > 1 && index < last
   const left = spread ? index - index % 2 : index
   const pair = spread && left + 1 < last
@@ -77,10 +96,13 @@ export function Pages({ book, index, turn, hidden, toggle, select, unavailable }
       {!select ? <button className="book-toggle" type="button" aria-label={hidden ? 'Показать управление' : 'Скрыть управление'} onClick={toggle} /> : null}
       <div className="book-spread">
         {visible.map(position => {
-          const page = book.role === 'author' ? book.plan?.pages[position] : undefined
+          const page = book.role === 'author' ? (preview ?? book.plan)?.pages[position] : undefined
           const label = position === 0 ? book.title : `Страница ${position}`
+          const text = book.role === 'reader' ? book.pageText[position] : page?.lines.map(line => line.text).join('\n')
           return <div key={position} className="book-page">
-            <BookImage path={artifact(book.id, book.pages[position]!)} alt={[...new Set([label, ...page?.lines.map(line => line.text) ?? []])].join('. ')} onUnavailable={unavailable} />
+            {preview && page && book.role === 'author' ?
+              <DraftPage book={book} page={page} unavailable={unavailable} measure={measure} /> :
+              <BookImage path={artifact(book.id, book.pages[position]!)} alt={text && label !== text ? label + '. ' + text : label} onUnavailable={unavailable} />}
             {select && page ? <PageTargets page={page} select={select} /> : null}
           </div>
         })}

@@ -10,9 +10,10 @@ import { CreateBook } from './CreateBook'
 import { Editor } from './Editor'
 import { Pages } from './Pages'
 import { useLibrary } from './scope'
+import { useBookAccess } from './useBookAccess'
 
 type Panel = 'menu' | 'show' | 'hide' | 'remove' | 'history' | 'print' | 'check' | 'edit'
-type Props = { initial: PhotoBook; close: () => void; back: RefCallback<() => void> }
+type Props = { initial: PhotoBook; close: () => void; revoke: () => void; back: RefCallback<() => void> }
 
 function working(job?: PhotoBookJob | null) { return job?.state === 'queued' || job?.state === 'running' }
 
@@ -26,7 +27,7 @@ function downloadName(title: string, kind: PhotoBookJob['kind']) {
   return (reserved ? '_' : '') + stem + (kind === 'pdf' ? '.pdf' : '.zip')
 }
 
-export function ReadBook({ initial, back, close }: Props) {
+export function ReadBook({ initial, back, close, revoke }: Props) {
   const { api, familyName, full, timezone, host } = useLibrary()
   const [book, setBook] = useState(initial)
   const [panel, setPanel] = useState<Panel>()
@@ -34,7 +35,6 @@ export function ReadBook({ initial, back, close }: Props) {
   const [hidden, setHidden] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [blocked, setBlocked] = useState(false)
   const [page, setPage] = useState(initial.role === 'author' ? initial.lastPage : 0)
   const [exporting, setExporting] = useState<PhotoBookJob>()
   const [refresh, setRefresh] = useState(0)
@@ -53,8 +53,9 @@ export function ReadBook({ initial, back, close }: Props) {
 
   function unavailable() {
     download.current?.abort()
-    setBlocked(true)
+    revoke()
   }
+  useBookAccess(book, edition, unavailable)
   useLayoutEffect(() => {
     alive.current = true
     return () => { alive.current = false; download.current?.abort() }
@@ -64,7 +65,7 @@ export function ReadBook({ initial, back, close }: Props) {
     setBusy(true); setError(''); setRetry(null)
     try { await operation() }
     catch (reason) {
-      if (reason instanceof ApiRequestError && reason.status === 404) unavailable()
+      if (reason instanceof ApiRequestError && [401, 403, 404].includes(reason.status)) unavailable()
       else {
         setError(reason instanceof ApiRequestError && reason.status === 409 ? 'Книгу изменили на другом устройстве' : 'Не удалось выполнить действие')
         setRetry(() => () => { void run(operation) })
@@ -76,7 +77,7 @@ export function ReadBook({ initial, back, close }: Props) {
   }
   async function open(copy?: string) {
     const next = await api.open(id, copy)
-    setEdition(copy); setBook(next); setBlocked(false); show()
+    setEdition(copy); setBook(next); show()
     setPage(!copy && next.role === 'author' ? next.lastPage : 0)
   }
   function goBack() {
@@ -85,7 +86,7 @@ export function ReadBook({ initial, back, close }: Props) {
     else if (edition) void run(() => open())
     else close()
   }
-  useLayoutEffect(() => { if (blocked || !author || (panel !== 'edit' && panel !== 'check')) back(goBack) })
+  useLayoutEffect(() => { if (!author || (panel !== 'edit' && panel !== 'check')) back(goBack) })
   function turn(value: number) {
     setPage(value)
     if (author && !edition) {
@@ -125,8 +126,9 @@ export function ReadBook({ initial, back, close }: Props) {
     else setExporting(result)
   }
   const readyFile = useEffectEvent(saveFile)
+  const revoked = useEffectEvent(unavailable)
   useEffect(() => {
-    if (!job || !waiting || blocked || error) return
+    if (!job || !waiting || error) return
     let cancelled = false
     const timer = setTimeout(async () => {
       try {
@@ -142,12 +144,12 @@ export function ReadBook({ initial, back, close }: Props) {
         }
       } catch (reason) {
         if (cancelled) return
-        if (reason instanceof ApiRequestError && [404, 409].includes(reason.status)) unavailable()
+        if (reason instanceof ApiRequestError && [401, 403, 404, 409].includes(reason.status)) revoked()
         else { setError('Не удалось получить книгу'); setRetry(() => () => setError('')) }
       }
     }, 1400)
     return () => { cancelled = true; clearTimeout(timer) }
-  }, [api, id, job, waiting, blocked, error, exporting, refresh])
+  }, [api, id, job, waiting, error, exporting, refresh])
   useEffect(() => {
     if (job?.error !== 'pending' || pending.current >= 3 || busy || waiting || error) return
     const timer = setTimeout(() => { pending.current++; void run(() => start(job.kind)) }, 3000)
@@ -165,14 +167,13 @@ export function ReadBook({ initial, back, close }: Props) {
     const result = await api.share(id, copy)
     setBook(result); setEdition(undefined); show()
   }
-  if (blocked || (book.role === 'author' && !author)) return <div className="book-panel">
+  if (book.role === 'author' && !author) return <div className="book-panel">
     <Button variant="ghost" onClick={close}>Назад</Button>
     <div role="alert"><Typography as="span" variant="memoryBodyMedium">Некоторые фото больше недоступны</Typography></div>
-    {author ? <Button loading={busy} onClick={() => run(() => open())}>Проверить книгу</Button> : null}
   </div>
   if (panel === 'edit' && author && !edition) return <Editor initial={author} back={back} startPage={index} unavailable={unavailable}
     done={(value, position, check) => { setPage(position); setBook(value); show(check ? 'check' : undefined) }} />
-  if (panel === 'check' && author) return <CreateBook start={author.source} current={author} back={back} close={() => show()}
+  if (panel === 'check' && author) return <CreateBook start={author.source} current={author} back={back} close={() => show()} unavailable={unavailable}
     done={value => { setBook(value); setPage(0); setExporting(undefined); show() }} />
   const ready = !!book.pages.length
   const old = !!edition
@@ -211,7 +212,16 @@ export function ReadBook({ initial, back, close }: Props) {
       </Button>)}
     </> : panel === 'print' ? <>
       <Typography as="h1" variant="memoryScreen">Подготовить к печати</Typography>
-      <div><Typography as="span" variant="memoryBodyMedium">Пробный комплект для книги 20 × 20 см. Перед печатью сверьте размеры с типографией.</Typography></div>
+      <div><Typography as="span" variant="memoryBodyMedium">Пробный макет. Перед печатью согласуйте размеры и переплёт с типографией.</Typography></div>
+      <Typography as="h2" variant="memoryBodyMedium">Развёртка обложки</Typography>
+      <div className="book-print-cover" style={{ backgroundColor: author.plan?.pages[0]?.background }}>
+        <BookImage path={artifact(id, book.pages.at(-1)!)} alt="Задняя обложка" onUnavailable={unavailable} />
+        <BookImage path={artifact(id, book.pages[0]!)} alt="Передняя обложка" onUnavailable={unavailable} />
+      </div>
+      {author.plan?.print.blank ? <div className="book-print-blank">
+        <span aria-hidden style={{ backgroundColor: author.plan.pages[0]?.background }} />
+        <Typography as="span" variant="memoryBodyMedium">В конце блока перед задней обложкой будет пустая страница для печати.</Typography>
+      </div> : null}
       {printWarnings.map((warning, i) => <div key={i}><Typography as="span" variant="memoryBodyMedium">
         Страница {warning.page + 1}. При печати фото может получиться размытым.
         </Typography><Button variant="link" onClick={() => { turn(warning.page); show(old ? undefined : 'edit') }}>Проверить</Button>

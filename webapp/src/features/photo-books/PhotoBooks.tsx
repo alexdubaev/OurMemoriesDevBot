@@ -48,6 +48,7 @@ function BookDialog({ start, close, host }: { start: Start; close: () => void; h
   const element = useRef<HTMLDialogElement>(null)
   const [book, setBook] = useState<PhotoBook>()
   const [failed, setFailed] = useState(false)
+  const [denied, setDenied] = useState<{ id: string; author: boolean }>()
   const back = useRef(close)
   const bind = (handler: (() => void) | null) => { back.current = handler ?? close }
   useLayoutEffect(() => {
@@ -68,7 +69,21 @@ function BookDialog({ start, close, host }: { start: Start; close: () => void; h
     }
   }, [start, api])
   return <dialog className="book-dialog" aria-modal="true" aria-label="Фотокнига" ref={element} onCancel={event => { event.preventDefault(); back.current() }}>
-    {book ? <ReadBook initial={book} back={bind} close={close} /> :
+    {denied ? <div className="book-panel">
+      <Button variant="ghost" onClick={close}>Назад</Button>
+      <div role="alert"><Typography as="span" variant="memoryBodyMedium">Книга или некоторые фото больше недоступны</Typography></div>
+      {denied.author ? <Button onClick={async () => {
+        try {
+          const value = await api.open(denied.id)
+          setBook(value); setDenied(undefined)
+        } catch { setFailed(true) }
+      }}>Проверить книгу</Button> : null}
+      {failed ? <div role="alert"><Typography as="span" variant="memoryBodyMedium">Не удалось открыть книгу</Typography></div> : null}
+    </div> : book ? <ReadBook initial={book} back={bind} close={close} revoke={() => {
+      back.current = close
+      setDenied({ id: book.id, author: book.role === 'author' })
+      setBook(undefined)
+    }} /> :
       'create' in start ? <CreateBook start={start.create} back={bind} close={close} done={setBook} /> :
       <div className="book-panel"><Button variant="ghost" onClick={close}>Назад</Button>
         {failed ? <div role="alert"><Typography as="span" variant="memoryBodyMedium">Не удалось открыть книгу</Typography></div> : <div role="status"><Typography as="span" variant="memoryBodyMedium">Открываем книгу…</Typography></div>}</div>}
