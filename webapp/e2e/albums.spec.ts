@@ -62,10 +62,23 @@ test('free albums open a unified collage and add photos directly', async ({ page
   }
   await page.setViewportSize({ width: 390, height: 844 })
   const files = (count: number) => Array.from({ length: count }, (_, index) => ({ name: `synthetic-${index}.png`, mimeType: 'image/png', buffer: solidPng(index * 18, 90, 140, index % 2 ? 120 : 180, index % 2 ? 180 : 120) }))
-  await page.getByLabel('Выбрать фотографии с устройства').setInputFiles(files(25))
+  // The upload counter reaches 25 before the first completion response arrives.
+  // Observe both replies in order, without filtering away an unexpected status.
+  const waitForCompletion = (timeout?: number) => page.waitForResponse(
+    (response) => response.url().endsWith('/photo-uploads/complete') && response.request().method() === 'POST',
+    { timeout },
+  )
+  const [lost] = await Promise.all([
+    waitForCompletion(120_000),
+    page.getByLabel('Выбрать фотографии с устройства').setInputFiles(files(25)),
+  ])
+  expect(lost.status()).toBe(503)
   await expect(page.getByRole('status').filter({ hasText: 'Выбрано: 25 · добавлено: 25' })).toBeVisible({ timeout: 120_000 })
-  const acknowledged = page.waitForResponse((response) => response.url().endsWith('/photo-uploads/complete') && response.request().method() === 'POST')
-  await page.getByRole('button', { name: 'Повторить завершение', exact: true }).click()
+  const [completion] = await Promise.all([
+    waitForCompletion(),
+    page.getByRole('button', { name: 'Повторить завершение', exact: true }).click(),
+  ])
+  expect(completion.status()).toBe(200)
   expect(reservations).toBe(25)
   expect(completionIds).toHaveLength(2)
   expect(completionIds[0]).toBe(completionIds[1])
@@ -91,8 +104,6 @@ test('free albums open a unified collage and add photos directly', async ({ page
   await page.screenshot({ path: testInfo.outputPath('free-album-collage.png') })
   // Family writes share an IP-based window across tests. The 25-photo batch can
   // finish before that window resets, leaving too few writes for later scenarios.
-  const completion = await acknowledged
-  expect(completion.status()).toBe(200)
   const remaining = Number(completion.headers()['ratelimit-remaining'])
   const resetAt = Number(completion.headers()['ratelimit-reset']) * 1000
   expect(Number.isFinite(remaining)).toBe(true)
