@@ -1,0 +1,38 @@
+import { expect, test } from 'bun:test'
+import { photoBookReaderSchema, createPhotoBookRequestSchema, photoBookSourceSchema, updatePhotoBookRequestSchema } from './index'
+
+const id = 'a4086a9c-9d98-4366-a76d-b36c12383dac'
+test('selections use inclusive calendar days and only source-specific filters', () => {
+  const feed = { source: 'feed' as const, from: '2026-08-01', to: '2026-12-17', childIds: [id] }
+  expect(photoBookSourceSchema.parse(feed)).toEqual({ ...feed, includeUntagged: false })
+  for (const extra of [{ from: '2026-12-18' }, { to: '2026-02-29' }, { childIds: [id, id] },
+    { albumId: id }, { authorId: id }, { storageKey: 'secret' }]) {
+    expect(photoBookSourceSchema.safeParse({ ...feed, ...extra }).success).toBe(false)
+  }
+  expect(photoBookSourceSchema.parse({ source: 'album', albumId: id })).toMatchObject({ entryIds: [] })
+})
+
+test('only selection IDs and versioned edits can enter the book', () => {
+  const request = { selectionId: id, mode: 'explicit', selectedIds: ['a'] }
+  expect(createPhotoBookRequestSchema.safeParse({ ...request, selectedIds: [] }).success).toBe(false)
+  expect(createPhotoBookRequestSchema.parse(request)).toMatchObject({
+    theme: 'classic', settings: { text: true, dates: true, age: false, comments: false },
+  })
+  for (const extra of [{ selectedIds: ['a', 'a'] }, { excludedIds: [] }, { photoIds: ['extra'] }, { plan: {} }]) {
+    expect(createPhotoBookRequestSchema.safeParse({ ...request, ...extra }).success).toBe(false)
+  }
+  const patch = { expectedRevision: 2, edits: { photos: [{ id: 'a', caption: 'ё'.repeat(8000) }] } }
+  expect(updatePhotoBookRequestSchema.safeParse(patch).success).toBe(true)
+  for (const bad of [{}, { ...patch, expectedRevision: 0 }, { ...patch, ready: true },
+    { ...patch, edits: { photos: [{ id: 'a', crop: { x: .5, y: 0, width: .9, height: 1 } }] } }]) {
+    expect(updatePhotoBookRequestSchema.safeParse(bad).success).toBe(false)
+  }
+})
+
+test('reader edition cannot contain editable content, excluded photos or object keys', () => {
+  const reader = { id, title: 'Лес', role: 'reader' as const, editionId: id, pages: [id] }
+  for (const extra of [{ content: {} }, { edits: { removedIds: ['p'] } }, { storageKey: 'key' }]) {
+    expect(photoBookReaderSchema.safeParse({ ...reader, ...extra }).success).toBe(false)
+  }
+  expect(photoBookReaderSchema.parse(reader)).toEqual(reader)
+})

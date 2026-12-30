@@ -2,7 +2,7 @@
 
 **Требования:** R05, R07, R09, R10, R11, R12, R13, R15, R16, R17, R18, R19, R20, R21, R22, R24, R31, R33, R34, R35, R36, R37, R38, R39, R40, R41, R42, R43, R60, R61, R62, R63, R67, R68, R69, R71
 **Зависит от:** 01
-**Зона:** `backend/prisma` · `backend/src/modules/photobooks` · `backend/src/outbox` · `backend/src/jobs.ts` · `backend/src/modules/control` · `backend/src/app.ts`
+**Зона:** `backend/prisma` · `backend/src/modules/photobooks/application` · `backend/src/modules/photobooks/infrastructure` · `backend/src/modules/photobooks/transport` · `backend/src/modules/photobooks/index.ts` · `backend/src/outbox` · `backend/src/jobs.ts` · `backend/src/modules/control` · `backend/src/app.ts`
 **Волна:** 2
 **Ревью:** да — удаление проектов
 **Модель:** сильная

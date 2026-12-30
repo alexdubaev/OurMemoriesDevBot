@@ -11,9 +11,9 @@ window.STATE =
   "memoryFile": "AGENTS.md",
   "memoryOwner": "autopilot",
   "skillDir": "C:/Users/Alexandr/.codex/skills/autopilot",
-  "baseCommit": null,
+  "baseCommit": "94dae6c8",
   "startedAt": "2026-12-30T18:30:35+03:00",
-  "updatedAt": "2026-12-30T18:35:08+03:00",
+  "updatedAt": "2026-12-30T18:41:00+03:00",
   "finishedAt": null,
   "stages": [
     {
@@ -42,12 +42,14 @@ window.STATE =
     },
     {
       "id": "plan",
-      "status": "active",
-      "startedAt": "2026-12-30T18:34:10+03:00"
+      "status": "done",
+      "startedAt": "2026-12-30T18:34:10+03:00",
+      "finishedAt": "2026-12-30T18:36:37+03:00"
     },
     {
       "id": "build",
-      "status": "pending"
+      "status": "active",
+      "startedAt": "2026-12-30T18:36:37+03:00"
     },
     {
       "id": "review",
@@ -70,32 +72,19 @@ window.STATE =
   "tickets": [
     {
       "id": "01",
-      "title": "Оформление, общий контракт и PDF",
+      "title": "Общий контракт фотокниг",
       "requirements": [
-        "R23",
-        "R25",
-        "R26",
-        "R27",
-        "R28",
-        "R45",
-        "R46",
-        "R64",
-        "R65",
-        "R70",
-        "R72",
-        "R73"
+        "R70"
       ],
       "blockedBy": [],
       "wave": 1,
       "zone": [
-        "backend/src/modules/photobooks/render",
-        "packages/contracts",
-        "backend/package.json",
-        "bun.lock"
+        "packages/contracts"
       ],
       "review": "да — фундамент",
       "model": "сильная",
-      "status": "pending",
+      "status": "in-progress",
+      "startedAt": "2026-12-30T18:36:38+03:00",
       "retries": 0,
       "repairs": 0
     },
@@ -146,7 +135,10 @@ window.STATE =
       "wave": 2,
       "zone": [
         "backend/prisma",
-        "backend/src/modules/photobooks",
+        "backend/src/modules/photobooks/application",
+        "backend/src/modules/photobooks/infrastructure",
+        "backend/src/modules/photobooks/transport",
+        "backend/src/modules/photobooks/index.ts",
         "backend/src/outbox",
         "backend/src/jobs.ts",
         "backend/src/modules/control",
@@ -213,13 +205,45 @@ window.STATE =
       ],
       "blockedBy": [
         "02",
-        "03"
+        "03",
+        "05"
       ],
       "wave": 3,
       "zone": [
         "webapp/tests",
         "docs/development/photobooks",
         "backend/scripts/photobooks"
+      ],
+      "review": "нет",
+      "model": "сильная",
+      "status": "pending",
+      "retries": 0,
+      "repairs": 0
+    },
+    {
+      "id": "05",
+      "title": "Вёрстка, PDF и печать",
+      "requirements": [
+        "R23",
+        "R25",
+        "R26",
+        "R27",
+        "R28",
+        "R45",
+        "R46",
+        "R64",
+        "R65",
+        "R72",
+        "R73"
+      ],
+      "blockedBy": [
+        "01"
+      ],
+      "wave": 2,
+      "zone": [
+        "backend/src/modules/photobooks/render",
+        "backend/package.json",
+        "bun.lock"
       ],
       "review": "нет",
       "model": "сильная",
@@ -252,9 +276,14 @@ window.STATE =
     "2026-12-30T18:34:06+03:00",
     "2026-12-30T18:34:10+03:00",
     "2026-12-30T18:35:07+03:00",
-    "2026-12-30T18:35:08+03:00"
+    "2026-12-30T18:35:08+03:00",
+    "2026-12-30T18:36:37+03:00",
+    "2026-12-30T18:36:38+03:00",
+    "2026-12-30T18:40:46+03:00",
+    "2026-12-30T18:40:47+03:00",
+    "2026-12-30T18:41:00+03:00"
   ],
-  "rev": 13,
+  "rev": 20,
   "waiting": null,
   "waits": [
     {
@@ -332,6 +361,44 @@ window.STATE =
     },
     {
       "t": "2026-12-30T18:35:08+03:00",
+      "k": "gate",
+      "g": "G3",
+      "ok": true,
+      "problems": 0
+    },
+    {
+      "t": "2026-12-30T18:36:37+03:00",
+      "k": "stage",
+      "id": "build",
+      "act": "start"
+    },
+    {
+      "t": "2026-12-30T18:36:38+03:00",
+      "k": "ticket",
+      "ids": [
+        "01"
+      ],
+      "act": "start"
+    },
+    {
+      "t": "2026-12-30T18:40:46+03:00",
+      "k": "tickets",
+      "n": 5
+    },
+    {
+      "t": "2026-12-30T18:40:47+03:00",
+      "k": "gate",
+      "g": "G3",
+      "ok": false,
+      "problems": 1
+    },
+    {
+      "t": "2026-12-30T18:41:00+03:00",
+      "k": "tickets",
+      "n": 5
+    },
+    {
+      "t": "2026-12-30T18:41:00+03:00",
       "k": "gate",
       "g": "G3",
       "ok": true,
@@ -736,7 +803,7 @@ window.STATE =
     },
     "G3": {
       "ok": true,
-      "at": "2026-12-30T18:35:08+03:00",
+      "at": "2026-12-30T18:41:00+03:00",
       "problems": 0
     }
   },
