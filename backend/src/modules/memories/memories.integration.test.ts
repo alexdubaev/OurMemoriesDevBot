@@ -601,7 +601,7 @@ describe('Memories API', () => {
         'PATCH',
         { body: 'После правки', occurredAt: created.body.occurredAt, expectedVersion: 1 },
       )
-      await waitForLockedQuery(blocker)
+      const updatePid = await waitForLockedQuery(blocker)
       const downgrade = requestThrough(
         lifecycleApp,
         `/api/v1/families/${family.body.family.id}/members/${full.userId}`,
@@ -609,11 +609,24 @@ describe('Memories API', () => {
         'PATCH',
         { role: 'viewer', expectedVersion: fullMembership.version },
       )
-      await waitForLockedQuery(blocker, 'family_members')
+      // Member edits acquire the family before the membership. Prove that the
+      // in-flight update itself is blocking the second transaction.
+      const downgradePid = await waitForLockedQuery(blocker, 'FROM families', updatePid)
+      const blocked = await blocker.query<{ waiting: boolean }>(
+        'SELECT $1::int = ANY(pg_blocking_pids($2::int)) AS waiting',
+        [updatePid, downgradePid],
+      )
+      expect(blocked.rows[0]?.waiting).toBe(true)
       await blocker.query('COMMIT')
 
       expect((await update).response.status).toBe(200)
       expect((await downgrade).response.status).toBe(200)
+      expect(await prisma.memory.findUniqueOrThrow({ where: { id: created.body.id } })).toMatchObject({
+        body: 'После правки', version: 2,
+      })
+      expect(await prisma.familyMember.findUniqueOrThrow({
+        where: { familyId_userId: { familyId: family.body.family.id, userId: full.userId } },
+      })).toMatchObject({ role: 'viewer', version: fullMembership.version + 1 })
     } finally {
       await rollbackAndClose(blocker)
     }
