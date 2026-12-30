@@ -120,6 +120,7 @@ async function build(page: Page, source: 'feed' | 'album') {
   expect(response.status()).toBe(201)
   const book = await response.json()
   expect(book.source.source).toBe(source)
+  expect(book.content.theme).toBe('minimal')
   expect(book.job).toMatchObject({ kind: 'preview', state: 'queued', total: 3 })
   await expect(page.getByText('Собираем книгу…')).toBeVisible()
   if (source === 'album') {
@@ -189,6 +190,9 @@ function liveScenarios(fixtures: AlbumFixtures) {
     const { sharedEditionId } = await (await sharing).json()
     expect(sharedEditionId).toBeTruthy()
     await button(page, 'Изменить').click()
+    await button(page, 'Оформление').click()
+    await expect(button(page, 'Минимализм')).toHaveAttribute('aria-pressed', 'true')
+    await expect(button(page, 'Семейная классика')).toHaveAttribute('aria-pressed', 'false')
     await button(page, 'Подписи').click()
     const text = page.getByRole('checkbox', { name: 'Текст', exact: true })
     await button(page, 'Предыдущая страница').click()

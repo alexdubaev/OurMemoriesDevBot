@@ -12,12 +12,21 @@ test('selections use inclusive calendar days and only source-specific filters', 
   expect(photoBookSourceSchema.parse({ source: 'album', albumId: id })).toMatchObject({ entryIds: [] })
 })
 
+test('new books default to minimal for either selection mode and respect an explicit theme', () => {
+  for (const choice of [{ mode: 'all' }, { mode: 'explicit', selectedIds: ['a'] }]) {
+    const request = { selectionId: id, ...choice }
+    expect(createPhotoBookRequestSchema.parse(request)).toMatchObject({
+      theme: 'minimal', settings: { text: true, dates: true, age: false, comments: false },
+    })
+    for (const theme of ['classic', 'minimal'] as const) {
+      expect(createPhotoBookRequestSchema.parse({ ...request, theme }).theme).toBe(theme)
+    }
+  }
+})
+
 test('only selection IDs and versioned edits can enter the book', () => {
   const request = { selectionId: id, mode: 'explicit', selectedIds: ['a'] }
   expect(createPhotoBookRequestSchema.safeParse({ ...request, selectedIds: [] }).success).toBe(false)
-  expect(createPhotoBookRequestSchema.parse(request)).toMatchObject({
-    theme: 'classic', settings: { text: true, dates: true, age: false, comments: false },
-  })
   for (const extra of [{ selectedIds: ['a', 'a'] }, { excludedIds: [] }, { photoIds: ['extra'] }, { plan: {} }]) {
     expect(createPhotoBookRequestSchema.safeParse({ ...request, ...extra }).success).toBe(false)
   }

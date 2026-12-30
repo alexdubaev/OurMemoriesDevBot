@@ -117,17 +117,19 @@ test('server creates one draft with one fenced preview, rejects key reuse, stale
   const created = await f.request(route, token, 'POST', create, key)
   expect(created.response.status).toBe(201)
   const book = created.body
+  expect(book.content.theme).toBe('minimal')
   expect(book.content.chapters[0].stories[0].photos).toHaveLength(1)
   expect(book.content.coverId).not.toBe(coverId)
   expect(book.job).toMatchObject({ state: 'queued', kind: 'preview' })
   expect((await f.request(route, token, 'POST', create, key)).body.id).toBe(book.id)
+  expect((await f.request(route, token, 'POST', { ...create, theme: 'minimal' }, key)).body.id).toBe(book.id)
   expect((await f.request(route, token)).body.items).toHaveLength(1)
   expect((await f.request(route + '/' + book.id + '/jobs/' + book.job.jobId + '/cancel', token, 'POST')).body.state).toBe('cancelled')
   expect((await f.request(route + '/' + book.id, token)).body.job.state).toBe('cancelled')
   const restarted = (await f.request(route + '/' + book.id + '/jobs', token, 'POST', { revision: 1, kind: 'preview' }, randomUUID())).body
   expect(restarted.state).toBe('queued')
   expect(restarted.jobId).not.toBe(book.job.jobId)
-  expect((await f.request(route, token, 'POST', { ...create, theme: 'minimal' }, key)).response.status).toBe(409)
+  expect((await f.request(route, token, 'POST', { ...create, theme: 'classic' }, key)).response.status).toBe(409)
   const other = await f.member(family.id)
   const url = route + '/' + book.id
   expect((await f.request(url, other.token)).response.status).toBe(404)
@@ -156,6 +158,7 @@ test('real private storage and outbox, immutable edition, reuse, revoke and sour
   expect((await drain()).done).toBeGreaterThan(0)
   const draft = (await f.request(url, token)).body
   expect(draft.job.state).toBe('ready')
+  expect(draft.plan.theme).toBe('minimal')
   const page = url + '/artifacts/' + draft.pages[0]
   expect((await binary(page, viewer.token)).status).toBe(404)
   const key = randomUUID()
@@ -435,11 +438,12 @@ test('examples feedAll and forest views use event dates, remove video, preserve 
   expect(empty.photoCount).toBe(0)
   expect((await f.request(route, token, 'POST', { selectionId: empty.selectionId, mode: 'all' }, randomUUID())).response.status).toBe(400)
   const selectedIds = [early.assets[0]!.id, forest.assets[0]!.id]
-  const draft = (await f.request(route, token, 'POST', { selectionId: first.selectionId, mode: 'explicit', selectedIds }, randomUUID())).body
+  const draft = (await f.request(route, token, 'POST', { selectionId: first.selectionId, mode: 'explicit', selectedIds, theme: 'classic' }, randomUUID())).body
   expect(draft.content.chapters[0].stories[1]).toMatchObject({ text: body, photos: [{ id: forest.assets[0]!.id }] })
   const url = route + '/' + draft.id
   await drain()
   const plan = photoBookPlanSchema.parse((await f.request(url, token)).body.plan)
+  expect(plan.theme).toBe('classic')
   expect(plan.pages.flatMap(p => p.lines).filter(line => line.text === body)).toHaveLength(1)
   expect(plan.pages.filter(p => p.kind === 'story').flatMap(p => p.frames.map(frame => frame.photoId))).toEqual(selectedIds)
   const subset = await f.request(url, token, 'PATCH', { expectedRevision: 1,
@@ -448,6 +452,7 @@ test('examples feedAll and forest views use event dates, remove video, preserve 
   expect(JSON.stringify(subset.body)).not.toContain(body)
   await drain()
   const updated = photoBookPlanSchema.parse((await f.request(url, token)).body.plan)
+  expect(updated.theme).toBe('classic')
   expect(JSON.stringify(updated)).not.toContain(body)
   expect(new Set(updated.pages.flatMap(p => p.frames.map(frame => frame.photoId)))).toEqual(new Set([early.assets[0]!.id]))
   await f.request(url, token, 'DELETE')

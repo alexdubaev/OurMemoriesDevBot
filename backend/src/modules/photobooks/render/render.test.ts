@@ -10,7 +10,7 @@ const photo = (width: number, height: number) =>
 const fixture = await photo(1254, 1254)
 const read = async () => fixture
 const forest = photoBookContentSchema.parse({
-  title: 'В лесу', settings: { age: true },
+  title: 'В лесу', theme: 'classic', settings: { age: true },
   chapters: [{ id: 'chapter', stories: [{
     id: 'walk', photos: [{ id: 'first' }, { id: 'second' }, { id: 'third' }],
     date: { precision: 'day', value: '2026-09-15' }, age: '2 года 8 месяцев', text: 'Вот это мы сегодня были в лесу',

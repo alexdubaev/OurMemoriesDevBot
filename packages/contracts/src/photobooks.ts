@@ -40,7 +40,7 @@ const explicit = z.object({
 }).strict()
 export const photoBookChoiceSchema = z.discriminatedUnion('mode', [all, explicit])
 const settings = {
-  theme: photoBookThemeSchema.default('classic'),
+  theme: photoBookThemeSchema.default('minimal'),
   settings: photoBookSettingsSchema.default(photoBookSettingsSchema.parse({})),
 }
 export const createPhotoBookRequestSchema = z.discriminatedUnion('mode', [all.extend(settings), explicit.extend(settings)])
