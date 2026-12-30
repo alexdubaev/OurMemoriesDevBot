@@ -5,6 +5,7 @@ import { useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { WebpIcon } from '@/components/WebpIcon'
 import { BrandLogo } from '@/components/BrandLogo'
 import { Button } from '@/components/ui/button'
+import { useAuth } from '@/features/auth'
 import { InlineError } from '@/features/feed'
 import { inviteIssueMessage } from './model'
 import './invitation-screens.css'
@@ -132,6 +133,9 @@ export function IncomingInvite({ preview, style, onAccept, onDecline }: { onDecl
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const [opened, setOpened] = useState(!onDecline)
+  const { user, externalIdentityProvider } = useAuth()
+  const name = user?.displayName?.trim()
+  const channel = externalIdentityProvider === 'max' ? ' в MAX' : externalIdentityProvider === 'telegram' ? ' в Telegram' : ''
   const accepting = useRef(false)
   const acceptButton = useRef<HTMLButtonElement>(null)
   return <main className="invitation-screen invitation-incoming" style={style}>
@@ -139,6 +143,9 @@ export function IncomingInvite({ preview, style, onAccept, onDecline }: { onDecl
     <div className="invitation-result-symbol" aria-hidden="true"><WebpIcon decorative name="family" size={40} /></div>
     <h1>Вас приглашают в семью</h1>
     <p className="invitation-incoming-summary">«{preview.family.name}» · доступ: <strong>{preview.role === 'full' ? 'Полный' : 'Просмотр'}</strong></p>
+    <p className="invitation-incoming-summary">{name
+      ? <>Ваш аккаунт{channel} — <strong><bdi>{name}</bdi></strong></>
+      : <>Перед вступлением проверьте, что выбран нужный аккаунт{channel}.</>}</p>
     <p className="invitation-role-explanation">{roleDescription(preview.role)}</p>
     <p className="invitation-incoming-privacy">До вступления семейные фотографии и другие закрытые материалы не показываются.</p>
     <p className="invitation-expiry">Ссылка действует до {new Date(preview.expiresAt).toLocaleString('ru-RU')}</p>
