@@ -1198,6 +1198,11 @@ test('an interrupted draft warns once in the same scope, never while its tab is 
   await expect(other.locator('.memory-card').first()).toBeVisible()
   await expect(other.getByText(warning)).toHaveCount(0)
   await expect.poll(markers).toHaveLength(1)
+  // Returning to a live editor the next day must renew its warning window.
+  const nextDay = new Date(Date.now() + 25 * 60 * 60 * 1000)
+  await page.clock.setFixedTime(nextDay)
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await other.clock.setFixedTime(nextDay)
   await page.close()
   await other.reload({ waitUntil: 'domcontentloaded' })
   await expect(other.getByText(warning)).toBeVisible()

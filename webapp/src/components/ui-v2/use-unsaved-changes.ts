@@ -20,9 +20,21 @@ function markDraft(scope: string) {
     const key = prefix + crypto.randomUUID()
     return navigator.locks.request(key, async () => {
       if (cancelled) return
-      localStorage.setItem(key, String(Date.now() + day))
-      await new Promise<void>(resolve => { release = resolve })
-      localStorage.removeItem(key)
+      // Keep the 24-hour window relative to recent use, even after a suspended tab wakes.
+      const renew = () => {
+        if (cancelled) return
+        try { localStorage.setItem(key, String(Date.now() + day)) } catch { /* Optional storage. */ }
+      }
+      renew()
+      const timer = window.setInterval(renew, 60 * 60 * 1000)
+      document.addEventListener('visibilitychange', renew)
+      try {
+        await new Promise<void>(resolve => { release = resolve })
+      } finally {
+        window.clearInterval(timer)
+        document.removeEventListener('visibilitychange', renew)
+        localStorage.removeItem(key)
+      }
     })
   }).catch(() => { /* Storage and Web Locks are optional in embedded browsers. */ })
   return () => { cancelled = true; release?.() }
