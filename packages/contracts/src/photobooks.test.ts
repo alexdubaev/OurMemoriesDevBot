@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { photoBookReaderSchema, createPhotoBookRequestSchema, photoBookSourceSchema, updatePhotoBookRequestSchema } from './index'
+import { photoBookAuthorSchema, photoBookReaderSchema, createPhotoBookRequestSchema, photoBookSourceSchema, updatePhotoBookRequestSchema } from './index'
 
 const id = 'a4086a9c-9d98-4366-a76d-b36c12383dac'
 test('selections use inclusive calendar days and only source-specific filters', () => {
@@ -35,4 +35,13 @@ test('reader edition cannot contain editable content, excluded photos or object 
     expect(photoBookReaderSchema.safeParse({ ...reader, ...extra }).success).toBe(false)
   }
   expect(photoBookReaderSchema.parse(reader)).toEqual(reader)
+})
+
+test('author can see revision warnings while its preview is pending', () => {
+  const warnings = [{ page: 2, code: 'low_ppi' as const, photoId: 'forest' }]
+  expect(photoBookAuthorSchema.parse({
+    id, title: 'Лес', role: 'author', revision: 1, source: { source: 'album', albumId: id },
+    content: { title: 'Лес', chapters: [] }, plan: null, pages: [], lastPage: 0,
+    editions: [], sharedEditionId: null, job: null, warnings,
+  }).warnings).toEqual(warnings)
 })

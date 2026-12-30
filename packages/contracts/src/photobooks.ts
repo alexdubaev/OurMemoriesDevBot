@@ -152,6 +152,7 @@ export const photoBookReaderSchema = z.object({
 export const photoBookAuthorSchema = z.object({
   id: uuid, title: text(240), role: z.literal('author'), revision: positive, source: photoBookSourceSchema,
   content: photoBookContentSchema, plan: photoBookPlanSchema.nullable(), pages: z.array(uuid), lastPage: count,
+  warnings: z.array(photoBookWarningSchema).optional(),
   editions: z.array(photoBookEditionSchema), sharedEditionId: uuid.nullable(), job: photoBookJobSchema.nullable(),
 }).strict()
 export const photoBookSchema = z.discriminatedUnion('role', [photoBookAuthorSchema, photoBookReaderSchema])
