@@ -13,7 +13,7 @@ window.STATE =
   "skillDir": "C:/Users/Alexandr/.codex/skills/autopilot",
   "baseCommit": "94dae6c8",
   "startedAt": "2026-12-30T18:30:35+03:00",
-  "updatedAt": "2026-12-30T18:41:00+03:00",
+  "updatedAt": "2026-12-30T18:47:51+03:00",
   "finishedAt": null,
   "stages": [
     {
@@ -62,8 +62,8 @@ window.STATE =
   ],
   "requirements": {
     "total": 76,
-    "done": 0,
-    "inTicket": 76,
+    "done": 1,
+    "inTicket": 75,
     "inSpec": 0,
     "placeholder": 0,
     "deferred": 0,
@@ -83,10 +83,19 @@ window.STATE =
       ],
       "review": "да — фундамент",
       "model": "сильная",
-      "status": "in-progress",
+      "status": "repair",
       "startedAt": "2026-12-30T18:36:38+03:00",
+      "finishedAt": "2026-12-30T18:41:21+03:00",
       "retries": 0,
-      "repairs": 0
+      "repairs": 1,
+      "repairFindings": [
+        "Передать предупреждения автору даже до готовности плана страниц"
+      ],
+      "tests": {
+        "passed": 94,
+        "failed": 0
+      },
+      "commit": "1d411258"
     },
     {
       "id": "02",
@@ -146,7 +155,8 @@ window.STATE =
       ],
       "review": "да — удаление проектов",
       "model": "сильная",
-      "status": "pending",
+      "status": "in-progress",
+      "startedAt": "2026-12-30T18:41:21+03:00",
       "retries": 0,
       "repairs": 0
     },
@@ -188,7 +198,8 @@ window.STATE =
       ],
       "review": "нет",
       "model": "сильная",
-      "status": "pending",
+      "status": "in-progress",
+      "startedAt": "2026-12-30T18:41:21+03:00",
       "retries": 0,
       "repairs": 0
     },
@@ -247,12 +258,16 @@ window.STATE =
       ],
       "review": "нет",
       "model": "сильная",
-      "status": "pending",
+      "status": "in-progress",
+      "startedAt": "2026-12-30T18:41:21+03:00",
       "retries": 0,
       "repairs": 0
     }
   ],
-  "tests": null,
+  "tests": {
+    "passed": 94,
+    "failed": 0
+  },
   "debt": {
     "placeholders": [],
     "assumptions": [],
@@ -281,9 +296,13 @@ window.STATE =
     "2026-12-30T18:36:38+03:00",
     "2026-12-30T18:40:46+03:00",
     "2026-12-30T18:40:47+03:00",
-    "2026-12-30T18:41:00+03:00"
+    "2026-12-30T18:41:00+03:00",
+    "2026-12-30T18:41:21+03:00",
+    "2026-12-30T18:41:51+03:00",
+    "2026-12-30T18:43:20+03:00",
+    "2026-12-30T18:47:51+03:00"
   ],
-  "rev": 20,
+  "rev": 25,
   "waiting": null,
   "waits": [
     {
@@ -399,6 +418,52 @@ window.STATE =
     },
     {
       "t": "2026-12-30T18:41:00+03:00",
+      "k": "gate",
+      "g": "G3",
+      "ok": true,
+      "problems": 0
+    },
+    {
+      "t": "2026-12-30T18:41:21+03:00",
+      "k": "ticket",
+      "ids": [
+        "01"
+      ],
+      "act": "done",
+      "tests": {
+        "passed": 94,
+        "failed": 0
+      }
+    },
+    {
+      "t": "2026-12-30T18:41:21+03:00",
+      "k": "ticket",
+      "ids": [
+        "02",
+        "03",
+        "05"
+      ],
+      "act": "start"
+    },
+    {
+      "t": "2026-12-30T18:41:51+03:00",
+      "k": "ticket",
+      "ids": [
+        "01"
+      ],
+      "act": "review"
+    },
+    {
+      "t": "2026-12-30T18:43:20+03:00",
+      "k": "ticket",
+      "ids": [
+        "01"
+      ],
+      "act": "repair",
+      "note": "Передать предупреждения автору даже до готовности плана страниц"
+    },
+    {
+      "t": "2026-12-30T18:47:51+03:00",
       "k": "gate",
       "g": "G3",
       "ok": true,
@@ -754,7 +819,7 @@ window.STATE =
     {
       "id": "R70",
       "text": "«Договор между клиентом и сервером»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R71",
@@ -803,7 +868,7 @@ window.STATE =
     },
     "G3": {
       "ok": true,
-      "at": "2026-12-30T18:41:00+03:00",
+      "at": "2026-12-30T18:47:51+03:00",
       "problems": 0
     }
   },
