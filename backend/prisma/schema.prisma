@@ -442,6 +442,7 @@ model PilotAdmission {
 }
 
 model Family {
+  photoBookArtifacts PhotoBookArtifact[]
   id                   String              @id @default(dbgenerated("uuidv7()")) @db.Uuid
   ownerUserId          String              @map("owner_user_id") @db.Uuid
   name                 String
@@ -643,6 +644,8 @@ model ControlCollectionState {
 }
 
 model FamilyMember {
+  photoBooks PhotoBook[]
+  photoBookSelections PhotoBookSelection[]
   littleQuestions LittleQuestion[]
   familyId          String              @map("family_id") @db.Uuid
   userId            String              @map("user_id") @db.Uuid
@@ -1902,4 +1905,118 @@ model LittleQuestion {
   member FamilyMember @relation(fields: [familyId, userId], references: [familyId, userId], onDelete: Cascade)
   @@id([familyId, userId, childId])
   @@map("little_questions")
+}
+
+model PhotoBookSelection {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  familyId String @map("family_id") @db.Uuid
+  authorId String @map("author_id") @db.Uuid
+  accessStamp String @map("access_stamp")
+  source Json
+  snapshot Json
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  author FamilyMember @relation(fields: [familyId, authorId], references: [familyId, userId], onDelete: Cascade)
+  @@index([familyId, authorId])
+  @@index([authorId])
+  @@index([expiresAt])
+  @@map("photo_book_selections")
+}
+
+model PhotoBook {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  familyId String @map("family_id") @db.Uuid
+  authorId String @map("author_id") @db.Uuid
+  accessStamp String @map("access_stamp")
+  revision Int @default(1)
+  lastPage Int @default(0) @map("last_page")
+  sharedEditionId String? @map("shared_edition_id") @db.Uuid
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  author FamilyMember @relation(fields: [familyId, authorId], references: [familyId, userId], onDelete: Cascade)
+  revisions PhotoBookRevision[]
+  @@unique([familyId, id])
+  @@index([familyId, authorId, updatedAt])
+  @@index([authorId])
+  @@map("photo_books")
+}
+
+model PhotoBookRevision {
+  familyId String @map("family_id") @db.Uuid
+  bookId String @map("book_id") @db.Uuid
+  revision Int
+  source Json
+  settings Json
+  edits Json
+  theme String
+  plan Json?
+  editionId String? @unique @map("edition_id") @db.Uuid
+  savedAt DateTime? @map("saved_at") @db.Timestamptz(3)
+  checkedAt DateTime @default(now()) @map("checked_at") @db.Timestamptz(3)
+  stale Boolean @default(false)
+  book PhotoBook @relation(fields: [familyId, bookId], references: [familyId, id], onDelete: Cascade)
+  sources PhotoBookSource[]
+  jobs PhotoBookJob[]
+  @@id([familyId, bookId, revision])
+  @@index([stale, checkedAt])
+  @@map("photo_book_revisions")
+}
+
+model PhotoBookSource {
+  familyId String @map("family_id") @db.Uuid
+  bookId String @map("book_id") @db.Uuid
+  revision Int
+  position Int
+  occurrence String
+  memoryId String? @map("memory_id") @db.Uuid
+  entryId String? @map("entry_id") @db.Uuid
+  mediaId String? @map("media_id") @db.Uuid
+  fingerprint String
+  version PhotoBookRevision @relation(fields: [familyId, bookId, revision], references: [familyId, bookId, revision], onDelete: Cascade)
+  @@id([familyId, bookId, revision, position])
+  @@index([familyId, mediaId])
+  @@index([familyId, memoryId])
+  @@index([familyId, entryId])
+  @@map("photo_book_sources")
+}
+
+model PhotoBookJob {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  familyId String @map("family_id") @db.Uuid
+  bookId String @map("book_id") @db.Uuid
+  revision Int
+  kind String
+  state String @default("queued")
+  error String?
+  processed Int @default(0)
+  total Int
+  attempts Int @default(0)
+  lease String? @db.Uuid
+  leaseUntil DateTime? @map("lease_until") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  version PhotoBookRevision @relation(fields: [familyId, bookId, revision], references: [familyId, bookId, revision], onDelete: Cascade)
+  artifacts PhotoBookArtifact[]
+  @@index([familyId, bookId, revision, kind, createdAt])
+  @@index([state, leaseUntil])
+  @@map("photo_book_jobs")
+}
+
+// An unlink must never lose a private key before physical retirement succeeds.
+model PhotoBookArtifact {
+  id String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  familyId String @map("family_id") @db.Uuid
+  authorId String @map("author_id") @db.Uuid
+  jobId String? @map("job_id") @db.Uuid
+  lease String @db.Uuid
+  position Int
+  objectKey String @unique @map("object_key")
+  byteSize BigInt @map("byte_size")
+  sha256 String
+  ready Boolean @default(false)
+  expiresAt DateTime? @map("expires_at") @db.Timestamptz(3)
+  job PhotoBookJob? @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  family Family @relation(fields: [familyId], references: [id], onDelete: Restrict)
+  @@index([jobId, lease, position])
+  @@index([familyId, authorId])
+  @@index([authorId])
+  @@index([expiresAt])
+  @@map("photo_book_artifacts")
 }

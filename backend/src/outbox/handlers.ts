@@ -16,6 +16,23 @@ export type TaskHandlerRegistry = Record<string, TaskHandlerEntry>
  * `await import()` inside `run`, which also keeps a module out of the runs that do not use it.
  */
 export const taskHandlers = {
+  'photobooks:render': {
+    maxAttempts: 3,
+    deadlineMs: 14 * 60_000,
+    retryDelayMs: providerRetryDelay,
+    run: async (context, runtime) => {
+      const { renderTask } = await import('../modules/photobooks')
+      return renderTask(context, runtime)
+    },
+  },
+  'photobooks:cleanup': {
+    maxAttempts: 5,
+    deadlineMs: 5 * 60_000,
+    run: async (context, runtime) => {
+      const { cleanupTask } = await import('../modules/photobooks')
+      return cleanupTask(context, runtime)
+    },
+  },
   'max:notify-pilot': {
     maxAttempts: 5,
     deadlineMs: 45_000,

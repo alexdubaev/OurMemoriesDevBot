@@ -191,6 +191,8 @@ export const backgroundJobs = {
         if (!asset && !variant) await privateStorage.storage.deleteObject(object.key)
       }
     }
+    const { reconcilePhotoBooks } = await import('./modules/photobooks')
+    await reconcilePhotoBooks(runtime, now)
     console.log('Job media:orphans:reconcile completed.')
   },
   'telegram:deliveries:cleanup': async ({ prisma }, now) => {
