@@ -7,7 +7,8 @@ import { WebpIcon } from '@/components/WebpIcon'
 import { Typography } from '@/components/typography'
 import { familyCalendarDate } from '@/features/family'
 import { ChildTagPicker } from '@/components/ui-v2/ChildTagPicker'
-import { composerChildIds } from '@/components/ui-v2/child-tags'
+import { composerChildIds, sameChildIds } from '@/components/ui-v2/child-tags'
+import { useUnsavedChanges } from '@/components/ui-v2/use-unsaved-changes'
 import { ApiRequestError, type AuthenticatedTransport } from '@/platform/api'
 import { finalizeMaxVideo, reserveMaxVideo, validateVideoFile, type MaxVideoReservation } from './api'
 import { reservationOccurredAt } from './date'
@@ -50,6 +51,7 @@ export function VideoComposer({ childId, childOptions, initialChildIds = [], fam
   const [caption, setCaption] = useState('')
   const [selectedChildIds, setSelectedChildIds] = useState<string[]>(initialChildIds)
   const [occurredAt, setOccurredAt] = useState(() => familyCalendarDate(familyTimezone))
+  const [initialDate] = useState(occurredAt)
   const maximumOccurredAt = familyCalendarDate(familyTimezone)
   const [capability, setCapability] = useState<Capability | null>(null)
   const [progress, setProgress] = useState<number | null>(null)
@@ -239,8 +241,10 @@ export function VideoComposer({ childId, childOptions, initialChildIds = [], fam
 
   const busy = isSaving || status === 'reserving' || status === 'uploading' || status === 'saving'
   useEffect(() => { onCancellationBlockedChange?.(busy && status !== 'uploading') }, [busy, onCancellationBlockedChange, status])
+  const unsaved = status !== 'success' && (file !== null || caption.trim() !== '' || capability !== null ||
+    occurredAt !== initialDate || !sameChildIds(selectedChildIds, initialChildIds))
+  useUnsavedChanges(unsaved)
   const returnToFeed = () => {
-    const unsaved = status !== 'success' && (file !== null || caption.trim() !== '' || occurredAt !== maximumOccurredAt || capability !== null)
     if (unsaved && typeof window.confirm === 'function' && !window.confirm('Удалить несохранённые изменения?')) return
     clearEphemeral()
     onCancel()

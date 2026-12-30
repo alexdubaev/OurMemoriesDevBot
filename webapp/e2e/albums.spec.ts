@@ -1164,6 +1164,26 @@ test('album upload reconciles a lost metadata reply and preserves a different co
   expect(uploads).toBe(3)
 })
 
+test('changing only child tags guards the draft until the selection is restored', async ({ page }) => {
+  await page.goto('/e2e/selected-family-app.harness.html?albums=8&feedPhotos&giftSiblings')
+  await page.getByRole('button', { name: 'Добавить', exact: true }).click()
+  await page.getByRole('button', { name: 'Добавить фото и видео', exact: true }).click()
+  const tag = page.locator('[data-slot="child-tag-picker"]').getByRole('button', { name: 'Миша' })
+  const back = page.getByRole('button', { name: 'Назад', exact: true })
+  const unloadBlocked = () => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))
+  await tag.click()
+  await expect.poll(unloadBlocked).toBe(true)
+  const messages: string[] = []
+  page.on('dialog', async dialog => { messages.push(dialog.message()); await dialog.dismiss() })
+  await back.click()
+  await expect(tag).toHaveAttribute('aria-pressed', 'true')
+  await tag.click()
+  await expect.poll(unloadBlocked).toBe(false)
+  await back.click()
+  await expect(tag).toHaveCount(0)
+  expect(messages).toEqual(['Удалить несохранённые изменения?'])
+})
+
 test('album new upload opens photos directly and central Add keeps its chooser', async ({ page }) => {
   await openSynthetic(page, 'albums=24&delayedPublish')
   await page.getByRole('button', { name: /У бабушки/ }).click()

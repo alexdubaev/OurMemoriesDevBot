@@ -24,7 +24,8 @@ async function createWorkerHarness(respond: (init: RequestInit) => Response = ()
   }
   runInNewContext(source, {
     self, URL, Map, Headers, Response,
-    fetch: async (url: string, init: RequestInit) => {
+    fetch: async (url: string | Request, init: RequestInit) => {
+      if (typeof url !== 'string') return respond(url)
       requests.push({ url, method: init.method, authorization: new Headers(init.headers).get('Authorization'), cache: init.cache!, range: new Headers(init.headers).get('Range') })
       return respond(init)
     },
@@ -45,8 +46,33 @@ async function createWorkerHarness(respond: (init: RequestInit) => Response = ()
     })
     return response ? await response : null
   }
-  return { requests, sendCredentials, request }
+  const navigate = (path: string) => {
+    let result: Promise<Response> | undefined
+    const navigation = new Request(new URL(path, self.location.origin))
+    Object.defineProperty(navigation, 'mode', { value: 'navigate' })
+    listeners.get('fetch')!({ request: navigation, respondWith: value => { result = value } })
+    return result
+  }
+  return { requests, sendCredentials, request, navigate }
 }
+
+it('offers a static offline explanation only for failed app navigations', async () => {
+  const worker = await createWorkerHarness(() => { throw new TypeError('offline') })
+  for (const path of ['/', '/index.html?example=not-for-display']) {
+    const response = await worker.navigate(path)
+    expect(response?.status).toBe(503)
+    expect(response?.headers.get('Cache-Control')).toBe('no-store')
+    const html = await response!.text()
+    expect(html).toContain('черновик')
+    expect(html).not.toContain('not-for-display')
+  }
+  expect(worker.navigate('/control')).toBeUndefined()
+  expect(worker.navigate('https://other.test/')).toBeUndefined()
+  expect(await worker.request('tab', '/')).toBeNull()
+  const upstream = new Response('maintenance', { status: 503 })
+  const online = await createWorkerHarness(() => upstream)
+  expect(await online.navigate('/')).toBe(upstream)
+})
 
 it('scopes bearer tokens per page and only revalidates explicit non-Range image requests', async () => {
   const worker = await createWorkerHarness()

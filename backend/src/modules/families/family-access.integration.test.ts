@@ -371,6 +371,7 @@ test('a waiting removal retry cannot confirm a membership restored in a new epoc
       pending = remove(1)
       const deadline = Date.now() + 3000
       while (Date.now() < deadline) {
+        await tx.$executeRaw`SELECT pg_stat_clear_snapshot()`
         const [row] = await tx.$queryRaw<Array<{ blocked: boolean }>>`
           SELECT EXISTS (
             SELECT 1 FROM pg_stat_activity
@@ -413,6 +414,7 @@ for (const change of ['snapshot', 'downgrade'] as const) {
         )
         const deadline = Date.now() + 3000
         for (;;) {
+          await tx.$executeRaw`SELECT pg_stat_clear_snapshot()`
           const [row] = await tx.$queryRaw<Array<{ blocked: boolean }>>`
             SELECT EXISTS (
               SELECT 1 FROM pg_stat_activity
