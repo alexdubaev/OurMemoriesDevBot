@@ -45,3 +45,15 @@ test('author can see revision warnings while its preview is pending', () => {
     editions: [], sharedEditionId: null, job: null, warnings,
   }).warnings).toEqual(warnings)
 })
+
+test('only an author can receive the computed volume proposal', () => {
+  const part = { photoIds: ['p1', 'p2'], chapterIds: ['c'], storyIds: ['s'], pageCount: 3 }
+  const author = {
+    id, title: 'Лес', role: 'author', revision: 1, source: { source: 'album', albumId: id },
+    content: { title: 'Лес', chapters: [] }, plan: null, pages: [], lastPage: 0,
+    editions: [], sharedEditionId: null, job: null, volumes: [part],
+  }
+  expect(photoBookAuthorSchema.parse(author).volumes).toEqual([part])
+  expect(photoBookAuthorSchema.safeParse({ ...author, volumes: [{ ...part, photoIds: ['p1', 'p1'] }] }).success).toBe(false)
+  expect(updatePhotoBookRequestSchema.safeParse({ expectedRevision: 1, volumes: [part] }).success).toBe(false)
+})

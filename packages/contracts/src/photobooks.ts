@@ -149,7 +149,11 @@ export const photoBookShelfSchema = z.object({ items: z.array(photoBookShelfItem
 export const photoBookReaderSchema = z.object({
   id: uuid, title: text(240), role: z.literal('reader'), editionId: uuid, pages: z.array(uuid).min(1),
 }).strict()
+export const photoBookVolumeSchema = z.object({
+  photoIds: ids.refine(items => items.length > 0), chapterIds: ids, storyIds: ids, pageCount: positive,
+}).strict()
 export const photoBookAuthorSchema = z.object({
+  volumes: z.array(photoBookVolumeSchema).optional(),
   id: uuid, title: text(240), role: z.literal('author'), revision: positive, source: photoBookSourceSchema,
   content: photoBookContentSchema, plan: photoBookPlanSchema.nullable(), pages: z.array(uuid), lastPage: count,
   warnings: z.array(photoBookWarningSchema).optional(),
@@ -184,6 +188,7 @@ export type PhotoBookEdition = z.infer<typeof photoBookEditionSchema>
 export type PhotoBookShelfItem = z.infer<typeof photoBookShelfItemSchema>
 export type PhotoBookShelf = z.infer<typeof photoBookShelfSchema>
 export type PhotoBookReader = z.infer<typeof photoBookReaderSchema>
+export type PhotoBookVolume = z.infer<typeof photoBookVolumeSchema>
 export type PhotoBookAuthor = z.infer<typeof photoBookAuthorSchema>
 export type PhotoBook = z.infer<typeof photoBookSchema>
 export type PhotoBookDeleted = z.infer<typeof photoBookDeletedSchema>
