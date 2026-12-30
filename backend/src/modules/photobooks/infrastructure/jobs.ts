@@ -18,6 +18,13 @@ export async function scheduleRetirement(tx: Tx, ids: string[]) {
   if (files.length) await insertTask(tx, { type: cleanupTask, dedupeKey: files[0]!.id, payload: { ids: files.map(f => f.id) } })
 }
 
+export async function deletePhotoBookTasks(tx: Tx, ids: string[]) {
+  if (!ids.length) return
+  // The initial delivery uses the job id, lease recovery uses jobId:deliveryId.
+  await tx.$executeRaw`DELETE FROM task_outbox WHERE type = ${task}
+    AND split_part(dedupe_key, ':', 1) = ANY(${ids}::text[])`
+}
+
 // The outbox lease and the job fence are independent. Invalidate both before
 // deleting a revision so neither an already-running nor a queued attempt wins.
 export async function stopJobs(tx: Tx, where: Prisma.PhotoBookJobWhereInput, state: 'cancelled'|'stale') {
@@ -25,7 +32,7 @@ export async function stopJobs(tx: Tx, where: Prisma.PhotoBookJobWhereInput, sta
   const ids = jobs.map(j => j.id)
   if (!ids.length) return
   await tx.photoBookJob.updateMany({ where: { id: { in: ids } }, data: { state, lease: null, leaseUntil: null } })
-  await tx.taskOutbox.deleteMany({ where: { type: task, dedupeKey: { in: ids } } })
+  await deletePhotoBookTasks(tx, ids)
   await scheduleRetirement(tx, ids)
 }
 

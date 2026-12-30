@@ -17,8 +17,8 @@ export class OriginalFailure extends Error {
 }
 export async function original(storage: PrivateStorage, projection: Projection, id: string) {
   const ref = projection.originals.get(id)
-  if (ref?.pending) throw new OriginalFailure('pending')
-  if (!ref?.hash || !projection.refs.some(r => r.occurrence === id)) throw new OriginalFailure('unavailable')
+  if (ref?.status === 'pending') throw new OriginalFailure('pending')
+  if (ref?.status !== 'stored' || !ref.hash || !projection.refs.some(r => r.occurrence === id)) throw new OriginalFailure('unavailable')
   const result = await storage.readObject({ key: ref.key })
   if (!result) throw new OriginalFailure('unavailable')
   const data = new Uint8Array(await new Response(result.body).arrayBuffer())

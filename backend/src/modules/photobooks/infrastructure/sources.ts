@@ -53,7 +53,8 @@ export async function project(tx: Tx, access: Access, source: PhotoBookSource, f
   function append(chapter: PhotoBookChapter, occurrence: string, asset: Asset, memory: Story | null, metadata: unknown[], entryId: string | null) {
     if (allowed && !allowed.has(occurrence)) return
     if (asset.familyId !== familyId || asset.mediaKind !== 'photo' || asset.purpose !== 'memory' || asset.deletedAt || asset.storageDeletedAt) return
-    if (!memory && (asset.sourceKind !== 'upload' || asset.renditionStatus !== 'ready' || asset.originalStatus !== 'stored')) return
+    if (asset.originalStatus !== 'stored') return
+    if (!memory && (asset.sourceKind !== 'upload' || asset.renditionStatus !== 'ready')) return
     const storyId = chapter.id + ':' + (memory?.id ?? 'direct')
     let story = chapter.stories.find(s => s.id === storyId)
     if (!story) {
@@ -77,7 +78,7 @@ export async function project(tx: Tx, access: Access, source: PhotoBookSource, f
       memory.body, name(memory.authorMembership), memory.childTags.map(t => [t.childId, t.attachmentId])]
     register({ occurrence, entryId, mediaId: asset.id, memoryId: memory?.id ?? null,
       fingerprint: fingerprint([metadata, timezone, child, memoryVersion, asset.id, asset.sha256, asset.originalKey, String(asset.byteSize)]) })
-    result.originals.set(occurrence, { key: asset.originalKey, hash: asset.sha256, pending: asset.originalStatus === 'pending' })
+    result.originals.set(occurrence, { key: asset.originalKey, hash: asset.sha256, status: asset.originalStatus })
     chapter.coverId ??= occurrence
     result.coverId ??= occurrence
   }

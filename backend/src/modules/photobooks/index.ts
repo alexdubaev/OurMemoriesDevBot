@@ -10,6 +10,7 @@ import { createPrismaPhotoBookRepository } from './infrastructure/prisma-photo-b
 import { createPhotoBookStorage } from './infrastructure/files'
 import { createPhotoBookRoutes } from './transport/routes'
 
+export { deletePhotoBookTasks } from './infrastructure/jobs'
 export { cleanupTask, reconcilePhotoBooks } from './infrastructure/cleanup'
 
 export function photoBookRoutes(deps: {

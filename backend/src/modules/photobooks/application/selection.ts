@@ -7,7 +7,7 @@ export type Reference = {
 export type Projection = Pick<PhotoBookContent, 'title'|'chapters'|'coverId'|'datedTitle'> & {
   refs: Reference[]
   comments: Map<string, Reference>
-  originals: Map<string, { key: string; hash: string | null; pending: boolean }>
+  originals: Map<string, { key: string; hash: string | null; status: 'pending'|'stored'|'failed' }>
 }
 
 export function age(birth: Date | null | undefined, day: string) {

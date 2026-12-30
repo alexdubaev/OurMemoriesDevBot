@@ -2,6 +2,7 @@ import { redactIntroductionDrafts } from '../../../intro-privacy'
 import { Prisma } from '../../../generated/prisma/client'
 import type { DbClient } from '../../../db'
 import type { PrivateStorage } from '../../../storage'
+import { deletePhotoBookTasks } from '../../photobooks'
 import { mediaPurgeObjectKeys } from '../../media'
 
 type Tx = Parameters<Parameters<DbClient['$transaction']>[0]>[0]
@@ -77,7 +78,7 @@ async function eraseBooks(tx: Tx, scope: BookScope) {
     ) LIMIT 1`) as { id: string }[]
   if (pending.length) throw new Error('book_retirement_pending')
   const jobs = await tx.photoBookJob.findMany({ where: { version: { book: scope } }, select: { id: true } })
-  await tx.taskOutbox.deleteMany({ where: { type: 'photobooks:render', dedupeKey: { in: jobs.map(j => j.id) } } })
+  await deletePhotoBookTasks(tx, jobs.map(j => j.id))
   const books = await tx.photoBook.findMany({ where: scope, select: { id: true } })
   await tx.idempotencyRecord.deleteMany({ where: { operation: { in: ['photo-books:job', 'photo-books:create'] },
     resourceId: { in: [...books, ...jobs].map(row => row.id) } } })
