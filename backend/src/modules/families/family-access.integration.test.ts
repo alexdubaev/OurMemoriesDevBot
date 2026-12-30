@@ -392,6 +392,48 @@ test('a waiting removal retry cannot confirm a membership restored in a new epoc
     expect((await remove(3)).response.status).toBe(204)
   })
 
+for (const change of ['snapshot', 'downgrade'] as const) {
+    test(`membership edits wait for a concurrent ${change} and recheck permissions`, async () => {
+      const owner = await admittedUser('Owner', '19101')
+      const editor = await admittedUser('Editor', '19102')
+      const member = await admittedUser('Member', '19103')
+      const familyId = (await createFamily(owner.token, 'Семья')).body.family.id
+      const userId = member.userId
+      await prisma.familyMember.createMany({ data: [
+        { familyId, userId: editor.userId, role: 'full' },
+        { familyId, userId, role: 'full' },
+      ] })
+      const editingRole = change === 'snapshot'
+      let pending!: ReturnType<typeof jsonRequest>
+      await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM families WHERE id = ${familyId}::uuid FOR UPDATE`
+        pending = jsonRequest(
+          `/api/v1/families/${familyId}/members/${userId}`, editingRole ? owner.token : editor.token, 'PATCH',
+          editingRole ? { role: 'viewer', expectedVersion: 1 } : { familyDisplayName: 'Позднее имя', expectedVersion: 1 },
+        )
+        const deadline = Date.now() + 3000
+        for (;;) {
+          const [row] = await tx.$queryRaw<Array<{ blocked: boolean }>>`
+            SELECT EXISTS (
+              SELECT 1 FROM pg_stat_activity
+              WHERE datname = current_database() AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+            ) AS blocked
+          `
+          if (row?.blocked) break
+          if (Date.now() >= deadline) throw new Error('member edit did not wait for family transition')
+          await Bun.sleep(10)
+        }
+        await tx.familyMember.update({
+          where: { familyId_userId: { familyId, userId: editingRole ? userId : editor.userId } },
+          data: editingRole ? { revokedAt: new Date(), version: 2, membershipEpoch: 2 } : { role: 'viewer', version: 2 },
+        })
+      })
+      expect((await pending).response.status).toBe(editingRole ? 404 : 403)
+      expect(await prisma.familyMember.findUniqueOrThrow({ where: { familyId_userId: { familyId, userId } } }))
+        .toMatchObject({ role: 'full', version: editingRole ? 2 : 1, familyDisplayName: null })
+    })
+  }
+
   test('consumes an invite atomically and keeps same-user retry idempotent', async () => {
     const owner = await admittedUser('Owner', '12001')
     const first = await admittedUser('First', '12002')

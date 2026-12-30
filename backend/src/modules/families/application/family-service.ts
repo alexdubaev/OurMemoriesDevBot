@@ -43,7 +43,7 @@ type TransactionClient = Parameters<Parameters<DbClient['$transaction']>[0]>[0]
 
 // A protected send can hold the family lock for 15 s, including when a
 // previously committed removal is being confirmed again after a lost reply.
-const membershipRevocationOptions = { timeout: 20_000 } as const
+const membershipTransitionOptions = { timeout: 20_000 } as const
 
 export class FamilyService {
   constructor(
@@ -1036,10 +1036,19 @@ export class FamilyService {
       throw new FamilyFailure('forbidden', 'Для этого действия нужен полный доступ')
     }
     return this.db.$transaction(async (tx) => {
-      const family = await tx.family.findUnique({
-        where: { id: scope.familyId }, select: { ownerUserId: true },
+      // Control snapshots and revocations lock the family before changing access.
+      // Re-read the editor after waiting, including edits to another member's alias.
+      await lockActiveFamily(tx, scope.familyId)
+      const editor = await tx.familyMember.findFirst({
+        where: { familyId: scope.familyId, userId: scope.principal.userId, revokedAt: null },
+        select: { role: true, family: { select: { ownerUserId: true } } },
       })
-      if (!family) throw new FamilyFailure('not_found', 'Семья не найдена')
+      if (!editor) throw new FamilyFailure('not_found', 'Семья не найдена')
+      const family = editor.family
+      if (family.ownerUserId !== scope.principal.userId) {
+        if (input.role !== undefined) throw new FamilyFailure('forbidden', 'Уровень доступа меняет только создатель семьи')
+        if (editor.role !== 'full') throw new FamilyFailure('forbidden', 'Для этого действия нужен полный доступ')
+      }
       if (family.ownerUserId === userId) {
         throw new FamilyFailure('forbidden', 'Создателя семьи нельзя изменять через этот экран')
       }
@@ -1069,7 +1078,7 @@ export class FamilyService {
         include: { user: { select: { displayName: true, avatars: { where: { state: 'ready' }, select: { id: true, avatarCrop: true }, take: 1 } } } },
       })
       return { membership: memberDto(member, family.ownerUserId) }
-    })
+    }, membershipTransitionOptions)
   }
 
   async removeMember(scope: FamilyScope, userId: string, expectedVersion: number) {
@@ -1158,7 +1167,7 @@ export class FamilyService {
         data: { reservedByUserId: null, reservedAt: null, version: { increment: 1 } },
       })
       return true
-    }, membershipRevocationOptions)
+    }, membershipTransitionOptions)
     if (revoked) {
       try {
         console.info('Family membership revoked', {
@@ -1195,7 +1204,7 @@ export class FamilyService {
         where: { familyId, userId, cancelledAt: null },
         data: { cancelledAt: this.now() },
       })
-    }, membershipRevocationOptions)
+    }, membershipTransitionOptions)
   }
 
 }
