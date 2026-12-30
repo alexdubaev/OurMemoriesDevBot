@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { catalogs, classify, git, hash, matches, siteTarOptions, validateCopy } from './policy.mjs'
+import { transition, runtimeBundles, runtimeTarArgs, catalogs, classify, git, hash, matches, siteTarOptions, validateCopy } from './policy.mjs'
 
 test('a repeated TEST build ignores mtimes and creation order but binds every byte', () => {
   const root=mkdtempSync(join(tmpdir(),'test-web-tar-'))
@@ -31,6 +31,12 @@ test('a repeated TEST build ignores mtimes and creation order but binds every by
 // check.mjs supplies a freshly migrated private database for FULL.
 const dbUrl = process.env.TEST_DATABASE_URL && new URL(process.env.TEST_DATABASE_URL)
 if (dbUrl && /^\/preview_[a-f0-9]{16}_test$/.test(dbUrl.pathname)) {
+  test('the frozen install reproduces the pinned TEST runtime archives', () => {
+    const schema=JSON.parse(readFileSync('backend/package.json')).dependencies['pdf-lib'] ? 73 : 72
+    for (const {packages,digest} of runtimeBundles(schema)) {
+      expect(hash(execFileSync('tar',runtimeTarArgs(packages),{maxBuffer:128<<20}))).toBe(digest)
+    }
+  })
   test('PostgreSQL fingerprint binds column widths, numeric scale and enum values', async () => {
     if (dbUrl.hostname!=='127.0.0.1') throw Error('Expected isolated TEST preview database')
     const {Client}=await import('pg')
@@ -40,6 +46,12 @@ if (dbUrl && /^\/preview_[a-f0-9]{16}_test$/.test(dbUrl.pathname)) {
     const fingerprint=async()=>Object.values((await db.query(sql)).rows[0])[0]
     await db.connect()
     try {
+      const pins=JSON.parse(execFileSync('python3',['-B','-c','import json, receiver; print(json.dumps(receiver.SCHEMAS))'],
+        {cwd:'deploy/test',encoding:'utf8'}))
+      const {rows}=await db.query(`SELECT CASE WHEN finished_at IS NOT NULL AND rolled_back_at IS NULL
+        AND applied_steps_count=1 THEN migration_name||'|'||checksum ELSE 'unfinished' END AS entry
+        FROM public._prisma_migrations ORDER BY migration_name COLLATE "C"`)
+      expect([hash(rows.map(row=>row.entry).join('\n')),await fingerprint()]).toEqual(pins[rows.length])
       await db.query('BEGIN')
       await db.query("CREATE TYPE public.test_catalog_color AS ENUM ('red','blue')")
       await db.query("CREATE TABLE public.test_catalog_shape (label varchar(16), amount numeric(8,2))")
@@ -83,7 +95,7 @@ test('content path accepts only plain strings of the same shape', () => {
   expect(()=>validateCopy(q,s,s.replace('nickname','newid'))).toThrow()
 })
 test('a verification result is bound to the exact candidate, policy, environment and TEST pair', () => {
-  const p={profile:'full',tree:'t',source:'s',api:'a',web:'b',backend:true,paths:['a'],main:'m',instance:'i',policy:'p',migration:true,schema:72}
+  const p={profile:'full',tree:'t',source:'s',api:'a',web:'b',backend:true,paths:['a'],main:'m',instance:'i',policy:'p',migration:true,schema:72,dependencies:false}
   expect(matches(p,p)).toBe(true)
   for(const k of Object.keys(p)) expect(matches(p,{...p,[k]:'changed'})).toBe(false)
 })
@@ -125,3 +137,22 @@ test('TEST uses live components independently and rejects code in a content bran
     expect(()=>get(api,web)).toThrow()
   } finally {rmSync(temp,{recursive:true,force:true})}
 },20000)
+
+test('TEST accepts only exact forward transitions, including the cumulative #340 patch', () => {
+  const patch=['bun.lock','package.json']
+  const books=['backend/package.json','backend/prisma/migrations/20261230121500_photo_books/migration.sql',
+    'backend/prisma/schema.prisma','bun.lock']
+  const all=[...books,'package.json']
+  expect(transition('wishlist','wishlist','patched',patch)).toEqual({schema:72,migration:false,dependencies:true})
+  expect(transition('wishlist','wishlist','books',all)).toEqual({schema:73,migration:true,dependencies:true})
+  expect(transition('patched','patched','books',books)).toEqual({schema:73,migration:true,dependencies:true})
+  expect(transition('books','books','books',[])).toEqual({schema:73,migration:false,dependencies:false})
+  expect(runtimeBundles(73)).toHaveLength(2)
+  expect(runtimeBundles(72)).toHaveLength(1)
+  for(const [a,w,target,paths] of [
+    ['wishlist','patched','books',all],['patched','wishlist','books',all],
+    ['initial','initial','books',all],['books','books','patched',books],['wishlist','wishlist','books',books],
+    ['patched','patched','books',all],['wishlist','wishlist','books',[...all,'webapp/package.json']],
+    ['wishlist','wishlist','patched',[]],['patched','patched','patched',patch],
+  ]) expect(()=>transition(a,w,target,paths)).toThrow()
+})
