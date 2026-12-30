@@ -41,7 +41,7 @@ class ReceiverTests(unittest.TestCase):
         for contents,mode,valid in [(entries,False,False),(entries,True,True),({path:b'schema'},True,False),
                                     ({**entries,path:b'new'},True,False),({**entries,'backend/prisma.config.ts':b'x'},True,False),
                                     ({**entries,'backend/prisma/migrations/other/migration.sql':b'x'},True,False)]:
-            with tempfile.TemporaryDirectory() as d,patch.object(r,'UPGRADE',pins):
+            with tempfile.TemporaryDirectory() as d:
                 folder=Path(d)
                 with tarfile.open(folder/'input.tar','w') as archive:
                     for name,data in contents.items():
@@ -49,11 +49,11 @@ class ReceiverTests(unittest.TestCase):
                         info.size=len(data)
                         archive.addfile(info,io.BytesIO(data))
                 if valid:
-                    r.unpack(folder/'input.tar',folder/'src',True,mode)
+                    r.unpack(folder/'input.tar',folder/'src',True,pins if mode else None)
                     self.assertEqual((folder/'src'/migration).read_bytes(),b'sql')
                 else:
                     with self.assertRaises(ValueError):
-                        r.unpack(folder/'input.tar',folder/'src',True,mode)
+                        r.unpack(folder/'input.tar',folder/'src',True,pins if mode else None)
 
     def test_only_full_backend_may_upgrade_to_72(self):
         m={**record(), 'schema':72,'migration':True,'backend':True,'split':3,'profile':'full'}
@@ -64,6 +64,36 @@ class ReceiverTests(unittest.TestCase):
                 r.validate({**m,**changes},m['issued'])
         static={**record(),'schema':72}
         r.validate(static,static['issued'])
+
+    def test_73_and_dependency_only_rollout_require_full_and_exact_inputs(self):
+        for version in (72,73):
+            m={**record(),'schema':version,'migration':version==73,'dependencies':True,
+               'backend':True,'split':3,'profile':'full'}
+            r.validate(m,m['issued'])
+            for changes in (dict(profile='standard'),dict(schema=70),dict(schema=74),
+                            dict(migration=version!=73),dict(dependencies=1),dict(backend=False,split=7)):
+                with self.assertRaises(ValueError):
+                    r.validate({**m,**changes},m['issued'])
+            if version==73:
+                with self.assertRaises(ValueError):
+                    r.validate({**m,'dependencies':False},m['issued'])
+                r.validate({**record(),'schema':73},m['issued'])
+
+    def test_dependency_bundle_is_rejected_before_unpack_and_markers_are_target_specific(self):
+        m={**record(),'schema':73,'migration':True,'dependencies':True}
+        self.assertEqual(r.approved_inputs(m),r.BOOKS)
+        self.assertEqual(r.approved_inputs({**m,'schema':72,'migration':False}),r.PATCH)
+        self.assertEqual(r.approved_inputs({**m,'schema':72,'dependencies':False}),r.UPGRADE)
+        with tempfile.TemporaryDirectory() as d:
+            folder=Path(d)
+            (folder/'schema-72').touch()
+            self.assertEqual(r.expected_schema(m,folder),72)
+            (folder/'schema-73').touch()
+            self.assertEqual(r.expected_schema(m,folder),73)
+            (folder/'patch.tar').write_bytes(b'tampered')
+            with patch.object(r,'unpack') as unpack,self.assertRaisesRegex(ValueError,'runtime bundle'):
+                r.prepare_dependencies(folder,r.BOOKS)
+            unpack.assert_not_called()
 
     def test_real_entry_preserves_subprocess_limits_before_and_after_unpack(self):
         before=r.resource.getrlimit(r.resource.RLIMIT_AS)
@@ -125,7 +155,12 @@ class ReceiverTests(unittest.TestCase):
                     r.unpack(f,Path(d)/'src',True)
 
     def test_only_confirmed_failed_same_input_can_retry(self):
-        m={**record(),'schema':72,'migration':True,'profile':'full','backend':True,'split':3,
+        for target in (72,73):
+            with self.subTest(target=target):
+                self.check_retry(target)
+
+    def check_retry(self,target):
+        m={**record(),'schema':target,'migration':True,'dependencies':target==73,'profile':'full','backend':True,'split':3,
            'size':6,'digest':hashlib.sha256(b'webapi').hexdigest()}
         with tempfile.TemporaryDirectory() as d:
             old=Path(d)/'build'
@@ -137,14 +172,16 @@ class ReceiverTests(unittest.TestCase):
                 (folder/'api.tar').write_bytes(b'api')
                 (folder/'manifest').write_text(json.dumps(m))
             (old/'retry-image').write_text('image')
-            (old/'schema-72').touch()
+            (old/f'schema-{target}').touch()
             with self.assertRaises(ValueError):
                 r.reserve(new,old,m)
             (old/'failed').touch()
             with self.assertRaises(ValueError):
                 r.reserve(new,old,{**m,'tree':'changed'})
             with self.assertRaises(ValueError):
-                r.reserve(new,old,{**m,'migration':False,'schema':72})
+                r.reserve(new,old,{**m,'migration':False,'schema':target})
+            with self.assertRaises(ValueError):
+                r.reserve(new,old,{**m,'dependencies':not m['dependencies']})
             (new/'web.tar').write_bytes(b'bad')
             with self.assertRaisesRegex(ValueError,'retry inputs changed'):
                 r.reserve(new,old,{**m,'digest':hashlib.sha256(b'badapi').hexdigest()})
@@ -157,7 +194,7 @@ class ReceiverTests(unittest.TestCase):
             (old/'web.tar').write_bytes(b'web')
             r.reserve(new,old,{**m,'issued':m['issued']+1000})
             self.assertEqual((old/'retry-image').read_text(),'image')
-            self.assertTrue((old/'schema-72').is_file())
+            self.assertTrue((old/f'schema-{target}').is_file())
             self.assertFalse((old/'failed').exists())
 
     def test_post_switch_failure_restores_both_components(self):
@@ -179,12 +216,17 @@ class ReceiverTests(unittest.TestCase):
             switch.assert_called_with(folder/'before.yml',m['api'],'old')
 
     def test_backup_before_sql_recovery_and_retry_without_reapplication(self):
+        for before,target in [(70,72),(72,73)]:
+            with self.subTest(target=target):
+                self.check_upgrade(before,target)
+
+    def check_upgrade(self,before,target):
         for scenario in ('failed-backup','busy','partial','uncertain','lost-ack','rollback','retry'):
             with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as d:
                 root=Path(d)
                 folder=root/'build'
                 folder.mkdir()
-                m={**record(),'schema':72,'migration':True,'profile':'full','backend':True,'split':3}
+                m={**record(),'schema':target,'migration':True,'dependencies':target==73,'profile':'full','backend':True,'split':3}
                 (root/'current').symlink_to('before')
                 with tarfile.open(folder/'web.tar','w') as archive:
                     for name,data in [('index.html',b'abc'),('preview-version.txt',(m['source']+'\n').encode())]:
@@ -193,7 +235,7 @@ class ReceiverTests(unittest.TestCase):
                         archive.addfile(info,io.BytesIO(data))
                 calls=[]
                 if scenario=='retry':
-                    (folder/'schema-72').touch()
+                    (folder/f'schema-{target}').touch()
                 def command(*args,**kw):
                     if 'stop' in args:
                         calls.append('stop')
@@ -211,8 +253,8 @@ class ReceiverTests(unittest.TestCase):
                     if scenario=='partial' and 'SQL' in calls:
                         raise ValueError('schema drift')
                     if scenario=='uncertain':
-                        return 70
-                    return 72 if 'SQL' in calls or scenario=='retry' else 70
+                        return before
+                    return target if 'SQL' in calls or scenario=='retry' else before
                 def idle():
                     if scenario=='busy' or (scenario=='uncertain' and 'SQL' in calls):
                         raise ValueError('writer')
@@ -236,7 +278,7 @@ class ReceiverTests(unittest.TestCase):
                         with self.assertRaises(ValueError):
                             r.publish(m,folder)
                         self.assertEqual(r.os.readlink(root/'current'),'before')
-                        self.assertEqual((folder/'schema-72').is_file(),scenario in ('lost-ack','rollback'))
+                        self.assertEqual((folder/f'schema-{target}').is_file(),scenario in ('lost-ack','rollback'))
                         if scenario in ('busy','failed-backup'):
                             self.assertNotIn('SQL',calls)
                         if scenario in ('partial','uncertain'):

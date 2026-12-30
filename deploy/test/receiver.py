@@ -25,6 +25,27 @@ UPGRADE = {
     'backend/prisma/migrations/20261228180000_max_introduction/migration.sql': 'ecb39139e0629a4d72f2b6c9dbada31b9cbcfb18810636206c3f7e927b2fe9d1',
 }
 
+PATCH = {
+    'package.json': '4fa33beadc5ac479244fbf177108da43ccfc0628164115a6264f2eb4c5c4d05a',
+    'bun.lock': '29150d304c5667ecfd099e3a386eb810f1a38672620a69a35d6672a0e90631e6',
+    'patch.tar': '9c2fd6c9a6fa8f138c351abcd96b75993f446b4f44c4524f51d06583f758b7ba',
+}
+BOOKS = {
+    **PATCH,
+    'bun.lock': 'a73823a2fbcb87aeeac99d2f5c36a9f65132a3eb5859227539969b8251d93ca7',
+    'backend/package.json': '4708dd6beab96664f0d5d237aea5cfc3987c3ce3fca937f2f54620b67d30ef9a',
+    'backend/prisma/schema.prisma': 'a108d84fe19c3250c899088577db61a5e9d5956f2ef4885f231bfd803d5bc2c6',
+    'backend/prisma/migrations/20261230121500_photo_books/migration.sql': 'b308d75a43ea014c2458562ef4764a119bea7fa21c46da1ba3551aa1937185a5',
+    'pdf.tar': '376bf2eac9bb4e6549417a3739b5bfc3ba2f74b39645de99e165f8ae3c4aa8e5',
+}
+PREVIOUS = {72:70, 73:72}
+
+
+def approved_inputs(m):
+    if m.get('dependencies'):
+        return BOOKS if m['schema']==73 else PATCH
+    return UPGRADE if m['migration'] else {}
+
 
 def require(ok, message):
     if not ok:
@@ -46,8 +67,12 @@ def digest(file):
 
 def validate(m, now):
     require(m['version'] == 2 and m['profile'] in ('content', 'fast', 'standard', 'full'), 'profile')
-    require(type(m['migration']) is bool and type(m['schema']) is int and m['schema'] in (70,72), 'schema')
-    require(not m['migration'] or (m['schema']==72 and m['backend'] and m['profile']=='full'), 'migration lane')
+    require(type(m['migration']) is bool and type(m['schema']) is int and m['schema'] in (70,72,73), 'schema')
+    dependencies = m.get('dependencies',False)
+    require(type(dependencies) is bool and (m['schema'],m['migration'],dependencies) in (
+        (70,False,False),(72,False,False),(72,True,False),(72,False,True),(73,True,True),(73,False,False)
+    ), 'upgrade combination')
+    require(not (m['migration'] or dependencies) or (m['backend'] and m['profile']=='full'), 'migration lane')
     for key in ('web', 'api', 'source', 'checked', 'tree'):
         require(SHA.fullmatch(m[key]), key)
     for key in ('policy', 'instance', 'digest'):
@@ -82,23 +107,23 @@ def read_package(stream, folder, public_key, policy):
     return m
 
 
-def unpack(file, root, server=False, migration=False):
+def unpack(file, root, server=False, pins=None):
     # Keep the archive parser bounded without exporting that cap to Docker's Go runtime.
     previous = resource.getrlimit(resource.RLIMIT_AS)
     soft, hard = previous
     cap = 192 * 1024**2
     try:
         resource.setrlimit(resource.RLIMIT_AS, (cap if soft == resource.RLIM_INFINITY else min(cap, soft), hard))
-        unpack_bounded(file, root, server, migration)
+        unpack_bounded(file, root, server, pins)
     finally:
         resource.setrlimit(resource.RLIMIT_AS, previous)
 
 
-def unpack_bounded(file, root, server, migration):
+def unpack_bounded(file, root, server, pins):
     budget = 128 * 1024**2
     files = {'deploy/test/preview.ts','deploy/test/profiles.html'}
-    if migration:
-        files.update(UPGRADE)
+    if pins:
+        files.update(pins)
     prefixes = ('backend/src/', 'packages/contracts/src/')
     with tarfile.open(file, 'r|') as archive:
         for i, member in enumerate(archive):
@@ -118,8 +143,8 @@ def unpack_bounded(file, root, server, migration):
                 with target.open('xb') as dst:
                     shutil.copyfileobj(archive.extractfile(member), dst)
                 target.chmod(0o644)
-    if migration:
-        for name,checksum in UPGRADE.items():
+    if pins:
+        for name,checksum in pins.items():
             require((root/name).is_file() and digest(root/name)==checksum, 'migration archive mismatch')
     for path in [root, *root.rglob('*')]:
         if path.is_dir():
@@ -132,6 +157,8 @@ SCHEMAS = {
          '22187b6a9952440b36acdebebfa0f36e842f07a23368ac81a7c578e1ed2ecd5c'),
     72: ('b2fe985809bdc897f2747df775775c8db9a1c26b35d7881724b4e5fb87db9fe3',
          '853d71c1f16f4144aee84f67d24cb91d9a921a211134a64af068923185c05306'),
+    73: ('44c79eddcd00c43846e6c21c3bf56d134bb1fdd6b98f9cea721580472ae539c3',
+         '450da9779ce503ecb7bc89a75003bfcd36398f44c314e927bdf1bcb1c1ffbbfa'),
 }
 CATALOG = r"""
 WITH objects(item) AS (
@@ -178,7 +205,8 @@ def schema_version():
 
 
 def expected_schema(m, folder):
-    return 70 if m['migration'] and not (folder/'schema-72').is_file() else m['schema']
+    target = m['schema']
+    return PREVIOUS[target] if m['migration'] and not (folder/f'schema-{target}').is_file() else target
 
 
 def quiescent():
@@ -231,7 +259,7 @@ def check_services(sha, image):
     run('docker','exec','memoly-test-api-1','bun','-e',
         "const r=await fetch('http://127.0.0.1:3000/_gate',{headers:{host:'test.memoly.ru'},redirect:'manual'});if(r.status!==302)process.exit(1)")
 
-def verify_image(image_id):
+def verify_image(image_id, target):
     # Check every migration in the actual immutable image, including the inherited 70.
     result = output('docker','run','--rm','--network=none','--entrypoint','bun',image_id,'-e',"""
 import {readdirSync,readFileSync,lstatSync} from "node:fs"
@@ -251,13 +279,80 @@ for (const name of readdirSync(root).sort()) {
     config,lock,schema,ledger=result.split('\n',3)
     require(config=='d5ea73b658b07e3253b56ed871415f35fbd67591df493f9f37aac0a424a5291b' and
             lock=='99836963713b4f5b269ad49af0ed3d7b0b2e336115c2f92dc9ac683d139d0900' and
-            schema==UPGRADE['backend/prisma/schema.prisma'] and
-            hashlib.sha256(ledger.encode()).hexdigest()==SCHEMAS[72][0], 'image migration sources')
+            schema==(BOOKS if target==73 else UPGRADE)['backend/prisma/schema.prisma'] and
+            hashlib.sha256(ledger.encode()).hexdigest()==SCHEMAS[target][0], 'image migration sources')
+
+
+PATCH_PACKAGES = ['@isaacs/nonrecursive-glob-match','balanced-match','brace-expansion','minimatch']
+PDF_PACKAGES = ['@pdf-lib/fontkit','@pdf-lib/standard-fonts','@pdf-lib/upng','dejavu-fonts-ttf','fflate','pako','pdf-lib']
+
+
+def package_roots(pins):
+    return PATCH_PACKAGES + (PDF_PACKAGES if 'pdf.tar' in pins else [])
+
+
+def prepare_dependencies(src, pins):
+    # Only open the byte-pinned, signed GNU tar files. Never install on the host.
+    for name in ('patch.tar','pdf.tar'):
+        if name in pins:
+            require(digest(src/name)==pins[name], 'runtime bundle mismatch')
+            unpack(src/name,src/'frozen')
+    roots = ['/app/node_modules/'+name for name in package_roots(pins)]
+    commands = [
+        'RUN rm -rf '+' '.join(roots),
+        'COPY --chown=bun:bun frozen/node_modules/ /app/node_modules/',
+        'COPY --chown=bun:bun package.json bun.lock /app/',
+    ]
+    if 'pdf.tar' in pins:
+        commands.append('COPY --chown=bun:bun backend/package.json /app/backend/')
+    return '\n'.join(commands)+'\n'
+
+
+def verify_dependencies(image_id, src, pins):
+    # Bind the actual image to all frozen bytes, including nested tslib and both fonts.
+    files = {path.relative_to(src/'frozen').as_posix():digest(path)
+             for path in (src/'frozen').rglob('*') if path.is_file()}
+    files.update({path:checksum for path,checksum in pins.items() if path.endswith(('.json','.lock'))})
+    expected = hashlib.sha256('\n'.join(sorted(path+'|'+value for path,value in files.items())).encode()).hexdigest()
+    script = 'const packages='+json.dumps(package_roots(pins))+';\n'+r"""
+import {readdirSync,readFileSync,lstatSync,existsSync} from "node:fs"
+import {createHash} from "node:crypto"
+process.chdir("/app")
+const hash=data=>createHash("sha256").update(data).digest("hex")
+const rows=[]
+function collect(path) {
+  const stat=lstatSync(path)
+  if (stat.isDirectory()) for (const name of readdirSync(path)) collect(path+"/"+name)
+  else if (stat.isFile()) rows.push(path+"|"+hash(readFileSync(path)))
+  else throw Error("non-regular runtime input")
+}
+for (const name of packages) collect("node_modules/"+name)
+collect("package.json")
+collect("bun.lock")
+if (packages.includes("pdf-lib")) collect("backend/package.json")
+function inspect(dir) {
+  for (const name of readdirSync(dir,{withFileTypes:true})) {
+    const path=dir+"/"+name.name
+    if (name.name==="node_modules") {
+      if (!name.isDirectory()) throw Error("unexpected dependency link")
+      if (path!=="./node_modules" && packages.some(pkg=>existsSync(path+"/"+pkg)))
+        throw Error("shadowed runtime dependency")
+    }
+    if (name.isDirectory()) inspect(path)
+  }
+}
+inspect(".")
+console.log(hash(rows.sort().join("\n")))
+"""
+    actual = output('docker','run','--rm','--network=none','--entrypoint','bun',image_id,'-e',script)
+    require(actual==expected, 'image runtime mismatch')
 
 
 def prepare_api(m, folder):
     src = folder/'src'
-    unpack(folder/'api.tar',src,True,m['migration'])
+    pins = approved_inputs(m)
+    unpack(folder/'api.tar',src,True,pins)
+    install = prepare_dependencies(src,pins) if m.get('dependencies') else ''
     base = 'memoly-test-api:'+m['api']
     image = 'memoly-test-api:'+m['source']
     generate = '''
@@ -269,7 +364,7 @@ RUN bun --bun /app/node_modules/prisma/build/index.js generate && test -s src/ge
     (src/'Dockerfile').write_text('FROM '+base+'''
 USER root
 RUN mv /app/backend/src /tmp/previous-src && mkdir /app/backend/src && mv /tmp/previous-src/generated /app/backend/src/generated && mv /app/packages/contracts/src /tmp/previous-contracts && rm -rf /tmp/previous-src /tmp/previous-contracts
-'''+generate+'''
+'''+install+generate+'''
 COPY --chown=bun:bun backend/src/ /app/backend/src/
 COPY --chown=bun:bun packages/contracts/src/ /app/packages/contracts/src/
 COPY --chown=bun:bun deploy/test/ /app/backend/
@@ -285,7 +380,9 @@ CMD ["bun","preview.ts"]
         (folder/'retry-image').write_text(image_id)
         run('docker','image','tag',image_id,image)
     if m['migration']:
-        verify_image(image_id)
+        verify_image(image_id,m['schema'])
+    if m.get('dependencies'):
+        verify_dependencies(image_id,src,pins)
     old = Path('compose.override.yml').read_text()
     require(old.count('image: '+base)==2, 'override drift')
     (folder/'before.yml').write_text(old)
@@ -317,7 +414,7 @@ def backup(folder):
     require(digest('compose.override.yml')==digest(folder/'before.yml'), 'override changed during backup')
 
 
-def migrate(folder, image, src):
+def migrate(folder, image, src, target):
     require(output('docker','image','inspect','memoly-test-api:'+src,'-f','{{.Id}}')==image, 'image changed')
     pending = folder/'sql-unconfirmed'
     pending.touch(exist_ok=False)
@@ -328,7 +425,7 @@ def migrate(folder, image, src):
         # A lost CLI acknowledgement can leave either a completed migration or an unsafe partial state.
         quiescent()
         pending.rename(folder/('schema-'+str(schema_version())))
-    require((folder/'schema-72').is_file(), 'migration not completed')
+    require((folder/f'schema-{target}').is_file(), 'migration not completed')
 
 
 def switch_api(config, sha, image):
@@ -367,8 +464,8 @@ def publish(m, folder):
                 quiescent()
             backup(folder)
             preflight(m,stopped=m['migration'])
-            if m['migration'] and expected_schema(m,folder)==70:
-                migrate(folder,image,src)
+            if m['migration'] and expected_schema(m,folder)==PREVIOUS[m['schema']]:
+                migrate(folder,image,src,m['schema'])
             switched=True
             switch_api(folder/'new.yml',src,image)
         point('previous',old)
@@ -376,7 +473,7 @@ def publish(m, folder):
         require(output('docker','exec','memoly-test-preview-1','cat','/preview/current/preview-version.txt')==src,'static probe')
         check_services(src if m['backend'] else m['api'],image)
         if m['migration']:
-            require(schema_version()==72, 'post-switch schema drift')
+            require(schema_version()==m['schema'], 'post-switch schema drift')
         (folder/'published').write_text(str(int(time.time()))+'\n')
     except BaseException:
         if os.readlink(RELEASES/'current') == dest.name:
@@ -402,9 +499,9 @@ def reserve(folder, final, m):
         old = json.loads((final/'manifest').read_text())
         bound = ('tree','source','instance','policy','backend','api','web','profile','schema','migration',
                  'size','split','digest')
-        require(all(old[k] == m[k] for k in bound) and
+        require(old.get('dependencies',False)==m.get('dependencies',False) and all(old[k] == m[k] for k in bound) and
                 all(digest(final/name)==digest(folder/name) for name in ('web.tar','api.tar')), 'retry inputs changed')
-        for name in ('retry-image','schema-72'):
+        for name in ('retry-image','schema-'+str(m['schema'])):
             if (final/name).is_file():
                 shutil.copyfile(final/name,folder/name)
         final.rename(final.with_name(final.name+'.failed-'+str(time.time_ns())))
