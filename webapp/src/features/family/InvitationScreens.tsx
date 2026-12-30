@@ -133,9 +133,10 @@ export function IncomingInvite({ preview, style, onAccept, onDecline }: { onDecl
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const [opened, setOpened] = useState(!onDecline)
-  const { user, externalIdentityProvider } = useAuth()
-  const name = user?.displayName?.trim()
-  const channel = externalIdentityProvider === 'max' ? ' в MAX' : externalIdentityProvider === 'telegram' ? ' в Telegram' : ''
+  const { user } = useAuth()
+  const account = user?.displayName?.trim()
+    || (user?.email ? `${user.email[0]}…${user.email.slice(user.email.lastIndexOf('@'))}` : null)
+    || (user && user.id.length > 8 ? `без имени · …${user.id.slice(-8)}` : null)
   const accepting = useRef(false)
   const acceptButton = useRef<HTMLButtonElement>(null)
   return <main className="invitation-screen invitation-incoming" style={style}>
@@ -143,9 +144,9 @@ export function IncomingInvite({ preview, style, onAccept, onDecline }: { onDecl
     <div className="invitation-result-symbol" aria-hidden="true"><WebpIcon decorative name="family" size={40} /></div>
     <h1>Вас приглашают в семью</h1>
     <p className="invitation-incoming-summary">«{preview.family.name}» · доступ: <strong>{preview.role === 'full' ? 'Полный' : 'Просмотр'}</strong></p>
-    <p className="invitation-incoming-summary">{name
-      ? <>Ваш аккаунт{channel} — <strong><bdi>{name}</bdi></strong></>
-      : <>Перед вступлением проверьте, что выбран нужный аккаунт{channel}.</>}</p>
+    <p className="invitation-incoming-summary">{account
+      ? <>Ваш аккаунт memoLy — <strong><bdi>{account}</bdi></strong></>
+      : <>Перед вступлением проверьте, что выбран нужный аккаунт.</>}</p>
     <p className="invitation-role-explanation">{roleDescription(preview.role)}</p>
     <p className="invitation-incoming-privacy">До вступления семейные фотографии и другие закрытые материалы не показываются.</p>
     <p className="invitation-expiry">Ссылка действует до {new Date(preview.expiresAt).toLocaleString('ru-RU')}</p>

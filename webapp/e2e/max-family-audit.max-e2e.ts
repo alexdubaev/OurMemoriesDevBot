@@ -1709,7 +1709,7 @@ test('MAX full invitee can explicitly retry joining after failure', async ({ bro
   })
   await signInMax(guest, { id: ownerId + 1, first_name: 'Demo full relative' }, `invite_${rawToken}`)
   await expectInviteReady(guest)
-  await expect(guest.getByText('Ваш аккаунт в MAX — Demo full relative', { exact: true })).toBeVisible()
+  await expect(guest.getByText('Ваш аккаунт memoLy — Demo full relative', { exact: true })).toBeVisible()
   expect(attempts).toBe(0)
   expect(await guest.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await guest.getByRole('button', { name: 'Присоединиться', exact: true }).click()
