@@ -16,6 +16,16 @@ type Props = { initial: PhotoBook; close: () => void; back: RefCallback<() => vo
 
 function working(job?: PhotoBookJob | null) { return job?.state === 'queued' || job?.state === 'running' }
 
+function downloadName(title: string, kind: PhotoBookJob['kind']) {
+  const clean = title.normalize('NFC').replace(/[<>:"/\\|?*\p{Cc}\p{Bidi_Control}]+/gu, ' ')
+    .replace(/\s+/gu, ' ').replace(/^[. ]+|[. ]+$/gu, '').replace(/\.(pdf|zip)$/iu, '')
+  // Leave room for the extension, without splitting a multibyte character.
+  const { read } = new TextEncoder().encodeInto(clean, new Uint8Array(240))
+  const stem = clean.slice(0, read).replace(/[. ]+$/u, '') || 'Фотокнига'
+  const reserved = /^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[1-9¹²³]) *(?:\.|$)/iu.test(stem)
+  return (reserved ? '_' : '') + stem + (kind === 'pdf' ? '.pdf' : '.zip')
+}
+
 export function ReadBook({ initial, back, close }: Props) {
   const { api, familyName, full, timezone, host } = useLibrary()
   const [book, setBook] = useState(initial)
@@ -93,7 +103,7 @@ export function ReadBook({ initial, back, close }: Props) {
     const url = URL.createObjectURL(file)
     const link = document.createElement('a')
     link.href = url
-    link.download = result.kind === 'pdf' ? 'memoLy.pdf' : 'memoLy.zip'
+    link.download = downloadName(book.title, result.kind)
     link.click()
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
     key.current = null
