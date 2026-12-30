@@ -71,7 +71,9 @@ export function useInterruptedDraft(active: boolean) {
           if (!lock || cancelled) return
           const expires = Number(localStorage.getItem(key))
           localStorage.removeItem(key)
-          if (expires > Date.now() && key.startsWith(prefix)) setInterrupted(scope)
+          // Expiry only limits cleanup of other scopes. The OS may have killed a
+          // long-frozen editor without giving it any chance to renew this marker.
+          if (key.startsWith(prefix) && Number.isFinite(expires) && expires > 0) setInterrupted(scope)
         })
       }
     }).catch(() => { /* A missing marker must never prevent access to the feed. */ })

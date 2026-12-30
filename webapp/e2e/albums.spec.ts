@@ -1202,8 +1202,10 @@ test('an interrupted draft warns once in the same scope, never while its tab is 
   const nextDay = new Date(Date.now() + 25 * 60 * 60 * 1000)
   await page.clock.setFixedTime(nextDay)
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-  await other.clock.setFixedTime(nextDay)
+  expect(await page.evaluate(key => Number(localStorage.getItem(key)), (await markers())[0]!)).toBeGreaterThan(nextDay.getTime())
+  // A frozen tab may be killed without ever running its timer or waking again.
   await page.close()
+  await other.clock.setFixedTime(new Date(nextDay.getTime() + 25 * 60 * 60 * 1000))
   await other.reload({ waitUntil: 'domcontentloaded' })
   await expect(other.getByText(warning)).toBeVisible()
   expect(await other.evaluate(() => Object.keys(localStorage).some(key => key.startsWith('memoly:unsaved:')))).toBe(false)
