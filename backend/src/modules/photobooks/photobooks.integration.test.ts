@@ -9,7 +9,7 @@ import { createApp } from '../../app'
 import { createPrivateStorage } from '../../storage'
 import { drainTaskOutbox } from '../../outbox'
 import type { BackendRuntime } from '../../runtime'
-import { photoBookSelectionSchema } from '@web-app-demo/contracts'
+import { photoBookPlanSchema, photoBookSelectionSchema } from '@web-app-demo/contracts'
 import { childrenFixtures, type FixtureFamily } from '../../test-support/children-fixtures'
 
 const f = childrenFixtures()
@@ -20,16 +20,23 @@ const { storage } = privateStorage
 const app = createApp({ prisma: db, env: f.env, privateStorage })
 const drain = () => drainTaskOutbox({ prisma: db, privateStorage, env: f.env } as BackendRuntime)
 const binary = (url: string, token: string) => app.request(url, { headers: { Authorization: 'Bearer ' + token } })
-async function fixturePhoto() {
+async function storeOriginal(asset: { id: string; originalKey: string }) {
+  const bytes = await sharp({ create: { width: 2200, height: 2100, channels: 3, background: '#8f935b' } }).jpeg().toBuffer()
+  await db.mediaAsset.update({ where: { id: asset.id }, data: { sha256: createHash('sha256').update(bytes).digest('hex'), byteSize: bytes.length } })
+  await storage.writeObject({ key: asset.originalKey, body: new Blob([new Uint8Array(bytes)]).stream(),
+    contentLength: bytes.length, contentType: 'image/jpeg' })
+}
+async function fixturePhoto(includeSecondStory = false) {
   const family = await setup()
   const route = path(family)
   const { token } = family.owner
   const { memory, assets } = await story(family, '2026-03-08T22:00:00Z', ['photo'])
-  const bytes = await sharp({ create: { width: 2200, height: 2100, channels: 3, background: '#8f935b' } }).jpeg().toBuffer()
   const asset = assets[0]!
-  await db.mediaAsset.update({ where: { id: asset.id }, data: { sha256: createHash('sha256').update(bytes).digest('hex'), byteSize: bytes.length } })
-  await storage.writeObject({ key: asset.originalKey, body: new Blob([new Uint8Array(bytes)]).stream(),
-    contentLength: bytes.length, contentType: 'image/jpeg' })
+  await storeOriginal(asset)
+  if (includeSecondStory) {
+    const second = await story(family, '2026-03-08T23:00:00Z', ['photo'])
+    await storeOriginal(second.assets[0]!)
+  }
   const { selectionId, coverId } = (await f.request(route + '/selections', token, 'POST', feed)).body
   const book = (await f.request(route, token, 'POST', { selectionId, mode: 'all' }, randomUUID())).body
   const url = route + '/' + book.id
@@ -280,6 +287,10 @@ test('year album keeps sparse months, direct uploads, text-only opt-in, chapter 
     db.albumEntrySource.create({ data: { familyId, albumId, entryId: entries[i < 4 ? 0 : 2]!.id, sourceId: item.id,
       albumPhotoMediaId: i === 0 ? item.id : null, memoryId: i === 0 ? null : memory.id,
       sourceKind: 'private_storage', kind: 'photo', position: i < 4 ? i : 0 } })))
+  // PostgreSQL rejects duplicate links within a chapter, but the third month can reuse the same photo.
+  const duplicate = db.albumEntrySource.create({ data: { familyId, albumId, entryId: entries[0]!.id,
+    sourceId: assets[0]!.id, memoryId: memory.id, sourceKind: 'private_storage', kind: 'photo', position: 4 } })
+  await expect(Promise.resolve(duplicate)).rejects.toMatchObject({ code: 'P2002' })
   await db.albumEntry.update({ where: { id: entries[0]!.id }, data: { monthCoverSourceId: links[0]!.id } })
   await db.album.update({ where: { id: albumId }, data: { coverSourceId: links[0]!.id } })
   const source = { source: 'album', albumId }
@@ -287,6 +298,8 @@ test('year album keeps sparse months, direct uploads, text-only opt-in, chapter 
   expect(first.photoCount).toBe(5)
   expect(first.chapters.map(c => c.title)).toEqual(['Первый месяц', 'Второй месяц', 'Третий месяц'])
   expect(first.chapters[0]?.stories[0]?.text).toBeUndefined()
+  expect(first.chapters[0]?.stories).toHaveLength(2)
+  expect(first.chapters[0]?.stories[1]).toMatchObject({ text: memory.body, date: { precision: 'day', value: '2026-03-08' } })
   expect(first.chapters[0]?.stories[1]?.photos.map(p => p.id)).toEqual(links.slice(1, 4).map(l => l.id))
   expect(first.chapters[2]?.stories[0]?.photos[0]?.repeat).toBe(true)
   const created = (await f.request(route, token, 'POST', { selectionId: first.selectionId, mode: 'all', excludedIds: [first.coverId] }, randomUUID())).body
@@ -350,7 +363,7 @@ test('expired worker cannot replace the newer attempt, expired PDF regenerates a
   expect(await storage.headObject(asset.originalKey)).not.toBeNull()
 })
 
-test('downgraded author loses pending work, rejoining cannot restore old shared links or unpublished files', async () => {
+async function sharedExport() {
   const fixture = await fixturePhoto()
   const { family, route, token } = fixture
   const author = await f.member(family.id, 'full')
@@ -364,8 +377,14 @@ test('downgraded author loses pending work, rejoining cannot restore old shared 
   const shared = (await f.request(url + '/sharing', author.token, 'PUT', { editionId })).body
   const page = url + '/artifacts/' + shared.pages[0]
   expect((await binary(page, token)).status).toBe(200)
-  await f.request(url + '/jobs', author.token, 'POST', { revision: 1, kind: 'pdf' }, randomUUID())
+  const pdf = (await f.request(url + '/jobs', author.token, 'POST', { revision: 1, kind: 'pdf' }, randomUUID())).body
+  expect(pdf.state).toBe('queued')
   const where = { familyId_userId: { familyId: family.id, userId: author.id } }
+  return { fixture, route, author, token, where, page, url, editionId, jobId: pdf.jobId as string }
+}
+
+test('downgraded author loses pending work, rejoining cannot restore old shared links or unpublished files', async () => {
+  const { fixture, author, token, where, page, url, editionId } = await sharedExport()
   await db.familyMember.update({ where, data: { role: 'viewer', version: { increment: 1 } } })
   expect((await binary(page, token)).status).toBe(404)
   expect((await f.request(url, author.token)).response.status).toBe(404)
@@ -400,6 +419,7 @@ test('examples feedAll and forest views use event dates, remove video, preserve 
   await story(await setup(), '2026-11-05T07:00:00Z', ['photo'], false)
   const end = await story(family, '2026-12-31T20:59:59Z', ['photo'], false)
   await story(family, '2026-12-31T21:00:00Z', ['photo'])
+  await Promise.all([storeOriginal(early.assets[0]!), storeOriginal(forest.assets[0]!)])
   const select = async (from: string, to: string, childIds: string[] = []) =>
     photoBookSelectionSchema.parse((await f.request(route + '/selections', token, 'POST', { source: 'feed', from, to, childIds })).body)
   const first = await select('2026-08-01', '2026-12-31')
@@ -418,10 +438,18 @@ test('examples feedAll and forest views use event dates, remove video, preserve 
   const draft = (await f.request(route, token, 'POST', { selectionId: first.selectionId, mode: 'explicit', selectedIds }, randomUUID())).body
   expect(draft.content.chapters[0].stories[1]).toMatchObject({ text: body, photos: [{ id: forest.assets[0]!.id }] })
   const url = route + '/' + draft.id
+  await drain()
+  const plan = photoBookPlanSchema.parse((await f.request(url, token)).body.plan)
+  expect(plan.pages.flatMap(p => p.lines).filter(line => line.text === body)).toHaveLength(1)
+  expect(plan.pages.filter(p => p.kind === 'story').flatMap(p => p.frames.map(frame => frame.photoId))).toEqual(selectedIds)
   const subset = await f.request(url, token, 'PATCH', { expectedRevision: 1,
     choice: { selectionId: first.selectionId, mode: 'explicit', selectedIds: selectedIds.slice(0, 1) } })
   expect(subset.body.content.chapters[0].stories).toHaveLength(1)
   expect(JSON.stringify(subset.body)).not.toContain(body)
+  await drain()
+  const updated = photoBookPlanSchema.parse((await f.request(url, token)).body.plan)
+  expect(JSON.stringify(updated)).not.toContain(body)
+  expect(new Set(updated.pages.flatMap(p => p.frames.map(frame => frame.photoId)))).toEqual(new Set([early.assets[0]!.id]))
   await f.request(url, token, 'DELETE')
 })
 
@@ -559,20 +587,182 @@ test('reviewing a stale selection keeps only still permitted IDs and omits new, 
   const { token } = family.owner
   const kept = await story(family, '2026-03-08T10:00:00Z', ['photo', 'photo'])
   const lost = await story(family, '2026-03-08T11:00:00Z', ['photo'])
+  await storeOriginal(lost.assets[0]!)
   const { selectionId } = (await f.request(route + '/selections', token, 'POST', feed)).body
+  const frozen = route + '/selections/' + selectionId
+  const thumb = frozen + '/photos/' + lost.assets[0]!.id
+  expect((await binary(thumb, token)).status).toBe(200)
+  expect((await f.request(frozen, token)).body.photoCount).toBe(3)
   const created = (await f.request(route, token, 'POST', { selectionId, mode: 'all', excludedIds: [kept.assets[1]!.id] }, randomUUID())).body
   const url = route + '/' + created.id
-  await story(family, '2026-03-08T12:00:00Z', ['photo'])
-  await db.memory.update({ where: { id: lost.memory.id }, data: { status: 'deleted', deletedAt: new Date() } })
-  expect((await f.request(route + '/selections/' + selectionId, token)).response.status).toBe(409)
+  const [added] = await Promise.all([
+    story(family, '2026-03-08T12:00:00Z', ['photo']),
+    db.memory.update({ where: { id: lost.memory.id }, data: { status: 'deleted', deletedAt: new Date() } }),
+  ])
+  expect((await binary(thumb, token)).status).toBe(404)
+  expect((await f.request(frozen, token)).response.status).toBe(409)
+  expect((await f.request(route, token, 'POST', { selectionId, mode: 'all' }, randomUUID())).response.status).toBe(409)
   const reviewed = (await f.request(url, token)).body
   expect(reviewed.job.state).toBe('stale')
   expect(reviewed.content.chapters).toEqual([{ id: 'feed', stories: [{ id: 'feed:' + kept.memory.id, photos: [{ id: kept.assets[0]!.id }] }] }])
   expect(JSON.stringify(reviewed)).not.toContain(lost.assets[0]!.id)
-  const fresh = (await f.request(route + '/selections', token, 'POST', feed)).body
+  const fresh = photoBookSelectionSchema.parse((await f.request(route + '/selections', token, 'POST', feed)).body)
   expect(fresh.photoCount).toBe(3)
+  expect(fresh.chapters[0]!.stories.flatMap(s => s.photos.map(p => p.id))).toEqual([...kept.assets, ...added.assets].map(a => a.id))
   const result = await f.request(url, token, 'PATCH', { expectedRevision: 1,
     choice: { selectionId: fresh.selectionId, mode: 'explicit', selectedIds: [kept.assets[0]!.id] } })
   expect(result.body.job.state).toBe('queued')
+  await f.request(url, token, 'DELETE')
+})
+
+async function interruptExport(jobId: string, change: () => Promise<void>) {
+  const write = storage.writeObject.bind(storage)
+  let temporary: { id: string; objectKey: string } | undefined
+  storage.writeObject = async input => {
+    const result = await write(input)
+    if (input.contentType === 'application/pdf') {
+      const file = await db.photoBookArtifact.findFirstOrThrow({ where: { jobId, objectKey: input.key, ready: false } })
+      await change()
+      temporary = file
+    }
+    return result
+  }
+  try { await drain() } finally { storage.writeObject = write }
+  expect(temporary).toBeDefined()
+  // Check publication before any HTTP request can invalidate a mistakenly published result.
+  expect((await db.photoBookJob.findUniqueOrThrow({ where: { id: jobId } })).state).toBe('stale')
+  expect(await db.photoBookArtifact.count({ where: { jobId, ready: true } })).toBe(0)
+  return temporary!
+}
+
+test('removing a full author during export and readmitting them requires fresh review and explicit sharing', async () => {
+  const { fixture, route, author, token, where, page, url, editionId, jobId } = await sharedExport()
+  const file = await interruptExport(jobId, async () => {
+    await db.familyMember.update({ where, data: { revokedAt: new Date(), version: { increment: 1 } } })
+  })
+  expect((await binary(page, token)).status).toBe(404)
+  expect((await f.request(url, author.token)).response.status).toBe(404)
+  await db.familyMember.update({ where, data: { revokedAt: null, version: { increment: 1 }, membershipEpoch: { increment: 1 } } })
+  expect((await binary(page, token)).status).toBe(404)
+  expect((await binary(page, author.token)).status).toBe(404)
+  expect((await binary(url + '/artifacts/' + file.id, author.token)).status).toBe(404)
+  expect((await f.request(url, author.token)).body).toMatchObject({ job: { state: 'stale' }, pages: [], sharedEditionId: null })
+  expect((await f.request(url + '/sharing', author.token, 'PUT', { editionId })).response.status).toBe(409)
+  const { selectionId } = (await f.request(route + '/selections', author.token, 'POST', feed)).body
+  const revised = await f.request(url, author.token, 'PATCH', { expectedRevision: 1, choice: { selectionId, mode: 'all' } })
+  expect(revised.body).toMatchObject({ revision: 2, sharedEditionId: null })
+  await drain()
+  expect(await storage.headObject(file.objectKey)).toBeNull()
+  expect((await f.request(url, token)).response.status).toBe(404)
+  const edition = (await f.request(url + '/editions', author.token, 'POST', { revision: 2 })).body
+  const shared = (await f.request(url + '/sharing', author.token, 'PUT', { editionId: edition.editionId })).body
+  expect((await binary(url + '/artifacts/' + shared.pages[0], token)).status).toBe(200)
+  expect((await binary(page, token)).status).toBe(404)
+  await f.request(url, author.token, 'DELETE')
+  await f.request(fixture.url, token, 'DELETE')
+  await drain()
+})
+
+for (const change of ['photo deletion', 'caption edit'] as const) {
+  test(change + ' after the PDF write prevents publication and closes existing page links', async () => {
+    const { fixture, author, token, page, url, jobId } = await sharedExport()
+    const { memory, asset } = fixture
+    const file = await interruptExport(jobId, async () => {
+      if (change === 'photo deletion') {
+        await db.mediaAsset.update({ where: { id: asset.id }, data: { deletedAt: new Date() } })
+        // A retry takes over while the original worker has yet to publish its output.
+        const past = new Date(Date.now() - 3_600_000)
+        await db.photoBookJob.update({ where: { id: jobId }, data: { leaseUntil: past } })
+        await db.taskOutbox.updateMany({ where: { type: 'photobooks:render', dedupeKey: jobId }, data: { updatedAt: past } })
+        await drain()
+      } else {
+        await db.memory.update({ where: { id: memory.id }, data: { body: 'Новая подпись', version: { increment: 1 } } })
+      }
+    })
+    if (change === 'photo deletion') expect((await db.photoBookJob.findUniqueOrThrow({ where: { id: jobId } })).attempts).toBe(2)
+    expect((await binary(page, token)).status).toBe(404)
+    expect((await binary(page, author.token)).status).toBe(404)
+    expect((await binary(url + '/artifacts/' + file.id, author.token)).status).toBe(404)
+    expect((await f.request(url, token)).response.status).toBe(404)
+    expect((await f.request(url + '/jobs/' + jobId, author.token)).body).toMatchObject({ state: 'stale', fileId: null })
+    const reviewed = (await f.request(url, author.token)).body
+    expect(reviewed).toMatchObject({ pages: [], plan: null, sharedEditionId: null, content: { chapters: [] } })
+    expect(JSON.stringify(reviewed)).not.toContain(memory.body!)
+    await drain()
+    expect(await storage.headObject(file.objectKey)).toBeNull()
+    await f.request(url, author.token, 'DELETE')
+    await f.request(fixture.url, token, 'DELETE')
+    await drain()
+  })
+}
+
+test('removing a child tag alone changes the selection and age without editing the publication', async () => {
+  const family = await setup()
+  const route = path(family)
+  const { token } = family.owner
+  const { memory, assets } = await story(family, '2026-03-08T22:00:00Z', ['photo'])
+  const [first, second] = family.children
+  const select = async (childId: string) => photoBookSelectionSchema.parse(
+    (await f.request(route + '/selections', token, 'POST', { ...feed, childIds: [childId] })).body)
+  const original = await select(first!.id)
+  expect(original.chapters[0]!.stories[0]!.age).toBe('1 год 1 месяц')
+  const book = (await f.request(route, token, 'POST', { selectionId: original.selectionId, mode: 'all' }, randomUUID())).body
+  const url = route + '/' + book.id
+
+  const [removed, unchanged] = await db.$transaction([
+    db.memoryChildTag.deleteMany({ where: { memoryId: memory.id, childId: first!.id } }),
+    db.memory.update({ where: { id: memory.id }, data: { childTagsVersion: { increment: 1 } } }),
+  ])
+  expect(removed.count).toBe(1)
+  expect(unchanged).toMatchObject({ version: memory.version, body: memory.body, childTagsVersion: memory.childTagsVersion + 1 })
+  expect((await f.request(route + '/selections/' + original.selectionId, token)).response.status).toBe(409)
+  expect((await f.request(url, token)).body).toMatchObject({ job: { state: 'stale' }, content: { chapters: [] } })
+  expect((await select(first!.id)).photoCount).toBe(0)
+  const current = await select(second!.id)
+  expect(current.chapters[0]!.stories).toMatchObject([{ age: null, text: memory.body, photos: [{ id: assets[0]!.id }] }])
+  await f.request(url, token, 'DELETE')
+})
+
+test.each(['failed', 'pending'] as const)('a %s source original revokes the shared page, PDF and thumbnails during a read', async originalStatus => {
+  const { family, token, url, route, asset, coverId, selectionId, memory, book } = await fixturePhoto(true)
+  expect(book.content.chapters[0].stories).toHaveLength(2)
+  const viewer = await f.member(family.id, 'viewer')
+  await drain()
+  const pdf = (await f.request(url + '/jobs', token, 'POST', { revision: 1, kind: 'pdf' }, randomUUID())).body
+  await drain()
+  const job = (await f.request(url + '/jobs/' + pdf.jobId, token)).body
+  expect(job.state).toBe('ready')
+  const editionId = (await f.request(url, token)).body.editions[0].editionId
+  const shared = (await f.request(url + '/sharing', token, 'PUT', { editionId })).body
+  const page = url + '/artifacts/' + shared.pages[0]
+  const file = url + '/artifacts/' + job.fileId
+  const preview = url + '/photos/' + coverId + '?revision=1'
+  const thumb = route + '/selections/' + selectionId + '/photos/' + coverId
+  expect((await binary(page, viewer.token)).status).toBe(200)
+  for (const endpoint of [file, preview, thumb]) expect((await binary(endpoint, token)).status).toBe(200)
+
+  const read = storage.readObject.bind(storage)
+  let changed = false
+  storage.readObject = async input => {
+    const result = await read(input)
+    await db.mediaAsset.update({ where: { id: asset.id }, data: { originalStatus } })
+    changed = true
+    return result
+  }
+  let duringRead: Response
+  try { duringRead = await binary(page, viewer.token) } finally { storage.readObject = read }
+  expect(changed).toBe(true)
+  const reader = await f.request(url, viewer.token)
+  const statuses = {
+    duringRead: duringRead.status, reader: reader.response.status, page: (await binary(page, viewer.token)).status,
+    pdf: (await binary(file, token)).status, preview: (await binary(preview, token)).status, thumb: (await binary(thumb, token)).status,
+  }
+  expect(statuses).toEqual({ duringRead: 404, reader: 404, page: 404, pdf: 404, preview: 404, thumb: 404 })
+  expect(JSON.stringify(reader.body)).not.toContain(memory.body!)
+  expect(JSON.stringify(reader.body)).not.toContain(shared.title)
+  expect(JSON.stringify(reader.body)).not.toContain(asset.originalKey)
+  expect((await f.request(route, viewer.token)).body.items).toEqual([])
+  expect((await f.request(url, token)).body).toMatchObject({ job: { state: 'stale' }, pages: [], plan: null })
+  expect((await f.request(route + '/selections', token, 'POST', feed)).body.photoCount).toBe(1)
   await f.request(url, token, 'DELETE')
 })
