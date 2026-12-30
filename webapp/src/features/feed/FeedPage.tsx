@@ -50,7 +50,8 @@ import { hasPendingPrivateVideo, selectPendingPrivateVideoIds } from './pending-
 import { MemoryDeleteSpotlight } from './MemoryDeleteSpotlight'
 import { useMemorySeenObserver } from './use-memory-seen-observer'
 import { DatePeriodSheet } from './DatePeriodSheet'
-import { feedDateBoundsForTimezone, feedDatePeriodLabel, type FeedDatePeriod } from './date-period'
+import { LibraryContext, fiveMonths } from '@/features/photo-books'
+import { familyCivilDate, feedDateBoundsForTimezone, feedDatePeriodLabel, type FeedDatePeriod } from './date-period'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { mediaCardSeenReady } from './seen-visibility'
 import { VideoPlaybackControls } from './video-presentation'
@@ -155,6 +156,7 @@ export function FeedPage({
   const setDatePeriod = (period: FeedDatePeriod | null) => setDateSelection({ timezone: familyTimezone, period })
   const dateButtonRef = useRef<HTMLButtonElement | null>(null)
   const dateBounds = useMemo(() => datePeriod ? feedDateBoundsForTimezone(datePeriod, familyTimezone) : null, [datePeriod, familyTimezone])
+  const books = useContext(LibraryContext)
   const effectiveDatePeriod = dateBounds ? datePeriod : null
   const [unreadCycle, setUnreadCycle] = useState(0)
   const { theme } = useMemolyTheme()
@@ -478,6 +480,13 @@ export function FeedPage({
       <DropdownMenuContent aria-label="Меню ленты" className="cinema-feed-menu" collisionPadding={12}>
         <DropdownMenuItem onSelect={onAllFamilies}><WebpIcon decorative name="family" size={20} /><Typography as="span" variant="memoryBody">Мои семьи</Typography></DropdownMenuItem>
         <DropdownMenuItem onSelect={() => setDateSheetOpen(true)}><WebpIcon decorative name="calendar" size={20} /><Typography as="span" variant="memoryBody">Даты</Typography></DropdownMenuItem>
+        {books?.full ? <DropdownMenuItem onSelect={() => {
+          const period = dateBounds ? {
+            from: familyCivilDate(familyTimezone, new Date(dateBounds.occurredFrom)),
+            to: familyCivilDate(familyTimezone, new Date(Date.parse(dateBounds.occurredBefore) - 1)),
+          } : fiveMonths(familyTimezone)
+          books.open({ create: { source: 'feed', ...period, includeUntagged: false, childIds: composerInitialChildIds(activeChildFilter, childList) } })
+        }}><WebpIcon decorative name="photo" size={20} /><Typography as="span" variant="memoryBody">Создать книгу</Typography></DropdownMenuItem> : null}
         {onOpenSettings ? <DropdownMenuItem onSelect={onOpenSettings}><WebpIcon decorative name="gear" size={20} /><Typography as="span" variant="memoryBody">Настройки</Typography></DropdownMenuItem> : null}
       </DropdownMenuContent>
     </DropdownMenu>

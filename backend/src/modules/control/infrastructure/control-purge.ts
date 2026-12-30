@@ -2,6 +2,7 @@ import { redactIntroductionDrafts } from '../../../intro-privacy'
 import { Prisma } from '../../../generated/prisma/client'
 import type { DbClient } from '../../../db'
 import type { PrivateStorage } from '../../../storage'
+import { deletePhotoBookTasks } from '../../photobooks'
 import { mediaPurgeObjectKeys } from '../../media'
 
 type Tx = Parameters<Parameters<DbClient['$transaction']>[0]>[0]
@@ -45,6 +46,51 @@ async function enqueueStorageDeletes(tx: Tx, operationId: string, rows: Array<{ 
   await tx.controlStorageDelete.createMany({
     data: rows.map((row) => ({ operationId, ...row })), skipDuplicates: true,
   })
+}
+
+type BookScope = { familyId: string } | { authorId: string }
+
+async function captureBookKeys(tx: Tx, operationId: string, scope: BookScope, now: Date, limit: number) {
+  const predicate = 'familyId' in scope
+    ? Prisma.sql`a.family_id = ${scope.familyId}::uuid`
+    : Prisma.sql`a.author_id = ${scope.authorId}::uuid`
+  const keys = await tx.$queryRaw<{ objectKey: string }[]>(Prisma.sql`
+    SELECT a.object_key AS "objectKey" FROM photo_book_artifacts a
+      WHERE ${predicate} AND NOT EXISTS (
+        SELECT 1 FROM control_storage_deletes d WHERE d.object_key = a.object_key
+      ) ORDER BY a.id LIMIT ${limit}`)
+  if (!keys.length) return false
+  const owner = 'familyId' in scope ? scope : { userId: scope.authorId }
+  const notBefore = new Date(now.getTime() + IN_FLIGHT_AND_PUT_SAFETY_MS)
+  await enqueueStorageDeletes(tx, operationId, keys.map(({ objectKey }) => ({ objectKey, ...owner, notBefore })))
+  return true
+}
+
+async function eraseBooks(tx: Tx, scope: BookScope) {
+  // A concurrent account and family purge can share a retirement. Whichever
+  // operation owns the key must finish it before either drops the manifest.
+  const predicate = 'familyId' in scope
+    ? Prisma.sql`a.family_id = ${scope.familyId}::uuid`
+    : Prisma.sql`a.author_id = ${scope.authorId}::uuid`
+  const pending = await tx.$queryRaw(Prisma.sql`
+    SELECT a.id FROM photo_book_artifacts a WHERE ${predicate} AND NOT EXISTS (
+      SELECT 1 FROM control_storage_deletes d WHERE d.object_key = a.object_key AND d.completed_at IS NOT NULL
+    ) LIMIT 1`) as { id: string }[]
+  if (pending.length) throw new Error('book_retirement_pending')
+  const jobs = await tx.photoBookJob.findMany({ where: { version: { book: scope } }, select: { id: true } })
+  await deletePhotoBookTasks(tx, jobs.map(j => j.id))
+  const books = await tx.photoBook.findMany({ where: scope, select: { id: true } })
+  await tx.idempotencyRecord.deleteMany({ where: { operation: { in: ['photo-books:job', 'photo-books:create'] },
+    resourceId: { in: [...books, ...jobs].map(row => row.id) } } })
+  if ('authorId' in scope) {
+    await tx.$executeRaw`WITH cleared AS (
+      DELETE FROM photo_book_artifacts WHERE author_id = ${scope.authorId}::uuid RETURNING family_id, byte_size
+    ) UPDATE families f SET storage_used_bytes = f.storage_used_bytes - usage.bytes
+      FROM (SELECT family_id, SUM(byte_size)::bigint AS bytes FROM cleared GROUP BY family_id) usage
+      WHERE f.id = usage.family_id`
+  } else await tx.photoBookArtifact.deleteMany({ where: scope })
+  await tx.photoBookSelection.deleteMany({ where: scope })
+  await tx.photoBook.deleteMany({ where: scope })
 }
 
 async function startExpiredUserOperations(db: DbClient, now: Date, limit: number, deadline: number) {
@@ -104,6 +150,7 @@ async function captureFamilyKeys(db: DbClient, operation: FamilyOperation, now: 
     if (!family || family.status === 'active') return
     const current = await tx.controlFamilyDeletion.findUnique({ where: { id: operation.id } })
     if (!current || current.purgedAt || current.keysCapturedAt) return
+    if (await captureBookKeys(tx, operation.id, { familyId: operation.familyId }, now, batchSize)) return
     const assets = await tx.mediaAsset.findMany({
       where: { familyId: operation.familyId, ...(operation.purgeCursor ? { id: { gt: operation.purgeCursor } } : {}) },
       orderBy: { id: 'asc' }, take: batchSize,
@@ -241,6 +288,7 @@ async function eraseFamilyArchive(db: DbClient, operation: FamilyOperation, now:
       return
     }
     if (current.purgeStage === 'objects') {
+      await eraseBooks(tx, { familyId: operation.familyId })
       await tx.$queryRaw`SELECT set_config('app.control_content_purge_operation', ${operation.id}, true)`
       await tx.$executeRaw`DELETE FROM max_video_legacy_retention WHERE family_id = ${operation.familyId}::uuid`
       const maxVideoReferences = await tx.$queryRaw<Array<{ id: string; memory_id: string }>>`
@@ -446,6 +494,7 @@ async function captureUserAvatarKeys(db: DbClient, operation: UserOperation, now
   await db.$transaction(async (tx) => {
     await lifecycleLock(tx)
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${operation.targetUserId}::uuid FOR NO KEY UPDATE`
+    if (await captureBookKeys(tx, operation.id, { authorId: operation.targetUserId }, now, batchSize)) return
     const avatars = await tx.userAvatar.findMany({
       where: { userId: operation.targetUserId, ...(operation.purgeCursor ? { id: { gt: operation.purgeCursor } } : {}) },
       orderBy: { id: 'asc' }, take: batchSize,
@@ -492,6 +541,7 @@ async function finalizeUser(db: DbClient, operation: UserOperation, now: Date) {
       await tx.controlUserDeletion.update({ where: { id: operation.id }, data: { purgeStage: 'profile_objects' } })
       return
     }
+    await eraseBooks(tx, { authorId: operation.targetUserId })
     await tx.userAvatar.deleteMany({ where: { userId: operation.targetUserId } })
     await tx.authSession.deleteMany({ where: { userId: operation.targetUserId } })
     await tx.passwordResetToken.deleteMany({ where: { userId: operation.targetUserId } })

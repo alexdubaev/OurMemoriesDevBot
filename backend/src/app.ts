@@ -25,6 +25,7 @@ import { createAuthModule, type AuthHttpEnv } from './modules/auth'
 import { createFamiliesModule } from './modules/families'
 import { introductionRoutes, questionRoutes } from './modules/max'
 import { freeWishlistRoutes, createGiftMetadataProvider, createGiftsModule, giftPrivacyMiddleware, type GiftMetadataProvider } from './modules/gifts'
+import { photoBookRoutes } from './modules/photobooks'
 import { createAlbumsModule } from './modules/albums'
 import { commentPrivacyMiddleware, createMediaMemoryCatalog, createMemoriesModule } from './modules/memories'
 import { createMediaModule, type MaxVideoPlayback } from './modules/media'
@@ -256,6 +257,8 @@ export function createApp({
     app.route('/api/v1', introductionRoutes(prisma, families.access, auth.requireAuth, auth.requireAdmin, productOrigin, storage.storage, clientKey))
   }
   app.route('/api/v1', albums.routes)
+  app.route('/api/v1', photoBookRoutes({ db: prisma, storage: storage.storage, requireAuth: auth.requireAuth,
+    idempotencyExecutor, idempotencySecret: env.JWT_SECRET }))
   app.route('/api/users', users.userRoutes)
   app.route('/api/v1', users.v1UserRoutes)
   app.route('/api/admin', users.adminRoutes)

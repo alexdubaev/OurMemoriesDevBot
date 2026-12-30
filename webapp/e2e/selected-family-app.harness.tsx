@@ -13,6 +13,7 @@ import { ApiRequestError, type AuthenticatedTransport } from '@/platform/api'
 import { giftsQueryKeys } from '@/features/gifts/queries'
 import { astryxGiftCover } from '@/components/astryx-icon-manifest'
 import { memolyV4ReferenceImages } from './fixtures/memoly-v4-reference-images'
+import { bookFixture } from './fixtures/photo-books'
 import { albumFixture } from './fixtures/albums'
 import type { HttpRequestOptions } from '../src/platform/api/http-client'
 
@@ -33,6 +34,7 @@ let currentGift: GiftDto = giftFixture
 const parties = new Map<string, Extract<GiftEventAction, { action: 'save' }>>()
 const createdGifts: GiftDto[] = []
 const giftEvidence = { shareBodies: [] as Array<Record<string, unknown>>, metadataRequests: [] as Array<{ familyId: string; url: string }>, uploadReservations: [] as Array<{ purpose: string; contentType: string; byteSize: number; uploadId: string; assetId: string }>, uploadBytes: [] as Array<{ size: number; type: string; name: string }>, finalizedUploads: [] as string[], createBodies: [] as Array<Record<string, unknown>>, updateBodies: [] as Array<Record<string, unknown>> }
+const books = params.has('books') ? bookFixture(params) : null
 const albums = params.has('albums') ? albumFixture(familyId, childId, userId, params) : null
 // Opt in only on the local demo server with native MP4 range responses.
 const videoDemo = params.has('cinemaDemo') && params.get('cinemaVideos')
@@ -102,7 +104,7 @@ const members = [member]
 const home = {
   version: 1, ownFamilyId: familyId, ownFamilyStatus: 'active', canCreateOwnFamily: false,
   items: [
-    { familyId, name: family.name, displaySubtitle: child.name, childAvatarMediaId: avatarMediaId, childAvatarCrop: null, isOwner: true, role: 'full', setupStatus: 'ready', capabilities: { canCreateInvite: true, canManageMembers: true, canEditChild: true, canPublishNote: true, canPublishPhoto: true, canPublishVoice: true, canPublishVideo: false, canUploadChildAvatar: true }, unreadCount: null, unreadState: 'not_enabled', membershipEpoch: 1 },
+    { familyId, name: family.name, displaySubtitle: child.name, childAvatarMediaId: avatarMediaId, childAvatarCrop: null, isOwner: true, role: 'full', setupStatus: 'ready', capabilities: { canCreateInvite: true, canManageMembers: true, canEditChild: true, canPublishNote: true, canPublishPhoto: true, canPublishVoice: true, canPublishVideo: false, canUploadChildAvatar: true }, unreadCount: params.has('bookUnread') ? 3 : null, unreadState: params.has('bookUnread') ? 'ready' : 'not_enabled', membershipEpoch: 1 },
     { familyId: secondFamilyId, name: secondFamily.name, displaySubtitle: secondChild.name, childAvatarMediaId: secondAvatarMediaId, childAvatarCrop: null, isOwner: true, role: 'full', setupStatus: 'ready', capabilities: { canCreateInvite: true, canManageMembers: true, canEditChild: true, canPublishNote: true, canPublishPhoto: true, canPublishVoice: true, canPublishVideo: false, canUploadChildAvatar: true }, unreadCount: null, unreadState: 'not_enabled', membershipEpoch: 1 },
   ],
   nextCursor: null,
@@ -233,6 +235,7 @@ function previewDiscussion(path: string, options?: HttpRequestOptions) {
 
 const transport = {
   request: async (path: string, schema: { parse: (value: unknown) => unknown }, options?: HttpRequestOptions) => {
+    if (path.includes('/photo-books')) return books ? schema.parse(await books.request(path, options)) : schema.parse({ items: [] })
     const preview = previewDiscussion(path, options)
     if (preview) return schema.parse(preview)
     if (albums) {
@@ -348,6 +351,7 @@ const transport = {
     throw new Error(`Unexpected synthetic API request: ${path}`)
   },
   raw: async (path: string) => {
+    if (books && path.includes('/photo-books')) return books.raw(path)
     rawPaths.push(path)
     const poster = videoPosters.get(path)
     if (poster) return videoPoster(poster)

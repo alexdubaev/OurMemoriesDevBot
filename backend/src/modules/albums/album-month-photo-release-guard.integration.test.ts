@@ -9,6 +9,8 @@ import { requireIntegrationDatabaseUrl } from '../../test-support/integration-da
 const root = resolve(import.meta.dir, '../../../..')
 const baseline = 'a18469ab8a54464d491659d849fcf286973fa9e4'
 const approved = '29a4b9bc2e0ba3ab8365e51f14f09706d6537407'
+const production = 'f826daf3bf1ce594cae86d95a7f48e609addc50c'
+const photoBooksMigration = '20261230121500_photo_books:b308d75a43ea014c2458562ef4764a119bea7fa21c46da1ba3551aa1937185a5:cd8fd99b77c81af8b88f32c2f3e9cf2c54ed86952ac3604e6ddee4495c5fadd9'
 // The two reviewed additions form one release. A 71-file candidate is never deployable.
 const eventMigrations = [
   '20261228120000_gift_events:c11e0bffb13e3b2b842589e8673a7f3bef31ed1a9cdc45e867d59902b6dc0d75:4cb54e86ffb91b1cd61ab3e2608e7a7ddc38d18ae74cef121071cd5f068bcc00',
@@ -45,14 +47,18 @@ test('S3 photo guard keeps legacy catalogs and limits the 72-file release to 68 
   }
   try {
     expect(paths(baseline)).toHaveLength(65); expect(paths(approved)).toHaveLength(70)
+    const productionCatalog = catalog(production)
+    expect(paths(production)).toHaveLength(72)
+    expect(productionCatalog.split('\n')).toEqual([...newCatalog.split('\n'), ...eventMigrations])
     const candidate = catalog(current).split('\n')
     expect(paths(current)).toEqual([
-      ...paths(approved),
-      ...eventMigrations.map(line => `backend/prisma/migrations/${line.split(':')[0]}/migration.sql`),
+      ...paths(production),
+      `backend/prisma/migrations/${photoBooksMigration.split(':')[0]}/migration.sql`,
     ])
-    expect(candidate).toHaveLength(72)
-    expect(candidate).toEqual([...newCatalog.split('\n'), ...eventMigrations])
-    const release = candidate.join('\n')
+    expect(candidate).toHaveLength(73)
+    expect(candidate).toEqual([...productionCatalog.split('\n'), photoBooksMigration])
+    const release = productionCatalog
+    const photoBooksRelease = candidate.join('\n')
     expect(paths(current)[65]!.split('/').at(-2)).toBe(migrationName)
     await db.query('CREATE TABLE _prisma_migrations (id varchar(36) PRIMARY KEY, checksum varchar(64) NOT NULL, finished_at timestamptz, migration_name varchar(255) NOT NULL, logs text, rolled_back_at timestamptz, started_at timestamptz NOT NULL DEFAULT now(), applied_steps_count integer NOT NULL DEFAULT 0)')
     for (let i = 0; i < 65; i++) await apply(baseline, i)
@@ -76,6 +82,7 @@ test('S3 photo guard keeps legacy catalogs and limits the 72-file release to 68 
     check('complete', sharesCatalog, true)
     check('pre-sql', release, true)
     check('complete', release, false)
+    check('pre-sql', photoBooksRelease, false); check('complete', photoBooksRelease, false)
     await db.query('ALTER TABLE gifts ADD COLUMN priority text')
     check('pre-sql', release, false)
     await db.query('ALTER TABLE gifts DROP COLUMN priority')
@@ -251,6 +258,19 @@ test('S3 photo guard keeps legacy catalogs and limits the 72-file release to 68 
     }
     check('complete', release + '\n20990101000000_other:' + '0'.repeat(64) + ':' + '1'.repeat(64), false)
     check('complete', release, true)
-    console.log(`S3 photo release guard: ${cases} real PostgreSQL assertions across legacy and 68-to-72 states`)
+    check('pre-sql', photoBooksRelease, false); check('complete', photoBooksRelease, false)
+    await apply(current, 72)
+    const { rows: applied } = await db.query('SELECT migration_name, checksum FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name')
+    expect(applied).toHaveLength(73)
+    for (const [i, row] of applied.entries()) {
+      const [name, lf, crlf] = candidate[i]!.split(':')
+      expect(row.migration_name).toBe(name)
+      expect([lf, crlf]).toContain(row.checksum)
+    }
+    for (const phase of ['pre-sql', 'complete']) {
+      check(phase, photoBooksRelease, false)
+      check(phase, release, false)
+    }
+    console.log(`S3 photo release guard: ${cases} real PostgreSQL assertions across legacy and 68-to-73 states`)
   } finally { await db.end(); await admin.query(`DROP DATABASE "${name}" WITH (FORCE)`); await admin.end() }
 }, 300_000)

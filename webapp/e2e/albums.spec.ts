@@ -3,6 +3,7 @@ import { appendFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { deflateSync } from 'node:zlib'
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { registerPhotoBookScenarios } from './helpers/photo-books'
 import { createPrisma } from '../../backend/src/db'
 import { allocatePublicationOrdinal, lockPublicationFamily } from '../../backend/src/modules/memories/infrastructure/publication-boundary'
 
@@ -1599,3 +1600,5 @@ async function uploadAvatar(page: Page, headers: Record<string, string>, familyI
   const finalized = await page.request.post(`/api/v1/families/${familyId}/uploads/${ticket.upload.uploadId}/finalize`, { headers }); expect(finalized.status()).toBe(200)
   return ticket.assetId as string
 }
+
+registerPhotoBookScenarios({ signedInitData, solidPng, uploadAvatar })

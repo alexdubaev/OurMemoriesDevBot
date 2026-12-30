@@ -1,0 +1,156 @@
+import {
+  createPhotoBookRequestSchema, createPhotoBookJobRequestSchema, photoBookContentSchema, photoBookSourceSchema,
+  photoBookSharingRequestSchema, updatePhotoBookRequestSchema, type PhotoBookAuthor,
+} from '@web-app-demo/contracts'
+import { ApiRequestError } from '@/platform/api'
+import type { HttpRequestOptions } from '../../src/platform/api/http-client'
+import { memolyV4ReferenceImages } from './memoly-v4-reference-images'
+import { previewPlan } from '../../src/features/photo-books/preview'
+
+// Optional local visual walkthrough uses the renderer's JPEGs. CI does not need generated files.
+export function bookFixture(params: URLSearchParams) {
+  const visual = params.has('forest')
+  const viewer = params.has('viewer')
+  const editionId = crypto.randomUUID()
+  let revoked = false
+  if (viewer) Object.assign(window, { __revokeBook: () => { revoked = true } })
+  const prefix = '/e2e/.artifacts/'
+  const ids = ['forest-1', 'forest-2', 'forest-3']
+  const content = photoBookContentSchema.parse({
+    title: 'Осенняя прогулка', settings: { age: true }, coverId: ids[0],
+    chapters: [{ id: 'one', stories: [{ id: 'walk', date: { precision: 'day', value: '2026-09-15' },
+      age: '2 года 8 месяцев', text: 'Вот это мы сегодня были в лесу', photos: ids.map(id => ({ id })) }] }],
+  })
+  const books = new Map<string, PhotoBookAuthor>()
+  if (params.has('editTargets')) {
+    content.chapters[0]!.title = 'Первый месяц'
+    content.chapters[0]!.stories[0]!.photos[0]!.caption = 'В шапочке'
+  }
+  const pages = Array.from({ length: 5 }, () => crypto.randomUUID() as string)
+  const source = photoBookSourceSchema.parse({ source: 'feed', from: '2026-08-01', to: '2026-12-17' })
+  const base: PhotoBookAuthor = {
+    id: crypto.randomUUID(), role: 'author', title: content.title, source, revision: 1, content, sharedEditionId: null,
+    pages, plan: null, editions: [], lastPage: 0, job: null,
+  }
+  if (params.has('symbol')) {
+    content.chapters[0]!.stories[0]!.text += ' 🦄'
+    const plan = previewPlan(content, null, new Map())!
+    const page = plan.pages.find(p => p.lines.some(line => line.role === 'story'))!.number
+    plan.warnings = [{ page, code: 'unsupported', symbol: '🦄' }]
+    base.plan = plan
+    base.pages = pages.slice(0, plan.pages.length)
+    base.warnings = plan.warnings
+  }
+  if (params.has('volumes')) {
+    const id = crypto.randomUUID()
+    books.set(id, { ...base, id, pages: [], content: { ...content, edits: {
+      title: 'Вместе', coverId: ids[2], photos: [{ id: ids[0]!, caption: 'Прогулка' }, { id: ids[2]!, scale: .65 }],
+    } }, job: {
+      jobId: crypto.randomUUID(), kind: 'preview', revision: 1, state: 'failed',
+      error: 'too_large', actions: ['check'], fileId: null, processed: 3, total: 3,
+    }, volumes: [
+      { photoIds: ids.slice(0, 2), storyIds: ['walk'], chapterIds: ['one'], pageCount: 2 },
+      { photoIds: ids.slice(2), storyIds: ['walk'], chapterIds: ['one'], pageCount: 2 },
+    ] })
+  }
+  for (let i = 0; i < Number(params.get('books')); i++) {
+    const id = crypto.randomUUID()
+    books.set(id, { ...base, id, title: params.has('distinct') ? `Книга ${i + 1}` : base.title })
+  }
+  let fail = params.has('failSave')
+  let conflict = params.has('conflict')
+  let sourceConflict = params.has('sourceConflict')
+  let volumeAttempts = 0
+  let refreshed = false
+  let firstAlbum: string | undefined
+  const pdf = crypto.randomUUID()
+  const print = crypto.randomUUID()
+  const events: unknown[] = []
+  Object.assign(window, { __bookEvents: events })
+  return {
+    async request(path: string, options?: HttpRequestOptions) {
+      const method = options?.method ?? 'GET'
+      if (method !== 'GET' && !new Headers(options?.headers).get('Idempotency-Key')) throw new Error('Missing idempotency key')
+      const body = options?.body
+      events.push({ method, body, path })
+      const route = path.split('/photo-books')[1]!.split('?')[0]!
+      if (route === '/selections') {
+        const source = photoBookSourceSchema.parse(body)
+        const filter = source.source === 'feed' && source.from === '2026-09-16'
+        if (source.source === 'album') firstAlbum ??= source.albumId
+        const selected = refreshed ? ['forest-2', 'forest-3', 'forest-4'] :
+          source.source === 'album' && firstAlbum !== source.albumId ? ['other-1', 'other-2'] :
+          filter ? ['forest-3'] : ids
+        const chapters = [{ ...content.chapters[0]!, stories: [{ ...content.chapters[0]!.stories[0]!, photos: selected.map(id => ({ id })) }] }]
+        return {
+          selectionId: crypto.randomUUID(), source, timezone: 'Europe/Moscow',
+          expiresAt: '2027-01-01T00:00:00Z', title: content.title, coverId: selected[0], chapters,
+          photoCount: selected.length, storyCount: 1, nextCursor: null,
+        }
+      }
+      if (!route && method === 'POST') {
+        const choice = createPhotoBookRequestSchema.parse(body)
+        if (params.has('volumeConflict') && choice.mode === 'explicit' && ++volumeAttempts === 2) {
+          refreshed = true
+          throw new ApiRequestError(409, 'CONFLICT', 'Некоторые фото больше недоступны. Проверьте книгу')
+        }
+        if (sourceConflict) {
+          sourceConflict = false; refreshed = true
+          throw new ApiRequestError(409, 'CONFLICT', 'Некоторые фото больше недоступны. Проверьте книгу')
+        }
+        const id = crypto.randomUUID()
+        books.set(id, { ...base, id })
+        return books.get(id)
+      }
+      if (!route) return { items: revoked ? [] : [...books.values()].map(({ id, title }) => ({
+        id, title, state: 'ready', role: viewer ? 'reader' : 'author', coverFileId: pages[0],
+      })) }
+      const [, id, action] = route.split('/')
+      const book = books.get(id!)!
+      if (revoked) throw new ApiRequestError(404, 'NOT_FOUND', 'Нет книги')
+      if (viewer) return { id, title: book.title, pages, role: 'reader', editionId,
+        pageText: [book.title, book.title, '', 'Вот это мы сегодня были в лесу', ''] }
+      if (method === 'DELETE') { books.delete(book.id); return { deletedId: book.id } }
+      if (method === 'PATCH') {
+        const { expectedRevision, edits, theme, settings, lastPage } = updatePhotoBookRequestSchema.parse(body)
+        if (lastPage !== undefined) book.lastPage = lastPage
+        if (edits || settings || theme) {
+          if (fail) { fail = false; throw new Error('Synthetic offline') }
+          if (conflict) { conflict = false; book.revision++; book.content = { ...content, edits: { title: 'Прогулка с бабушкой' } } }
+          if (expectedRevision !== book.revision) throw new ApiRequestError(409, 'CONFLICT', 'Изменено')
+          book.content = { ...book.content, edits: edits ?? {}, theme: theme ?? content.theme, settings: settings ?? content.settings }
+          book.revision++
+          if (params.has('editTargets')) {
+            book.pages = []
+            book.plan = null
+            book.job = { jobId: crypto.randomUUID(), kind: 'preview', revision: book.revision, state: 'queued',
+              error: null, actions: ['cancel'], fileId: null, processed: 0, total: 3 }
+          }
+        }
+      }
+      if (action === 'editions') {
+        const edition = { revision: book.revision, editionId: crypto.randomUUID(), createdAt: new Date().toISOString() }
+        book.editions = [...book.editions, edition]
+        return edition
+      }
+      if (action === 'sharing') book.sharedEditionId = photoBookSharingRequestSchema.parse(body).editionId
+      if (action === 'jobs') {
+        const { kind, revision } = createPhotoBookJobRequestSchema.parse(body)
+        return { jobId: crypto.randomUUID(), kind, revision, state: 'ready', fileId: kind === 'pdf' ? pdf : print,
+          total: 3, processed: 3, error: null, actions: ['download'] }
+      }
+      if (visual && !book.plan) book.plan = await (await fetch(prefix + 'forest.json')).json()
+      return book
+    },
+    async raw(path: string) {
+      const id = path.split('?')[0]!.split('/').at(-1)!
+      const file = id === pdf ? 'forest.pdf' : id === print ? 'forest.zip' :
+        pages.includes(id) ? 'page-' + pages.indexOf(id) + '.jpg' :
+          ids.includes(id) || id === 'forest-4' || /^other-[12]$/.test(id) ? id + '.png' : ''
+      if (!file) throw new ApiRequestError(404, 'NOT_FOUND', 'Нет файла')
+      if (visual) return fetch(prefix + file)
+      if (id === pdf) return new Response('synthetic file', { headers: { 'Content-Type': 'application/pdf' } })
+      return fetch(memolyV4ReferenceImages['park-autumn'].dataUrl)
+    },
+  }
+}

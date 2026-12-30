@@ -1,0 +1,601 @@
+import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { expect, test, type Page } from '@playwright/test'
+import { assertE2eDatabaseConfiguration } from '../env'
+import { registerVolumeRegression } from './photo-book-volumes'
+type AlbumFixtures = {
+  signedInitData: () => string
+  solidPng: (r: number, g: number, b: number, width: number, height: number) => Buffer
+  uploadAvatar: (page: Page, headers: Record<string, string>, familyId: string) => Promise<string>
+}
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const story = 'Вот это мы сегодня были в лесу'
+
+// The verification server intentionally has no scheduler. Run the same one-shot
+// job as the production worker with only the test DB and the E2E storage root.
+function drain() {
+  const database = process.env.TEST_DATABASE_URL
+  if (!database || database !== process.env.DATABASE_URL) {
+    throw new Error('Photo books require a dedicated loopback test database')
+  }
+  assertE2eDatabaseConfiguration(database, database, true)
+  const webapp = fileURLToPath(new URL('../../', import.meta.url))
+  execFileSync('bun', ['--no-env-file', 'src/cron.ts', 'outbox:drain'], {
+    cwd: resolve(webapp, '../backend'), timeout: 90_000, windowsHide: true,
+    env: {
+      PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP, TMP: process.env.TMP,
+      NODE_ENV: 'test', DATABASE_URL: database, TEST_DATABASE_URL: database, JWT_SECRET: randomUUID(),
+      PRIVATE_STORAGE_DRIVER: 'filesystem', PRIVATE_STORAGE_LOCAL_ROOT: resolve(webapp, 'e2e/.artifacts/storage'),
+    },
+  })
+}
+
+async function reopen(page: Page) {
+  await page.reload()
+  await enterFamily(page)
+}
+
+async function enterFamily(page: Page) {
+  const nav = page.getByTestId('bottom-navigation')
+  const family = page.locator('.family-hub-card')
+  await expect(nav.or(family).first()).toBeVisible()
+  if (await family.isVisible()) await family.click()
+  await expect(nav).toBeVisible()
+}
+
+async function hostShell(page: Page, host: 'max' | 'telegram', initData: string) {
+  await page.addInitScript(({ host, initData }) => {
+    const handlers = new Set<() => void>()
+    const BackButton = {
+      show() {}, hide() {},
+      onClick(handler: () => void) { handlers.add(handler) },
+      offClick(handler: () => void) { handlers.delete(handler) },
+    }
+    Object.assign(window, { __bookBack: () => [...handlers].at(-1)?.() })
+    const app = { initData, version: '8.0', platform: 'android', ready() {}, BackButton }
+    if (host === 'max') Object.defineProperty(window, 'WebApp', { configurable: true, value: app })
+    else Object.defineProperty(window, 'Telegram', { configurable: true, value: { WebApp: app } })
+  }, { host, initData })
+}
+
+async function hostBack(page: Page, title: string) {
+  await page.evaluate(() => (window as unknown as { __bookBack: () => void }).__bookBack())
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(button(page, title)).toHaveCount(1)
+}
+
+async function seed(page: Page, fixtures: AlbumFixtures, feed: boolean) {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await hostShell(page, 'max', fixtures.signedInitData())
+  const exchange = page.waitForResponse(r => r.url().endsWith('/api/v1/auth/max') && r.request().method() === 'POST')
+  await page.goto('/')
+  const { accessToken } = await (await exchange).json() as { accessToken: string }
+  const headers = { Authorization: `Bearer ${accessToken}` }
+  await button(page, 'Продолжить').click()
+  const created = page.waitForResponse(r => r.url().endsWith('/api/v1/families') && r.request().method() === 'POST')
+  await page.getByRole('button', { name: /Создать свою семью/ }).click()
+  const { family: { id } } = await (await created).json() as { family: { id: string } }
+  await expect(page.getByTestId('bottom-navigation')).toBeVisible()
+  const root = `/api/v1/families/${id}`
+  const avatarMediaId = await fixtures.uploadAvatar(page, headers, id)
+  const profile = await page.request.put(root + '/child', { headers, data: {
+    name: 'Алиса', birthDate: '2024-01-01', sex: 'girl', avatarMediaId,
+    avatarCrop: { x: 0, y: 0, width: 1, height: 1 }, expectedVersion: null,
+  } })
+  expect(profile.status()).toBe(200)
+  const images = [fixtures.solidPng(48, 113, 79, 1200, 900), fixtures.solidPng(148, 88, 52, 900, 1200), fixtures.solidPng(225, 175, 101, 1000, 1000)]
+  if (feed) {
+    const { children } = await (await page.request.get(root, { headers: { ...headers, 'X-Memoly-Children': '1' } })).json()
+    const mediaIds: string[] = []
+    for (const data of images) {
+      const reserve = await page.request.post(root + '/uploads', { headers, data: {
+        purpose: 'memory', kind: 'photo', contentType: 'image/png', byteSize: data.byteLength,
+      } })
+      expect(reserve.status()).toBe(201)
+      const { upload, assetId } = await reserve.json()
+      expect((await page.request.put(upload.url, { headers: upload.headers, data })).status()).toBe(200)
+      expect((await page.request.post(root + '/uploads/' + upload.uploadId + '/finalize', { headers })).status()).toBe(200)
+      mediaIds.push(assetId)
+    }
+    const memory = await page.request.post(root + '/memories', {
+      headers: { ...headers, 'Idempotency-Key': randomUUID(), 'X-Memoly-Children': '1' },
+      data: { kind: 'photo', childIds: [children[0].id], mediaIds, body: story, occurredAt: new Date().toISOString() },
+    })
+    expect(memory.status()).toBe(201)
+  }
+  drain()
+  await reopen(page)
+  return images
+}
+
+async function build(page: Page, source: 'feed' | 'album') {
+  await expect(button(page, 'Изменить выбор фотографий').locator('img')).toHaveCount(3)
+  const pending = page.waitForResponse(r => r.url().endsWith('/photo-books') && r.request().method() === 'POST')
+  await button(page, 'Собрать книгу').click()
+  const response = await pending
+  expect(response.status()).toBe(201)
+  const book = await response.json()
+  expect(book.source.source).toBe(source)
+  expect(book.content.theme).toBe('minimal')
+  expect(book.job).toMatchObject({ kind: 'preview', state: 'queued', total: 3 })
+  await expect(page.getByText('Собираем книгу…')).toBeVisible()
+  if (source === 'album') {
+    // The preview must finish even after the tab is reloaded.
+    await reopen(page)
+    await button(page, 'Альбомы').click()
+    await page.getByRole('tab', { name: 'Фотокниги' }).click()
+    await expect(button(page, book.title)).toHaveCount(1)
+    drain()
+    await expect(button(page, book.title).locator('img')).toBeVisible({ timeout: 30_000 })
+    await button(page, book.title).click()
+  } else drain()
+  await expect(button(page, 'Скачать PDF')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('dialog').getByRole('img')).toBeVisible()
+  return book.title as string
+}
+
+async function download(page: Page, title: string, file: string, cached = false) {
+  const response = page.waitForResponse(r => r.url().endsWith('/jobs') && r.request().method() === 'POST')
+  const artifact = page.waitForResponse(r => r.url().includes('/artifacts/') && r.headers()['content-type'] === 'application/pdf')
+  const saved = page.waitForEvent('download', { timeout: 60_000 })
+  await button(page, 'Скачать PDF').click()
+  const job = await (await response).json()
+  expect(job).toMatchObject({ kind: 'pdf', state: cached ? 'ready' : 'queued' })
+  if (!cached) drain()
+  expect((await artifact).headers()['cache-control']).toContain('no-store')
+  const pdf = await saved
+  expect(pdf.suggestedFilename()).toBe(title.replace(/\.$/, '') + '.pdf')
+  expect(await pdf.failure()).toBeNull()
+  await pdf.saveAs(file)
+  const bytes = readFileSync(file)
+  expect(bytes.subarray(0, 5).toString()).toBe('%PDF-')
+  expect(bytes.subarray(-24).toString()).toContain('%%EOF')
+  const raw = bytes.toString('latin1')
+  expect(raw.includes('Exif\0\0') || /\/api\/v1\/|\/EmbeddedFiles|\/JavaScript/.test(raw)).toBe(false)
+  await expect(button(page, 'Скачать PDF')).toBeEnabled()
+  return bytes
+}
+
+function liveScenarios(fixtures: AlbumFixtures) {
+  test('live feed builds a five-month book and downloads the new PDF after editing', async ({ page }, info) => {
+    test.setTimeout(180_000)
+    await seed(page, fixtures, true)
+    await button(page, 'Лента').click()
+    await expect(page.getByText(story, { exact: true }).first()).toBeVisible()
+    await button(page, 'Меню memoLy').click()
+    await page.getByRole('menuitem', { name: 'Создать книгу' }).click()
+    await button(page, '5 месяцев').click()
+    const title = await build(page, 'feed')
+    const image = page.getByRole('dialog').getByRole('img')
+    const captions: string[] = []
+    for (let i = 0; i < 5; i++) {
+      if (i) await button(page, 'Следующая страница').click()
+      if (i) await expect(image).toHaveAttribute('alt', new RegExp('^Страница ' + i))
+      else await expect(image).toHaveAttribute('alt', title)
+      captions.push(await image.getAttribute('alt') ?? '')
+    }
+    await expect(button(page, 'Следующая страница')).toBeDisabled()
+    expect(captions.filter(text => text.includes(story))).toHaveLength(1)
+    const original = await download(page, title, info.outputPath('feed.pdf'))
+    const second = await download(page, title, info.outputPath('repeat.pdf'), true)
+    expect(original.equals(second)).toBe(true)
+    await button(page, 'Меню книги').click()
+    await button(page, 'Показать семье').click()
+    const sharing = page.waitForResponse(r => r.url().endsWith('/sharing') && r.request().method() === 'PUT')
+    await button(page, 'Показать семье').click()
+    const { sharedEditionId } = await (await sharing).json()
+    expect(sharedEditionId).toBeTruthy()
+    await button(page, 'Меню книги').click()
+    await button(page, 'Подготовить к печати').click()
+    await expect(page.getByText(/^Пробный макет/)).toBeVisible()
+    await expect(page.getByText(/будет пустая страница для печати/)).toBeVisible()
+    const back = page.getByRole('img', { name: 'Задняя обложка' })
+    const front = page.getByRole('img', { name: 'Передняя обложка' })
+    await expect(back).toBeVisible()
+    await expect(front).toBeVisible()
+    const first = (await back.boundingBox())!
+    const last = (await front.boundingBox())!
+    expect((last.x - first.x - first.width) / first.width).toBeCloseTo(8 / 200, 2)
+    await button(page, 'Назад').click()
+    await button(page, 'Изменить').click()
+    await button(page, 'Оформление').click()
+    await expect(button(page, 'Минимализм')).toHaveAttribute('aria-pressed', 'true')
+    await expect(button(page, 'Семейная классика')).toHaveAttribute('aria-pressed', 'false')
+    await button(page, 'Подписи').click()
+    const text = page.getByRole('checkbox', { name: 'Текст', exact: true })
+    await button(page, 'Предыдущая страница').click()
+    await expect(image).toHaveAttribute('alt', /Вот это мы сегодня были в лесу/)
+    for (const checked of [false, true]) {
+      const save = page.waitForResponse(r => r.url().includes('/photo-books/') && r.request().method() === 'PATCH')
+      await text.setChecked(checked)
+      await expect(page.getByRole('checkbox', { name: 'Даты', exact: true })).toBeChecked()
+      expect((await save).status()).toBe(200)
+      const live = page.locator('.book-draft')
+      await expect(live).toBeVisible()
+      await expect(live).toContainText('года')
+      expect((await live.textContent())?.includes(story)).toBe(checked)
+      drain()
+      await expect(image).toHaveAttribute('alt', /года/)
+      expect((await image.getAttribute('alt'))?.includes(story)).toBe(checked)
+    }
+    await button(page, 'Фото').click()
+    await button(page, 'Фото 1').click()
+    const changed = page.waitForResponse(r => r.url().includes('/photo-books/') && r.request().method() === 'PATCH')
+    await page.getByRole('textbox', { name: 'Подпись к фото', exact: true }).fill('Лес после дождя')
+    const revision = await changed
+    expect(revision.status()).toBe(200)
+    expect(await revision.json()).toMatchObject({ sharedEditionId, job: { state: 'queued' } })
+    await expect(page.locator('.book-draft')).toContainText('Лес после дождя')
+    await expect(page.locator('.book-draft img')).toBeVisible()
+    drain()
+    await expect(image).toHaveAttribute('alt', /Лес после дождя/, { timeout: 30_000 })
+    await button(page, 'Готово').click()
+    await expect(button(page, 'Скачать PDF')).toBeVisible()
+    const updated = await download(page, title, info.outputPath('edited.pdf'))
+    expect(updated.equals(original)).toBe(false)
+    await button(page, 'Назад').click()
+    await expect(page.getByText(story, { exact: true }).first()).toBeVisible()
+    await button(page, 'Альбомы').click()
+    await page.getByRole('tab', { name: 'Фотокниги' }).click()
+    await expect(button(page, title)).toHaveCount(1)
+  })
+
+  test('live First Year builds a book from a filled month and downloads the PDF', async ({ page }, info) => {
+    test.setTimeout(180_000)
+    const images = await seed(page, fixtures, false)
+    await button(page, 'Альбомы').click()
+    await page.locator('.albums-heading').getByRole('button', { name: 'Создать альбом' }).click()
+    await page.getByRole('button', { name: /Первый год/ }).click()
+    await page.getByLabel('Название альбома').fill('Первый год Алисы')
+    await button(page, 'Создать').click()
+    await button(page, 'Нам 1 месяц').click()
+    await button(page, 'Добавить фотографии').click()
+    await button(page, 'С устройства').click()
+    await page.getByLabel('Выбрать фотографии с устройства').setInputFiles(images.map((buffer, i) => ({
+      name: `memory-${i}.png`, mimeType: 'image/png', buffer,
+    })))
+    await button(page, 'Вернуться к месяцу').click({ timeout: 90_000 })
+    await expect(page.locator('[data-month-photo]')).toHaveCount(3)
+    await button(page, '‹ Назад').click()
+    await page.getByLabel('Меню альбома', { exact: true }).click()
+    await button(page, 'Создать книгу').click()
+    const title = await build(page, 'album')
+    expect(title).toBe('Первый год Алисы')
+    const pdf = await download(page, title, info.outputPath('first-year.pdf'))
+    await hostBack(page, title)
+
+    // As in the MAX family audit, keep the already authenticated test session.
+    // The Telegram shell supplies host capabilities only. No provider exchange.
+    const context = page.context()
+    await page.close()
+    for (const host of ['telegram', 'browser'] as const) {
+      const surface = await context.newPage()
+      await surface.setViewportSize({ width: 390, height: 844 })
+      let exchanges = 0
+      surface.on('request', request => { if (request.url().endsWith('/api/v1/auth/telegram')) exchanges++ })
+      if (host === 'telegram') await hostShell(surface, 'telegram', 'synthetic-host-surface-not-used-for-auth')
+      await surface.goto('/')
+      await enterFamily(surface)
+      await button(surface, 'Альбомы').click()
+      await surface.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(surface, title).click()
+      await expect(button(surface, 'Скачать PDF')).toBeVisible()
+      const copy = await download(surface, title, info.outputPath(host + '.pdf'), true)
+      expect(copy.equals(pdf)).toBe(true)
+      if (host === 'telegram') await hostBack(surface, title)
+      else {
+        await button(surface, 'Назад').click()
+        await expect(button(surface, title)).toHaveCount(1)
+      }
+      expect(exchanges).toBe(0)
+      await surface.close()
+    }
+  })
+}
+
+async function openFeed(page: Page, query = '', books = 0) {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/e2e/selected-family-app.harness.html?albums=8&feedPhotos&books=' + books + query)
+  const welcome = page.getByRole('button', { name: 'Продолжить', exact: true })
+  const menu = page.getByRole('button', { name: 'Меню memoLy' })
+  await expect(welcome.or(menu).first()).toBeVisible()
+  if (await welcome.isVisible()) await welcome.click()
+  await expect(menu).toBeVisible()
+}
+
+export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
+  test.describe('Photo books', () => {
+    liveScenarios(fixtures)
+    registerVolumeRegression()
+    test('B15 refreshes a conflicting selection without adding new or removed photos', async ({ page }) => {
+      await openFeed(page, '&sourceConflict')
+      await button(page, 'Меню memoLy').click()
+      await page.getByRole('menuitem', { name: 'Создать книгу' }).click()
+      await button(page, 'Изменить выбор фотографий').click()
+      await button(page, 'Фото 2').click()
+      await button(page, 'Готово').click()
+      await button(page, 'Собрать книгу').click()
+      await expect(page.getByText('Отбор обновлён. Новых фото — 1, вне отбора — 1')).toBeVisible()
+      const posts = () => page.evaluate(() => (window as unknown as {
+        __bookEvents: { method: string; path: string; body?: { excludedIds?: string[] } }[]
+      }).__bookEvents.filter(e => e.method === 'POST' && e.path.endsWith('/photo-books')).map(e => e.body))
+      expect(await posts()).toHaveLength(1)
+      await button(page, 'Изменить выбор фотографий').click()
+      await expect(button(page, 'Фото 1')).toHaveAttribute('aria-pressed', 'false')
+      await expect(button(page, 'Фото 2')).toHaveAttribute('aria-pressed', 'true')
+      await expect(button(page, 'Фото 3')).toHaveAttribute('aria-pressed', 'false')
+      await button(page, 'Готово').click()
+      await button(page, 'Собрать книгу').click()
+      await expect(button(page, 'Скачать PDF')).toBeVisible()
+      expect((await posts())[1]?.excludedIds).toEqual(expect.arrayContaining(['forest-2', 'forest-4']))
+    })
+    test('B14 changing the period or choosing another album selects the requested photos', async ({ page }) => {
+      await openFeed(page)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(page, 'Создать книгу').click()
+      await button(page, 'Из ленты').click()
+      await expect(button(page, 'Изменить выбор фотографий').locator('img')).toHaveCount(3)
+      await button(page, 'Изменить выбор фотографий').click()
+      await button(page, 'Фото 2').click()
+      await button(page, 'Готово').click()
+      await page.getByLabel('Начало периода').fill('2026-09-16')
+      await expect(page.getByText('Отбор обновлён. Новых фото — 0, вне отбора — 2')).toBeVisible()
+      await expect(button(page, 'Изменить выбор фотографий').locator('img')).toHaveCount(1)
+      await page.getByLabel('Начало периода').fill('2026-09-15')
+      await expect(page.getByText('Отбор обновлён. Новых фото — 2, вне отбора — 0')).toBeVisible()
+      await expect(button(page, 'Изменить выбор фотографий').locator('img')).toHaveCount(2)
+      await button(page, 'Изменить выбор фотографий').click()
+      for (const [name, selected] of [['Фото 1', 'true'], ['Фото 2', 'false'], ['Фото 3', 'true']])
+        await expect(button(page, name!)).toHaveAttribute('aria-pressed', selected!)
+      await button(page, 'Готово').click()
+      await button(page, 'Назад').click()
+      await button(page, 'Из альбома').click()
+      await button(page, 'Первый год Алисы').click()
+      await expect(button(page, 'Изменить выбор фотографий').locator('img')).toHaveCount(3)
+      await button(page, 'Назад').click()
+      await button(page, 'Из альбома').click()
+      await button(page, 'Первые открытия').click()
+      await expect(button(page, 'Изменить выбор фотографий').locator('img')).toHaveCount(2)
+    })
+    test('B27 shows the specific unsupported symbol and opens its text before export', async ({ page }) => {
+      await openFeed(page, '&symbol', 1)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(page, 'Осенняя прогулка').click()
+      await expect(page.getByText(/Не удаётся напечатать «🦄»/)).toBeVisible()
+      await button(page, 'Заменить знак').click()
+      await expect(page.getByRole('textbox', { name: 'Рассказ' })).toHaveValue(/🦄/)
+      await expect(page.getByRole('dialog')).not.toContainText('Скачать PDF')
+      expect(await page.evaluate(() => (window as unknown as {
+        __bookEvents: { path: string }[]
+      }).__bookEvents.filter(e => e.path.endsWith('/jobs')).length)).toBe(0)
+    })
+    test('recently opened books stay first after closing and remounting the reader and shelf', async ({ page }) => {
+      await openFeed(page, '&distinct', 2)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(page, 'Книга 2').click()
+      await expect(button(page, 'Скачать PDF')).toBeVisible()
+      await button(page, 'Назад').click()
+      await page.getByRole('tab', { name: 'Альбомы' }).click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await expect(page.locator('.book-covers button')).toHaveCount(2)
+      expect(await page.locator('.book-covers button').evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label'))))
+        .toEqual(['Книга 2', 'Книга 1'])
+      await button(page, 'Книга 1').click()
+      await button(page, 'Назад').click()
+      expect(await page.locator('.book-covers button').evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label'))))
+        .toEqual(['Книга 1', 'Книга 2'])
+    })
+    test('a shared page exposes printed text and releases its Blob when showing is revoked', async ({ page }) => {
+      await openFeed(page, '&viewer', 1)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(page, 'Осенняя прогулка').click()
+      for (let i = 0; i < 3; i++) await button(page, 'Следующая страница').click()
+      const image = page.getByRole('dialog').getByRole('img', { name: new RegExp(story) })
+      await expect(image).toBeVisible()
+      const url = await image.getAttribute('src')
+      expect(url).toMatch(/^blob:/)
+      await page.evaluate(() => {
+        (window as unknown as { __revokeBook: () => void }).__revokeBook()
+        window.dispatchEvent(new Event('focus'))
+      })
+      await expect(page.getByText(/Книга или некоторые фото больше недоступны/)).toBeVisible()
+      await expect(page.getByRole('dialog').locator('img')).toHaveCount(0)
+      await expect(page.getByRole('dialog')).not.toContainText(story)
+      await expect.poll(() => page.evaluate(value => (window as unknown as {
+        __selectedFamilyIsBlobLive: (value: string) => boolean
+      }).__selectedFamilyIsBlobLive(value), url!)).toBe(false)
+      await button(page, 'Назад').click()
+      await expect(button(page, 'Осенняя прогулка')).toHaveCount(0)
+    })
+
+    test('tap targets, pending autosave and loss review keep the edited page visible', async ({ page }) => {
+      await openFeed(page, '&editTargets')
+      await button(page, 'Меню memoLy').click()
+      await page.getByRole('menuitem', { name: 'Создать книгу' }).click()
+      const proof = button(page, 'Выбрать фото')
+      await expect(proof).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+      await expect(proof.getByText('Осенняя прогулка')).toHaveCSS('font-family', /sans-serif/)
+      await button(page, 'Собрать книгу').click()
+      await button(page, 'Изменить').click()
+      await button(page, 'Следующая страница').click()
+      await button(page, 'Следующая страница').click()
+      await button(page, 'Изменить главу · Первый месяц').click()
+      await expect(page.getByLabel('Название главы')).toHaveValue('Первый месяц')
+      await button(page, 'Изменить фото 1').click()
+      await expect(page.getByLabel('Подпись к фото', { exact: true })).toHaveValue('В шапочке')
+      await button(page, 'Изменить подпись к фото · В шапочке').click()
+      await page.getByLabel('Подпись к фото', { exact: true }).fill('С мамой')
+      await expect(page.locator('.book-draft')).toContainText('С мамой')
+      await expect.poll(() => page.evaluate(() => (window as unknown as {
+        __bookEvents: { method: string }[]
+      }).__bookEvents.some(e => e.method === 'PATCH'))).toBe(true)
+      await expect(page.locator('.book-draft')).toContainText('С мамой')
+      await button(page, 'Все фото').click()
+      await button(page, 'Обновить состав').click()
+      await button(page, 'Выбрать фото').click()
+      await button(page, 'Фото 1').click()
+      await button(page, 'Готово').click()
+      await button(page, 'Обновить состав').click()
+      await expect(page.getByText('Страница 3')).toBeVisible()
+      await expect(page.locator('.book-review')).toContainText('С мамой')
+      await button(page, 'Изменить выбор').click()
+      await expect(button(page, 'Фото 1')).toHaveAttribute('aria-pressed', 'false')
+    })
+
+    test('switching families and going back revokes the first book cover', async ({ page }) => {
+      await openFeed(page)
+      await button(page, 'Меню memoLy').click()
+      await page.getByRole('menuitem', { name: 'Создать книгу' }).click()
+      await button(page, 'Собрать книгу').click()
+      const cover = page.getByRole('dialog').getByRole('img')
+      await expect(cover).toBeVisible()
+      const original = await cover.getAttribute('src')
+      expect(original).toMatch(/^blob:/)
+      await button(page, 'Назад').click()
+      await button(page, 'Меню memoLy').click()
+      await page.getByRole('menuitem', { name: 'Мои семьи' }).click()
+      await page.getByRole('button', { name: /Семья Миши, Миша/ }).click()
+      await expect(button(page, 'Меню memoLy')).toBeVisible()
+      await page.evaluate(() => (window as unknown as { __albumsTriggerBack: () => void }).__albumsTriggerBack())
+      await expect(page.getByRole('dialog', { name: 'Фотокнига' })).toHaveCount(0)
+      await expect(page.getByText('Осенняя прогулка')).toHaveCount(0)
+      expect(await page.evaluate(url => (window as unknown as {
+        __selectedFamilyIsBlobLive: (value: string) => boolean
+      }).__selectedFamilyIsBlobLive(url), original!)).toBe(false)
+    })
+
+    test('Cinema keeps five navigation actions, album filters and a single book creation path', async ({ page }) => {
+      await openFeed(page)
+      const nav = page.getByTestId('bottom-navigation')
+      await nav.getByRole('button', { name: 'Альбомы' }).click()
+      await expect(nav.getByRole('button')).toHaveCount(5)
+      await expect(page.getByRole('button', { name: 'По шаблону' })).toBeVisible()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      const create = page.getByRole('button', { name: 'Создать книгу' })
+      await expect(create).toHaveCount(1)
+      await create.click()
+      const dialog = page.getByRole('dialog', { name: 'Фотокнига' })
+      await expect(dialog.getByRole('button', { name: 'Из альбома' })).toBeVisible()
+      await dialog.getByRole('button', { name: 'Из ленты' }).click()
+      await dialog.getByRole('button', { name: '5 месяцев' }).click()
+      await dialog.getByRole('button', { name: 'Собрать книгу' }).click()
+      await expect(dialog.getByRole('button', { name: 'Скачать PDF' })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(dialog).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Осенняя прогулка' })).toHaveCount(1)
+    })
+    test('A disconnected editor retains undo, redo, captions and the independent date switch', async ({ page }) => {
+      await openFeed(page, '&failSave')
+      const button = (name: string) => page.getByRole('button', { name, exact: true })
+      await button('Меню memoLy').click()
+      await page.getByRole('menuitem', { name: 'Создать книгу' }).click()
+      await button('Собрать книгу').click()
+      await button('Изменить').click()
+      await expect(button('Подписи')).toBeVisible()
+      await button('Подписи').click()
+      const dates = page.getByRole('checkbox', { name: 'Даты', exact: true })
+      const text = page.getByRole('checkbox', { name: 'Текст', exact: true })
+      await text.uncheck()
+      await expect(dates).toBeChecked()
+      await expect(page.getByText('Не удалось сохранить')).toBeVisible()
+      await button('Повторить').click()
+      await expect(page.getByText('Не удалось сохранить')).toHaveCount(0)
+      await button('Отменить правку').click()
+      await expect(text).toBeChecked()
+      await button('Повторить правку').click()
+      await expect(text).not.toBeChecked()
+      await text.check()
+      await dates.uncheck()
+      await button('Фото').click()
+      await button('Фото 1').click()
+      await page.getByRole('textbox', { name: 'Подпись к фото', exact: true }).fill('Вот и осень')
+      await button('Ниже').click()
+      await button('Готово').click()
+      await expect(button('Скачать PDF')).toBeVisible()
+      await button('Изменить').click()
+      await button('Фото').click()
+      await button('Фото 2').click()
+      await expect(page.getByRole('textbox', { name: 'Подпись к фото', exact: true })).toHaveValue('Вот и осень')
+    })
+    test('Conflicting copies show both titles before the local override can be applied', async ({ page }) => {
+      await openFeed(page, '&conflict')
+      const button = (name: string) => page.getByRole('button', { name, exact: true })
+      await button('Меню memoLy').click()
+      await page.getByRole('menuitem', { name: 'Создать книгу' }).click()
+      await button('Собрать книгу').click()
+      await button('Изменить').click()
+      await button('Оформление').click()
+      await page.getByLabel('Название книги').fill('Лес с папой')
+      await expect(page.getByText('Книгу изменили на другом устройстве')).toBeVisible()
+      await button('Сравнить').click()
+      await expect(page.getByText('Прогулка с бабушкой')).toBeVisible()
+      await expect(page.getByText('Лес с папой')).toBeVisible()
+      await button('Применить мои правки').click()
+      await button('Готово').click()
+      await expect(button('Скачать PDF')).toBeVisible()
+    })
+    test('Reader controls keep modal focus and the author explicitly shares, hides and cancels deletion', async ({ page }) => {
+      await openFeed(page)
+      const button = (name: string) => page.getByRole('button', { name, exact: true })
+      await button('Меню memoLy').click()
+      await page.getByRole('menuitem', { name: 'Создать книгу' }).click()
+      await button('Собрать книгу').click()
+      await expect(button('Назад')).toBeFocused()
+      await button('Скрыть управление').click()
+      await expect(button('Скачать PDF')).toHaveCount(0)
+      await button('Показать управление').click()
+      const file = page.waitForEvent('download')
+      await button('Скачать PDF').click()
+      expect((await file).suggestedFilename()).toBe('Осенняя прогулка.pdf')
+      await button('Меню книги').click()
+      await button('Показать семье').click()
+      await expect(page.getByRole('heading', { name: /Семья Алисы/ })).toBeVisible()
+      await expect(page.getByRole('dialog').locator('img')).toHaveCount(1)
+      await button('Показать семье').click()
+      await button('Меню книги').click()
+      await button('Скрыть от семьи').click()
+      await button('Скрыть от семьи').click()
+      await button('Меню книги').click()
+      await expect(button('Показать семье')).toBeVisible()
+      await button('Удалить книгу').click()
+      await button('Отмена').click()
+      await expect(button('Скачать PDF')).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+    })
+    test('The page limit uses server-proposed volumes with a deliberate review before creating them', async ({ page }) => {
+      await openFeed(page, '&volumes')
+      const button = (name: string) => page.getByRole('button', { name, exact: true })
+      await button('Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button('Осенняя прогулка').click()
+      await button('Проверить книгу').click()
+      await expect(button('Разделить на две')).toBeVisible()
+      await button('Разделить на две').click()
+      await expect(page.getByText('Том 1 · 2 фото')).toBeVisible()
+      await expect(page.getByText('Том 2 · 1 фото')).toBeVisible()
+      const snapshots = () => page.evaluate(() => (window as typeof window & {
+        __bookEvents: Array<{ body?: { mode?: string; selectedIds?: string[] } }>
+      }).__bookEvents.filter(event => event.body?.mode === 'explicit').map(event => event.body?.selectedIds))
+      expect(await snapshots()).toEqual([])
+      await button('Собрать книги').click()
+      await expect(button('Скачать PDF')).toBeVisible()
+      expect(await snapshots()).toEqual([['forest-1', 'forest-2'], ['forest-3']])
+      const edits = await page.evaluate(() => (window as unknown as {
+        __bookEvents: Array<{ body?: { mode?: string; edits?: unknown } }>
+      }).__bookEvents.filter(event => event.body?.mode === 'explicit').map(event => event.body?.edits))
+      expect(edits).toMatchObject([
+        { title: 'Вместе', coverId: null, photos: [{ id: 'forest-1', caption: 'Прогулка' }] },
+        { title: 'Вместе', coverId: 'forest-3', photos: [{ id: 'forest-3', scale: .65 }] },
+      ])
+    })
+  })
+}

@@ -1,0 +1,119 @@
+import { Typography } from '@/components/typography'
+import { useState, useEffect, useRef } from 'react'
+import { photoBookLayout, type PhotoBook, type PhotoBookPage, type PhotoBookPlan } from '@web-app-demo/contracts'
+import { Button } from '@/components/ui/button'
+import { WebpIcon } from '@/components/WebpIcon'
+import { artifact } from './api'
+import { BookImage } from './BookImage'
+import { DraftPage } from './DraftPage'
+import type { Size } from './preview'
+
+export type Target = { type: 'photo' | 'story' | 'chapter' | 'cover' | 'comments'; id?: string }
+const labels = {
+  chapter: 'Изменить главу', photo: 'Изменить подпись к фото', story: 'Изменить рассказ',
+  comments: 'Изменить выбор комментариев', cover: 'Изменить обложку и название',
+}
+function lineTarget(page: PhotoBookPage, line: PhotoBookPage['lines'][number]): Target {
+  const id = line.targetId
+  if (!id) return { type: 'cover' }
+  if (id === page.chapterId) return { type: 'chapter', id }
+  if (id === page.storyId) return { type: 'story', id }
+  return { type: line.role === 'caption' ? 'photo' : 'comments', id }
+}
+function PageTargets({ page, select }: { page: PhotoBookPage; select: (value: Target) => void }) {
+  const relative = (mm: number) => mm / 2 + '%'
+  if (page.kind !== 'story') return <button type="button" className="book-target" aria-label="Изменить обложку и название" onClick={() => select({ type: 'cover' })} />
+  return <>
+    {page.frames.map((frame, i) => <button key={frame.photoId} className="book-target" aria-label={`Изменить фото ${i + 1}`}
+      style={{ left: relative(frame.x), top: relative(frame.y), width: relative(frame.width), height: relative(frame.height) }}
+      onClick={() => select({ type: 'photo', id: frame.photoId })} type="button" />)}
+    {page.lines.map((line, i) => {
+      const height = photoBookLayout.millimetres(line.sizePt) * 1.33
+      const target = lineTarget(page, line)
+      return <button key={i} className="book-target" aria-label={labels[target.type] + ' · ' + line.text} type="button" style={{
+        top: relative(line.baseline - height * .76), height: relative(height),
+        left: relative(line.x), width: relative(line.width),
+      }} onClick={() => select(target)} />
+    })}
+  </>
+}
+
+export function Pages({ book, index, turn, hidden, toggle, select, unavailable, preview, measure }: {
+  book: PhotoBook; index: number; turn: (value: number) => void; hidden: boolean
+  toggle: () => void; select?: (value: Target) => void; unavailable: () => void
+  preview?: PhotoBookPlan | null; measure?: (id: string, size: Size) => void
+}) {
+  const [zoom, setZoom] = useState(false)
+  const [landscape, setLandscape] = useState(() => window.innerWidth > window.innerHeight)
+  const [number, setNumber] = useState(false)
+  const gesture = useRef<{ x: number; y: number } | null>(null)
+  const last = (preview?.pages.length ?? book.pages.length) - 1
+  const spread = landscape && !zoom && !select && index > 1 && index < last
+  const left = spread ? index - index % 2 : index
+  const pair = spread && left + 1 < last
+  const visible = pair ? [left, left + 1] : [left]
+  const before = Math.max(0, left - 1)
+  const after = Math.min(last, left + (pair ? 2 : 1))
+  const counter = useRef<number | undefined>(undefined)
+  function changePage(next: number) {
+    if (next === left) return
+    turn(next)
+    setNumber(true)
+    setZoom(false)
+    clearTimeout(counter.current)
+    counter.current = window.setTimeout(() => setNumber(false), 1200)
+  }
+  useEffect(() => {
+    const resize = () => setLandscape(window.innerWidth > window.innerHeight)
+    window.addEventListener('resize', resize)
+    return () => { window.removeEventListener('resize', resize); clearTimeout(counter.current) }
+  }, [])
+  useEffect(() => {
+    function key(event: KeyboardEvent) {
+      if ((event.target as HTMLElement)?.matches('input,textarea,select') || event.altKey || event.ctrlKey) return
+      if (event.key === 'ArrowLeft') changePage(before)
+      if (event.key === 'ArrowRight') changePage(after)
+    }
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  })
+  return <>
+    <div className="book-stage" data-zoom={zoom} data-spread={pair}
+      onTouchStart={event => {
+        const finger = event.touches[0]!
+        gesture.current = !zoom && event.touches.length === 1 ? { x: finger.clientX, y: finger.clientY } : null
+      }}
+      onTouchMove={event => { if (event.touches.length > 1) gesture.current = null }}
+      onTouchCancel={() => { gesture.current = null }}
+      onTouchEnd={event => {
+        const start = gesture.current
+        gesture.current = null
+        const finger = event.changedTouches[0]!
+        if (!start) return
+        const dx = finger.clientX - start.x
+        if (Math.abs(dx) > Math.max(45, Math.abs(finger.clientY - start.y))) changePage(dx > 0 ? before : after)
+      }}>
+      {!select ? <button className="book-toggle" type="button" aria-label={hidden ? 'Показать управление' : 'Скрыть управление'} onClick={toggle} /> : null}
+      <div className="book-spread">
+        {visible.map(position => {
+          const page = book.role === 'author' ? (preview ?? book.plan)?.pages[position] : undefined
+          const label = position === 0 ? book.title : `Страница ${position}`
+          const text = book.role === 'reader' ? book.pageText[position] : page?.lines.map(line => line.text).join('\n')
+          return <div key={position} className="book-page">
+            {preview && page && book.role === 'author' ?
+              <DraftPage book={book} page={page} unavailable={unavailable} measure={measure} /> :
+              <BookImage path={artifact(book.id, book.pages[position]!)} alt={text && label !== text ? label + '. ' + text : label} onUnavailable={unavailable} />}
+            {select && page ? <PageTargets page={page} select={select} /> : null}
+          </div>
+        })}
+      </div>
+    </div>
+    {!hidden ? <div className="book-turn">
+      <Button variant="ghost" size="icon" aria-label="Предыдущая страница" disabled={left === 0} onClick={() => changePage(before)}><WebpIcon name="chevron" size={20} decorative /></Button>
+      <Button variant="ghost" size="icon" aria-label={zoom ? 'Уменьшить страницу' : 'Увеличить страницу'} onClick={() => setZoom(value => !value)}>
+        {number ? <span role="status"><Typography as="span" variant="memoryBodyMedium">{left + 1}</Typography></span> : <WebpIcon name="fullscreen" size={20} decorative />}
+      </Button>
+      <Button variant="ghost" size="icon" aria-label="Следующая страница" disabled={left === last} onClick={() => changePage(after)}><WebpIcon name="chevron" size={20} decorative /></Button>
+    </div> : null}
+  </>
+}

@@ -14,6 +14,7 @@ import { categories, dateLabel, filled, monthAgeLabel, type AlbumSource } from '
 import { useMonthSourcePages } from './useMonthSourcePages'
 
 type Props = {
+  onCreateBook?: () => void
   api: AlbumsApi; albumId: string; albumOpenState: AlbumOpenState; entry: AlbumEntryDto; accountId: string; membershipEpoch: number; scopeKey: string
   transport: AuthenticatedTransport; familyId: string; timezone: string; childName: string; hostBridge: HostBridge
   busy: boolean; loadingSummary: boolean; onBack: () => void; onEdit: () => void; onClear: () => void; onAdd: () => void; onCover: () => void
@@ -35,7 +36,7 @@ function photoCountLabel(count: number) {
   return `${count} ${suffix}`
 }
 
-export function MonthEntryDetail({ api, albumId, albumOpenState, entry, accountId, membershipEpoch, scopeKey, transport, familyId, timezone, childName, hostBridge, busy, loadingSummary, onBack, onEdit, onClear, onAdd, onCover, onRemovePhoto, onRefresh, onViewerOpenChange, onDiscussionInvalidated }: Props) {
+export function MonthEntryDetail({ onCreateBook, api, albumId, albumOpenState, entry, accountId, membershipEpoch, scopeKey, transport, familyId, timezone, childName, hostBridge, busy, loadingSummary, onBack, onEdit, onClear, onAdd, onCover, onRemovePhoto, onRefresh, onViewerOpenChange, onDiscussionInvalidated }: Props) {
   const collection = entry.month ?? entry.collection
   const cover = collection?.cover?.kind === 'photo' ? collection.cover : null
   const photoCount = collection?.photoCount ?? 0
@@ -159,6 +160,7 @@ export function MonthEntryDetail({ api, albumId, albumOpenState, entry, accountI
         {entry.capabilities.edit || filled(entry) ? <details className="albums-menu" ref={menu}>
           <summary aria-label={month ? 'Меню месяца' : 'Меню истории'}>⋯</summary>
           <div className="albums-menu-content">
+            {onCreateBook ? <button type="button" onClick={() => chooseAction(onCreateBook)}>Создать книгу</button> : null}
             {entry.capabilities.edit ? <><button disabled={editingUnavailable} onClick={() => chooseAction(onAdd)} type="button">Добавить фотографии</button>
             {month ? <button disabled={editingUnavailable} onClick={() => chooseAction(onCover)} type="button">Обложка месяца</button> : null}
             <button disabled={editingUnavailable} onClick={() => chooseAction(onEdit)} type="button">Редактировать историю</button>
