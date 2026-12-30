@@ -89,15 +89,16 @@ test('free albums open a unified collage and add photos directly', async ({ page
   await page.getByRole('button', { name: 'Закрыть просмотр', exact: true }).click()
   await expect(second).toBeFocused()
   await page.screenshot({ path: testInfo.outputPath('free-album-collage.png') })
-// The next two batches share the same family API window with the first 25 photos.
-  // Leave the server limits and the exact reservation count intact on fast machines.
+  // Family writes share an IP-based window across tests. The 25-photo batch can
+  // finish before that window resets, leaving too few writes for later scenarios.
   const completion = await acknowledged
   expect(completion.status()).toBe(200)
   const remaining = Number(completion.headers()['ratelimit-remaining'])
   const resetAt = Number(completion.headers()['ratelimit-reset']) * 1000
   expect(Number.isFinite(remaining)).toBe(true)
   expect(Number.isFinite(resetAt)).toBe(true)
-  if (remaining < 30 && resetAt > Date.now()) {
+  expect(remaining).toBeGreaterThanOrEqual(0)
+  if (resetAt > Date.now()) {
     await new Promise((resolve) => setTimeout(resolve, resetAt - Date.now()))
   }
   // A pre-existing second story also contributes its photos to the same album surface.
