@@ -47,6 +47,14 @@ Transport must not import Prisma. Application and domain must not import Hono, P
 
 Routes stay thin and translate HTTP into application calls and application failures into the stable API error shape. Do not put business rules into Hono handlers, UI clients, or child components.
 
+## Photo Books
+
+`packages/contracts/src/photobooks.ts` owns the API schemas and shared layout geometry. The webapp uses them in `webapp/src/features/photo-books/api.ts` and `preview.ts`. Browser text metrics give an editing preview. The server plan determines the pages shown for reading and export.
+
+`backend/src/modules/photobooks/transport` translates requests into application calls. `application/ports.ts` defines the repository and private storage operations implemented in `infrastructure`. The module's `index.ts` connects these to the routes and worker. The worker rechecks membership and source access before rendering and publishing. Private file delivery rechecks access after reading the bytes.
+
+`render` accepts validated content and a photo reader, produces a page plan and PDF or page images, and does not own HTTP, authorization or storage. The client uses authenticated transport for private images and revalidates open books through `useBookAccess.ts`. Avoid persistent caching of private photo bytes.
+
 ## Wishlist Events, Postcards And MAX Introduction
 
 `backend/src/app.ts` mounts these routes under `/api/v1` with `previewTools` enabled. The app requires test mode, a configured web origin and the live MAX bot disabled. The request and response schemas live in `packages/contracts/src/gifts-events.ts` and `packages/contracts/src/max-intro.ts`.

@@ -265,6 +265,8 @@ bun run --cwd webapp e2e --config=e2e/memoly-v4.playwright.config.ts -g postcard
 
 ### Где что
 
+- Фотокниги: контракт и общая геометрия в `packages/contracts/src/photobooks.ts`; серверные маршруты и сервис в `backend/src/modules/photobooks`, клиент в `webapp/src/features/photo-books`. См. раздел Photo Books в `docs/ARCHITECTURE.md`.
+
 - Для Cinema см. `webapp/src/main.tsx` и `webapp/src/styles/cinema-tokens.css`. Стили ограничивай `html[data-cinema]`, чтобы они не затрагивали админку. `webapp/src/features/memoly-ui/CinemaAccent.tsx` сохраняет акцент оболочки в браузере отдельно для каждого аккаунта. Сохраняй независимую тему аватара.
 - Контракты событий и диалога MAX лежат в `packages/contracts/src/gifts-events.ts` и `packages/contracts/src/max-intro.ts`. Базовые правила ссылок и подарков см. в `packages/contracts/src/gifts.ts`.
 - В `backend/src/modules/gifts` маршруты событий собраны в `transport/events.ts`, работа с приглашениями в `infrastructure/prisma-gift-events.ts`, блокировки и покупки в `infrastructure/event-list.ts` и `infrastructure/event-purchase.ts`.
@@ -276,6 +278,23 @@ bun run --cwd webapp e2e --config=e2e/memoly-v4.playwright.config.ts -g postcard
 - Повторную проверку изображений по ETag см. в `webapp/src/platform/media/use-private-image-url.ts` и `webapp/public/private-media-sw.js`. Журнал транзакций тестового IndexedDB ведёт `webapp/tests/indexeddb-fake.ts`.
 
 ### Подводные камни
+
+- Предпросмотр браузера приблизительный. Страницы чтения и экспорта определяет серверный план. При отзыве доступа не сохраняй приватные снимки и не оставляй открытый просмотр. Проверки доступа действуют и при выдаче файлов.
+- Интеграционные тесты хранения запускай на Linux. На Windows Bun 1.4.0 выдаёт EPERM при mkdir корня в штатной очистке retirement.
+
+### Проверки фотокниг
+
+На изолированной PostgreSQL базе `*_test` после 73 миграций проверены команды
+
+```bash
+bun install --frozen-lockfile
+bun run --cwd backend prisma:generate
+bun test webapp/tests/photo-books-period.test.ts webapp/tests/photo-books-edits.test.ts backend/src/modules/photobooks/render/render.test.ts
+bun run --cwd webapp e2e --config=playwright.max.config.ts e2e/albums.spec.ts -g "Photo books"
+bun run architecture:check
+```
+
+Для короткой проверки клиента используй `bun run --cwd webapp lint` и `bun run --cwd webapp typecheck`. Проверки выбирай по затронутой границе согласно §6.
 
 - В ленте Cinema закрепляй существующую `.astryx-feed-identity` без второго аватара. Для смешанной записи сохраняй высоту области при смене кадра и проверяй положение подписи после свайпов в обе стороны. Свободное место заполняй средствами CSS без повторной загрузки постера.
 - Гостевой токен читай из фрагмента `#event=` и передавай только в теле POST. Не включай его в query string, метрики или логи. Формат ссылки в `event-api.ts` и проверка QR должны совпадать.
