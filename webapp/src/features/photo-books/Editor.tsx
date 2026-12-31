@@ -10,6 +10,14 @@ import { swapPhotos } from './selection'
 import { useDraft } from './draft'
 import { previewPlan, type Size } from './preview'
 
+// Remember the requested page within a story even when a temporary edit shortens it.
+function locate(pages: NonNullable<PhotoBookAuthor['plan']>['pages'] | undefined, number: number) {
+  const page = pages?.[number]
+  const storyId = page?.storyId
+  const offset = storyId && pages ? number - pages.findIndex(p => p.storyId === storyId) : 0
+  return { number, storyId, offset, back: page?.kind === 'back' }
+}
+
 const sections = { photos: 'Фото', theme: 'Оформление', captions: 'Подписи' } as const
 export function Editor({ initial, back, done, unavailable, startPage, initialTarget }: {
   initialTarget?: Target
@@ -18,8 +26,8 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
 }) {
   const [section, setSection] = useState<Section>(initialTarget?.type === 'cover' ? 'theme' : initialTarget?.type === 'comments' ? 'captions' : 'photos')
   const [target, setTarget] = useState<Target | undefined>(initialTarget)
-  const [page, turn] = useState(startPage)
-  const { book, draft, apply, undo, redo, save, failed, dirty, saving, conflict, resolve, pollFailed, retryPoll } = useDraft(initial, page, unavailable)
+  const [position, setPosition] = useState(() => locate(initial.plan?.pages, startPage))
+  const { book, draft, apply, undo, redo, save, failed, dirty, saving, conflict, resolve, pollFailed, retryPoll } = useDraft(initial, currentPage, unavailable)
   const [leaving, setLeaving] = useState(false)
   const [compare, setCompare] = useState(false)
   const actions = useRef<HTMLDivElement>(null)
@@ -30,7 +38,11 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
   }, [book, initial.plan, dirty, draft, restored])
   const pages = (preview ?? book.plan)?.pages
   const count = pages?.length ?? book.pages.length
+  const storyPages = position.storyId ? pages?.filter(p => p.storyId === position.storyId) : undefined
+  const page = position.back ? count - 1 : storyPages?.[position.offset]?.number ?? storyPages?.at(-1)?.number ?? position.number
   const index = Math.max(0, Math.min(page, count - 1))
+  function currentPage() { return index }
+  function turn(next: number) { setPosition(locate(pages, next)) }
   function measure(id: string, size: Size) {
     if (restored.has(id) || (book.plan ?? initial.plan)?.pages.some(p => p.frames.some(f => f.photoId === id))) return
     setRestored(old => new Map(old).set(id, size))
@@ -39,7 +51,7 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
   async function finish(check = false) {
     if (saving || conflict) { setLeaving(true); return }
     const result = await save()
-    if (result) done(result, page, check)
+    if (result) done(result, index, check)
     else setLeaving(true)
   }
   useLayoutEffect(() => {
@@ -47,7 +59,7 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
       if (leaving || compare) { setLeaving(false); setCompare(false) }
       else if (target) setTarget(undefined)
       else if (dirty || saving) setLeaving(true)
-      else done(book, page, false)
+      else done(book, index, false)
     })
   })
   useLayoutEffect(() => { actions.current?.scrollTo(0, 0) }, [target, section])
@@ -85,7 +97,7 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
     <Typography as="h1" variant="memoryScreen">{failed ? 'Не удалось сохранить' : saving ? 'Сохраняем…' : dirty ? 'Есть несохранённые правки' : 'Закончить правки?'}</Typography>
     <Button loading={saving} onClick={() => finish()}>{failed ? 'Повторить' : 'Готово'}</Button>
     <Button variant="secondary" onClick={() => setLeaving(false)}>Продолжить правки</Button>
-    {dirty && !saving ? <Button variant="destructive" onClick={() => done(book, page, false)}>Выйти без сохранения</Button> : null}
+    {dirty && !saving ? <Button variant="destructive" onClick={() => done(book, index, false)}>Выйти без сохранения</Button> : null}
   </div>
   return <div className="book-reader book-editor">
     <header className="book-bar">
