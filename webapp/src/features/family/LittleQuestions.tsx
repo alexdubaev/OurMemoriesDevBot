@@ -16,7 +16,7 @@ export function LittleQuestions(props: Props) {
   const [open, expand] = useState(false)
   const child = props.profiles.find(p => p.id === selected) ?? props.profiles[0]
   if (!child) return null
-  return <Settings {...props} key={child.id} child={child} open={open} expand={expand} select={select} />
+  return <Settings key={child.id} {...props} child={child} open={open} expand={expand} select={select} />
 }
 
 function Settings({ familyId, transport, profiles, child, open, expand, select }: Props & {
