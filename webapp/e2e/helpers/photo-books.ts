@@ -437,6 +437,49 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await expect(button(page, 'Осенняя прогулка')).toHaveCount(0)
     })
 
+    test('format, swap, emphasis and scale reflow the current sheet before saving', async ({ page }) => {
+      await openFeed(page, '&editTargets')
+      await button(page, 'Меню memoLy').click()
+      await page.getByRole('menuitem', { name: 'Создать книгу' }).click()
+      await button(page, 'Вертикальная, 20 × 25 см').click()
+      await button(page, 'Собрать книгу').click()
+      await button(page, 'Изменить').click()
+      await button(page, 'Следующая страница').click()
+      await button(page, 'Следующая страница').click()
+      await button(page, 'Следующая страница').click()
+      const ratio = async () => {
+        const box = (await page.locator('.book-page').boundingBox())!
+        return box.width / box.height
+      }
+      await expect.poll(ratio).toBeCloseTo(.8, 2)
+      await button(page, 'Оформление').click()
+      await button(page, 'Горизонтальная, 25 × 20 см').click()
+      await expect.poll(ratio).toBeCloseTo(1.25, 2)
+      const first = button(page, 'Изменить фото 1')
+      const second = button(page, 'Изменить фото 2')
+      await second.click()
+      await button(page, 'Сделать главным').click()
+      const area = async (target: typeof first) => {
+        const box = (await target.boundingBox())!
+        return box.width * box.height
+      }
+      await expect.poll(async () => await area(second) / await area(first)).toBeGreaterThan(1.5)
+      await button(page, 'Поменять местами').click()
+      await first.click()
+      await expect(first).toHaveAttribute('aria-pressed', 'true')
+      const slider = page.getByRole('slider', { name: 'Размер фото', exact: true })
+      const before = await area(first)
+      await slider.press('Home')
+      await expect.poll(async () => await area(first) / before).toBeCloseTo(.01, 2)
+      await button(page, 'Отменить правку').click()
+      await expect(slider).toHaveValue('100')
+      await expect.poll(() => page.evaluate(() => (window as unknown as {
+        __bookEvents: { method: string; body: unknown }[]
+      }).__bookEvents.filter(e => e.method === 'PATCH').at(-1)?.body)).toMatchObject({
+        edits: { format: 'landscape', stories: [{ id: 'walk', photoOrder: ['forest-1', 'forest-3', 'forest-2'] }] },
+      })
+    })
+
     test('tap targets, pending autosave and loss review keep the edited page visible', async ({ page }) => {
       await openFeed(page, '&editTargets')
       await button(page, 'Меню memoLy').click()

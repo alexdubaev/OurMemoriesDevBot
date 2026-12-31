@@ -3,18 +3,13 @@ import { useState } from 'react'
 import type { PhotoBookAuthor, PhotoBookEdits, PhotoBookSettings, PhotoBookCrop } from '@web-app-demo/contracts'
 import { Button } from '@/components/ui/button'
 import { BookImage } from './BookImage'
+import { BookFormat } from './BookFormat'
+import { formatLabel } from './preview'
 import { original } from './api'
-import { toggleIds, photoIds, eventDate } from './selection'
+import { toggleIds, photoIds, eventDate, update, positions } from './selection'
 import type { Target } from './Pages'
 import type { Draft } from './draft'
 
-function update<T extends { id: string }>(list: T[] | undefined, edit: T) {
-  return list?.some(item => item.id === edit.id) ? list.map(item => item.id === edit.id ? { ...item, ...edit } : item) : [...list ?? [], edit]
-}
-function positions<T extends { id: string }>(items: T[], order?: string[]) {
-  const values = items.map(i => i.id)
-  return order ? [...order.filter(id => values.includes(id)), ...values.filter(id => !order.includes(id))] : values
-}
 function Move({ items, id, change }: { items: string[]; id: string; change: (ids: string[]) => void }) {
   const index = items.indexOf(id)
   if (items.length < 2) return null
@@ -56,10 +51,11 @@ const labels: Record<keyof PhotoBookSettings, string> = {
 }
 const styles = { classic: 'Семейная классика', minimal: 'Минимализм' } as const
 type Controls = {
+  frames: string[]
   book: PhotoBookAuthor; draft: Draft; apply: (next: Partial<Draft>) => void
   section: Section; target?: Target; select: (target?: Target) => void; refresh: () => void; unavailable: () => void
 }
-export function EditControls({ book, draft, apply, section, target, select, refresh, unavailable }: Controls) {
+export function EditControls({ book, draft, apply, section, target, select, refresh, unavailable, frames }: Controls) {
   const { settings, edits } = draft
   const [replace, setReplace] = useState(false)
   const { chapters } = book.content
@@ -93,6 +89,7 @@ export function EditControls({ book, draft, apply, section, target, select, refr
     </details>
   </>
   if (section === 'theme') return <>
+    <BookFormat value={edits.format} change={format => edit({ format })} />
     <div className="book-row">{(['classic', 'minimal'] as const).map(theme => <Button key={theme} size="sm"
       variant={draft.theme === theme ? 'primary' : 'secondary'} aria-pressed={draft.theme === theme} onClick={() => apply({ theme })}>{styles[theme]}</Button>)}</div>
     <label><Typography as="span" variant="memoryBodyMedium">Название книги</Typography><input maxLength={240} value={edits.title ?? book.content.title} onChange={e => edit({ title: e.target.value })} /></label>
@@ -117,8 +114,31 @@ export function EditControls({ book, draft, apply, section, target, select, refr
     const photoEdit = (next: Omit<NonNullable<PhotoBookEdits['photos']>[number], 'id'>) => edit({ photos: update(edits.photos, { id, ...next }) })
     const ids = positions(story.photos, edits.stories?.find(s => s.id === story.id)?.photoOrder)
     const reorder = (photoOrder: string[]) => edit({ stories: update(edits.stories, { id: story.id, photoOrder }) })
+    const others = ids.filter(item => item !== id && !removed.has(item))
+    const scale = Math.round((options?.scale ?? 1) * 100)
+    if (target?.type === 'swap') return <>
+      <div role="status"><Typography as="span" variant="memoryBodyMedium">Коснитесь второго фото на странице или выберите его из этой истории.</Typography></div>
+      <Button variant="link" onClick={() => select({ type: 'photo', id })}>Отмена</Button>
+      <div className="book-grid">{others.map(other =>
+        <button key={other} type="button" aria-label={`Поменять с фото ${ids.indexOf(other) + 1}`}
+          onClick={() => select({ type: 'photo', id: other })}><>{thumbnail(other)}</></button>)}</div>
+    </>
     return <>
-      <Button variant="link" onClick={() => select()}>Все фото</Button>
+      <div className="book-row">
+        <Button size="sm" variant="link" onClick={() => select()}>Все фото</Button>
+        {others.length && !removed.has(id) ? <Button size="sm" variant="secondary" onClick={() => select({ type: 'swap', id })}>Поменять местами</Button> : null}
+      </div>
+      <label><Typography as="span" variant="memoryBodyMedium">Размер фото · {scale}%</Typography>
+        <input aria-label="Размер фото" type="range" min={10} max={100} value={scale} aria-valuetext={scale + '%'}
+          onChange={event => photoEdit({ scale: Number(event.target.value) / 100 })} /></label>
+      {frames.length > 1 && frames.includes(id) ? <Button variant="secondary" onClick={() => {
+        let photos = edits.photos
+        for (const other of frames) {
+          if (other === id) photos = update(photos, { id, featured: !options?.featured, scale: 1 })
+          else if (photos?.some(p => p.id === other && p.featured)) photos = update(photos, { id: other, featured: false })
+        }
+        edit({ photos })
+      }}>{options?.featured ? 'Вернуть авторазмер' : 'Сделать главным'}</Button> : null}
       <label><Typography as="span" variant="memoryBodyMedium">{options?.caption || photo.caption ? 'Подпись к фото' : 'Добавить подпись'}</Typography><textarea aria-label="Подпись к фото" maxLength={8000}
         value={options?.caption ?? photo.caption ?? ''} onChange={e => photoEdit({ caption: e.target.value, hidden: false })} /></label>
       <div className="book-row">
@@ -128,7 +148,6 @@ export function EditControls({ book, draft, apply, section, target, select, refr
       <Move id={id} items={ids} change={reorder} />
       <label><input type="checkbox" checked={options?.breakBefore ?? false} onChange={e => photoEdit({ breakBefore: e.target.checked })} /><Typography as="span" variant="memoryBodyMedium">Начать новую страницу</Typography></label>
       <Crop value={options?.crop} change={crop => photoEdit({ crop })} />
-      <Button variant="secondary" onClick={() => photoEdit({ scale: options?.scale && options.scale < 1 ? 1 : .65 })}>{options?.scale && options.scale < 1 ? 'Вернуть размер' : 'Уменьшить'}</Button>
       <Button variant="secondary" onClick={() => setReplace(!replace)}>Заменить</Button>
       {replace ? <div className="book-grid">{ids.filter(item => item !== id).map((other, index) =>
         <button key={other} type="button" aria-label={`Поменять с фото ${index + 1}`} onClick={() => {
@@ -207,6 +226,7 @@ export function Compare({ content, draft }: { content: PhotoBookAuthor['content'
   return <div className="book-list">
     <div><Typography as="span" variant="memoryBodyMedium">{edits.title ?? content.title}</Typography></div>
     <div><Typography as="span" variant="memoryBodyMedium">{styles[draft.theme]}</Typography></div>
+    <div><Typography as="span" variant="memoryBodyMedium">{formatLabel(edits.format)}</Typography></div>
     <div><Typography as="span" variant="memoryBodyMedium">{(Object.keys(labels) as (keyof PhotoBookSettings)[]).filter(key => draft.settings[key]).map(key => labels[key]).join(' · ')}</Typography></div>
     {[edits.subtitle, edits.dedication, edits.closing, ...edits.stories?.map(s => s.text) ?? [],
       ...edits.photos?.map(p => p.caption) ?? [], ...edits.chapters?.flatMap(c => [c.title, c.caption, c.quote]) ?? []].filter(Boolean).map((text, i) => <div key={i}><Typography as="span" variant="memoryBodyMedium">{text}</Typography></div>)}

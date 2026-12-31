@@ -46,6 +46,8 @@ export function ReadBook({ initial, confirmRemoval, back, close, revoke }: Props
   const pending = useRef(0)
   const { id } = book
   const author = book.role === 'author' && full ? book : undefined
+  const trim = author?.plan?.pages[0]
+  const spine = author?.plan?.print.spine
   const job = exporting ?? author?.job
   const waiting = working(job)
   const index = Math.max(0, Math.min(page, book.pages.length - 1))
@@ -231,12 +233,15 @@ export function ReadBook({ initial, confirmRemoval, back, close, revoke }: Props
       <Typography as="h1" variant="memoryScreen">Подготовить к печати</Typography>
       <div><Typography as="span" variant="memoryBodyMedium">Пробный макет. Перед печатью согласуйте размеры и переплёт с типографией.</Typography></div>
       <Typography as="h2" variant="memoryBodyMedium">Развёртка обложки</Typography>
-      <div className="book-print-cover" style={{ backgroundColor: author.plan?.pages[0]?.background }}>
+      <div className="book-print-cover" style={trim && spine ? {
+        backgroundColor: trim.background, gridTemplateColumns: `${trim.width}fr ${spine}fr ${trim.width}fr`,
+        aspectRatio: (trim.width * 2 + spine) / trim.height,
+      } : undefined}>
         <BookImage path={artifact(id, book.pages.at(-1)!)} alt="Задняя обложка" onUnavailable={unavailable} />
         <BookImage path={artifact(id, book.pages[0]!)} alt="Передняя обложка" onUnavailable={unavailable} />
       </div>
       {author.plan?.print.blank ? <div className="book-print-blank">
-        <span aria-hidden style={{ backgroundColor: author.plan.pages[0]?.background }} />
+        <span aria-hidden style={{ backgroundColor: trim?.background, aspectRatio: trim && trim.width / trim.height }} />
         <Typography as="span" variant="memoryBodyMedium">В конце блока перед задней обложкой будет пустая страница для печати.</Typography>
       </div> : null}
       {printWarnings.map((warning, i) => <div key={i}><Typography as="span" variant="memoryBodyMedium">
@@ -246,7 +251,7 @@ export function ReadBook({ initial, confirmRemoval, back, close, revoke }: Props
       <>{symbolNotice}</>
       <Button disabled={printWarnings.some(w => w.code === 'blocked_ppi') || waiting} loading={busy} onClick={() => run(() => start('print'))}>Скачать комплект</Button>
     </> : <>
-      {book.pages[0] ? <div className="book-small"><BookImage path={artifact(id, book.pages[0])} onUnavailable={unavailable} /></div> : null}
+      {book.pages[0] ? <div className="book-small" style={{ aspectRatio: trim && trim.width / trim.height }}><BookImage path={artifact(id, book.pages[0])} onUnavailable={unavailable} /></div> : null}
       {panel === 'remove' ? <>
         <Typography as="h1" variant="memoryScreen">Удалить книгу «{book.title}»?</Typography>
         <div><Typography as="span" variant="memoryBodyMedium">Книга и все её копии исчезнут у вас и семьи. Снимки в ленте и альбомах останутся.</Typography></div>

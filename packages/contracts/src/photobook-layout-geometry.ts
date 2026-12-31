@@ -21,9 +21,15 @@ export const styles = {
   minimal: { paper: '#ffffff', ink: '#25282b', accent: '#396464', font: 'sans', inset: 12, gap: 7 },
 } as const
 
-export function safeBox(theme: PhotoBookTheme, number: number): Box {
+export const formats = {
+  square: { width: 200, height: 200 },
+  portrait: { width: 200, height: 250 },
+  landscape: { width: 250, height: 200 },
+} as const
+
+export function safeBox(theme: PhotoBookTheme, { number, width, height }: PhotoBookPage): Box {
   const inset = styles[theme].inset
-  return { x: (number % 2 ? 15 : 10) + inset, y: 10 + inset, width: 175 - 2 * inset, height: 180 - 2 * inset }
+  return { x: (number % 2 ? 15 : 10) + inset, y: 10 + inset, width: width - 25 - 2 * inset, height: height - 20 - 2 * inset }
 }
 
 export type Photo = {
@@ -134,7 +140,42 @@ function accent(photos: Photo[], box: Box, gap: number, horizontal: boolean, las
   return last ? [...small, hero] : [hero, ...small]
 }
 
-export function compose(photos: Photo[], box: Box, gap: number, spread: boolean, previous?: string, auto = false) {
+// A manual emphasis wins over the automatic template. Keep frame identifiers in
+// reading order so captions, gestures and subsequent swaps still address the same photo.
+function emphasize(photos: Photo[], box: Box, gap: number, featured: number): [string, Frame[]] {
+  const last = featured === photos.length - 1
+  const ordered = photos.filter((_, i) => i !== featured)
+  ordered.splice(last ? ordered.length : 0, 0, photos[featured])
+  let best: [string, Frame[]] | undefined
+  let max = -1
+  for (const across of [false, true]) {
+    for (const share of [.6, .66, .72]) {
+      const frames = accent(ordered, box, gap, across, last, share)
+      const main = frames.splice(last ? frames.length - 1 : 0, 1)[0]
+      const area = (f: Frame) => f.width * f.height
+      const limit = area(main) / 1.65
+      for (const f of frames) {
+        if (area(f) <= limit) continue
+        const scale = Math.sqrt(limit / area(f))
+        f.x += f.width * (1 - scale) / 2
+        f.y += f.height * (1 - scale) / 2
+        f.width *= scale
+        f.height *= scale
+        f.ppi /= scale
+      }
+      const score = frames.reduce((sum, f) => sum + area(f), 1.3 * area(main))
+      if (score > max) {
+        frames.splice(featured, 0, main)
+        best = [across ? (last ? 'focus-bottom' : 'focus-top') : (last ? 'focus-right' : 'focus-left'), frames]
+        max = score
+      }
+    }
+  }
+  return best!
+}
+
+export function compose(photos: Photo[], box: Box, gap: number, spread: boolean, previous?: string, auto = false, featured = -1) {
+  if (photos.length > 1 && featured >= 0) return emphasize(photos, box, gap, featured)
   const variants = new Map<string, Frame[]>()
   switch (photos.length) {
     case 1:

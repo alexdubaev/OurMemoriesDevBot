@@ -5,11 +5,12 @@ import type { AlbumDto, PhotoBook, PhotoBookAuthor, PhotoBookChoice, PhotoBookPa
 import { Button } from '@/components/ui/button'
 import { ApiRequestError } from '@/platform/api'
 import { BookImage } from './BookImage'
+import { BookFormat } from './BookFormat'
 import { fiveMonths, useLibrary } from './scope'
 import { affectedPages, eventDate, photoIds, retainedEdits, selectionDelta, toggleIds } from './selection'
 import { artifact } from './api'
 import { DraftPage } from './DraftPage'
-import { bookFonts, previewPlan } from './preview'
+import { bookFonts, previewPlan, type Format } from './preview'
 
 type Props = {
   start: PhotoBookSource | null; close: () => void; done: (value: PhotoBook) => void; back: RefCallback<() => void>
@@ -103,6 +104,8 @@ function Picker({ selection, excluded, exclude, text, includeText, image }: {
 export function CreateBook({ start, close, done, back, current, unavailable = close }: Props) {
   const { api, timezone } = useLibrary()
   const [source, setSource] = useState(start)
+  const [format, setFormat] = useState<Format>(current?.content.edits.format ?? 'square')
+  const trim = photoBookLayout.formats[format]
   const [albums, setAlbums] = useState(false)
   const [manual, setManual] = useState(false)
   const [split, setSplit] = useState(false)
@@ -212,7 +215,7 @@ export function CreateBook({ start, close, done, back, current, unavailable = cl
     try {
       let first: PhotoBook | undefined = completed[0]?.book
       for (const choice of choices) {
-        const input = JSON.stringify(choice)
+        const input = JSON.stringify({ choice, format })
         const key = submissions.current.get(input) ?? crypto.randomUUID()
         submissions.current.set(input, key)
         const result = current && !split ? await api.update(current.id, {
@@ -220,7 +223,7 @@ export function CreateBook({ start, close, done, back, current, unavailable = cl
         }, key) : await api.create(choice, key, current && choice.mode === 'explicit' ? {
           theme: current.content.theme, settings: current.content.settings,
           edits: retainedEdits(current.content.edits, selection, choice.selectedIds),
-        } : undefined)
+        } : format === 'square' ? undefined : { edits: { format } })
         if (split && choice.mode === 'explicit') {
           const ids = [...choice.selectedIds]
           setCompleted(old => [...old, { ids, book: result }])
@@ -258,7 +261,7 @@ export function CreateBook({ start, close, done, back, current, unavailable = cl
       </header>
       <Typography as="span" variant="memoryBodyMedium">Некоторые правки не сохранятся, если убрать эти фото или главы.</Typography>
       {page ? <>
-        <div className="book-small book-review">{file ?
+        <div className="book-small book-review" style={{ aspectRatio: page.width / page.height }}>{file ?
           <BookImage path={artifact(current.id, file)} alt={`Страница ${number + 1}`} onUnavailable={unavailable} /> :
           <DraftPage book={current} page={page} unavailable={unavailable} />}</div>
         <div className="book-row">
@@ -297,7 +300,7 @@ export function CreateBook({ start, close, done, back, current, unavailable = cl
       </> : <>
         {cover && !split ? <>
           <button type="button" aria-label={current ? 'Проверить фото на обложке' : 'Выбрать фото'} className="book-proof" onClick={() => setManual(true)}
-            style={{ backgroundColor: style.paper, color: style.ink, fontFamily: bookFonts[style.font] }}>
+            style={{ aspectRatio: trim.width / trim.height, backgroundColor: style.paper, color: style.ink, fontFamily: bookFonts[style.font] }}>
             <BookImage path={image(cover)} onUnavailable={() => { setSelection(undefined); setError('Некоторые фото больше недоступны') }} />
             {current?.content.settings.title !== false ? <span><Typography as="span" variant="memoryBodyMedium">
               {current?.content.edits.title ?? (current?.content.datedTitle && !current.content.settings.dates ? 'Наши моменты' : selection.title)}
@@ -307,6 +310,7 @@ export function CreateBook({ start, close, done, back, current, unavailable = cl
             {selected.slice(0, 5).map(id => <BookImage key={id} path={image(id)} />)}
           </button>
         </> : null}
+        {!current && !resuming ? <BookFormat value={format} change={setFormat} disabled={busy} /> : null}
         {resuming ? <div role="status"><Typography as="span" variant="memoryBodyMedium">Уже создано томов: {completed.length}. {unassigned ? 'Уберите фото вне предложенных томов.' : 'Проверьте оставшийся состав.'}</Typography></div> :
           large ? <div role="status"><Typography as="span" variant="memoryBodyMedium">Все фото не помещаются в одну книгу</Typography></div> : null}
         {split ? parts.map((part, i) => <details key={i}>

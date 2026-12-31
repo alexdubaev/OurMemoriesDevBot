@@ -44,7 +44,7 @@ export async function update(tx: Tx, access: Access, id: string, input: UpdatePh
   if (input.settings) options.settings = input.settings
   if (input.edits) options.edits = input.edits
   else if (input.choice) options.edits = {
-    title: options.edits.title, subtitle: options.edits.subtitle, dedication: options.edits.dedication, closing: options.edits.closing,
+    format: options.edits.format, title: options.edits.title, subtitle: options.edits.subtitle, dedication: options.edits.dedication, closing: options.edits.closing,
   }
   if (!row.editionId) {
     await stopJobs(tx, keyOf(row), 'stale')

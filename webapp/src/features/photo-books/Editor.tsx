@@ -6,6 +6,7 @@ import { UndoIcon, RedoIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { Pages, type Target } from './Pages'
 import { EditControls, Compare, type Section } from './EditControls'
+import { swapPhotos } from './selection'
 import { useDraft } from './draft'
 import { previewPlan, type Size } from './preview'
 
@@ -34,7 +35,7 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
     if (restored.has(id) || (book.plan ?? initial.plan)?.pages.some(p => p.frames.some(f => f.photoId === id))) return
     setRestored(old => new Map(old).set(id, size))
   }
-  const warnings = book.warnings ?? book.plan?.warnings ?? []
+  const warnings = preview?.warnings ?? book.warnings ?? book.plan?.warnings ?? []
   async function finish(check = false) {
     if (saving || conflict) { setLeaving(true); return }
     const result = await save()
@@ -51,6 +52,15 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
   })
   useLayoutEffect(() => { actions.current?.scrollTo(0, 0) }, [target, section])
   function select(choice?: Target) {
+    if (target?.type === 'swap' && target.id && choice?.type === 'photo' && choice.id && target.id !== choice.id) {
+      const story = book.content.chapters.flatMap(c => c.stories).find(s => s.photos.some(p => p.id === target.id))
+      if (!story?.photos.some(p => p.id === choice?.id)) return
+      apply({ edits: swapPhotos(draft.edits, story, target.id, choice.id) })
+      setTarget({ type: 'photo', id: target.id })
+      const destination = pages?.find(p => p.kind === 'story' && p.frames.some(f => f.photoId === choice?.id))
+      if (destination) turn(destination.number)
+      return
+    }
     setSection(choice?.type === 'cover' ? 'theme' : choice?.type === 'comments' ? 'captions' : 'photos')
     setTarget(choice)
     if (choice?.id) {
@@ -86,24 +96,25 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
     {failed ? <div role="alert"><Typography as="span" variant="memoryBodyMedium">Не удалось сохранить </Typography><Button size="sm" variant="link" onClick={save}>Повторить</Button></div> : null}
     {conflict ? <div role="alert"><Typography as="span" variant="memoryBodyMedium">Книгу изменили на другом устройстве </Typography><Button size="sm" variant="link" onClick={() => setCompare(true)}>Сравнить</Button></div> : null}
     {pollFailed ? <div role="alert"><Typography as="span" variant="memoryBodyMedium">Не удалось открыть книгу </Typography><Button size="sm" variant="link" onClick={retryPoll}>Повторить</Button></div> : null}
-    {count ? <Pages book={book} preview={preview} measure={measure} index={index} turn={turn} hidden={false} toggle={() => setTarget(undefined)} select={select} unavailable={unavailable} /> :
+    {count ? <Pages book={book} preview={preview} measure={measure} index={index} turn={turn} hidden={false} toggle={() => setTarget(undefined)}
+      selected={target?.type === 'photo' || target?.type === 'swap' ? target.id : undefined} select={select} unavailable={unavailable} /> :
       <div className="book-wait" role="status"><Typography as="span" variant="memoryBodyMedium">{book.job?.state === 'failed' ? 'Проверьте правки' : 'Собираем книгу…'}</Typography></div>}
     <div className="book-modes">
       {(Object.keys(sections) as Section[]).map(mode => <Button key={mode} size="sm" variant={section === mode ? 'secondary' : 'ghost'}
         aria-pressed={section === mode} onClick={() => { setSection(mode); setTarget(undefined) }}>{sections[mode]}</Button>)}
     </div>
     <div className="book-list book-options" ref={actions}>
-      {warnings.filter(w => w.page === index).map((w, i) => <div key={i}>
+      {warnings.filter(w => w.page === index && (!target || w.code === 'unsupported')).map((w, i) => <div key={i}>
         <Typography as="span" variant="memoryBodyMedium">{w.code === 'unsupported' ? `Не удаётся напечатать «${w.symbol}»` : w.code === 'layout_changed' ?
           'На этой странице лучше поместится другая композиция' : 'При печати фото может получиться размытым'}</Typography>
         {w.photoId && !target ? <Button variant="link" onClick={() => select({ type: 'photo', id: w.photoId })}>Изменить фото</Button> : null}
       </div>)}
-      <EditControls book={book} draft={draft} apply={next => {
+      <EditControls book={book} draft={draft} frames={pages?.[index]?.frames.map(f => f.photoId) ?? []} apply={next => {
         if (section === 'theme') {
           if (next.edits?.closing !== undefined && next.edits.closing !== draft.edits.closing) turn(count - 1)
           else if ((next.edits && next.edits.dedication !== draft.edits.dedication) ||
             (next.settings && next.settings.dedication !== draft.settings.dedication)) turn(1)
-          else if (next.edits || next.settings) turn(0)
+          else if ((next.edits && next.edits.format === draft.edits.format) || next.settings) turn(0)
         }
         apply(next)
       }} section={section} target={target} select={select}

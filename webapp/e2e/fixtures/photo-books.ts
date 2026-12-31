@@ -99,7 +99,7 @@ export function bookFixture(params: URLSearchParams) {
           throw new ApiRequestError(409, 'CONFLICT', 'Некоторые фото больше недоступны. Проверьте книгу')
         }
         const id = crypto.randomUUID()
-        books.set(id, { ...base, id })
+        books.set(id, { ...base, id, content: { ...content, edits: choice.edits ?? {} } })
         return books.get(id)
       }
       if (!route) return { items: revoked ? [] : [...books.values()].map(({ id, title }) => ({
