@@ -449,7 +449,7 @@ function FamilyController({ confirmInvite, maxIntro, currentUserId, hostBridge, 
 
   const resumeOnFeed = useEffectEvent(() => {
     if (!familyResponse?.child || screen === 'hub' || screen === 'feed' || childEditor || globalComposerOpen ||
-        dialogue || invitePending || busy || document.querySelector('dialog[open].book-dialog')) return
+        dialogue || invitePending || busy || document.querySelector('dialog[open].book-dialog, [data-album-editing="true"]')) return
     setFamilySettingsRequest(0)
     setOpenAddFromFamily(false)
     surfaceScroll.current.feed = 0
