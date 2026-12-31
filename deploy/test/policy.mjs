@@ -106,11 +106,9 @@ function inputState(ref) {
   for (const [name,pins] of Object.entries(states)) {
     if (diff.length!==pins.size || diff.some(({path,mode})=>!pins.has(path) ||
         mode!==(path.endsWith('.sql')?'000000 100644':'100644 100644'))) continue
-    for (const [path,checksum] of pins) {
-      if (hash(execFileSync('git',['--no-replace-objects','cat-file','blob',ref+':'+path]))!==checksum)
-        throw Error('Unapproved TEST input: '+path)
-    }
-    return name
+    // Both schema-73 sets have identical paths. Match one complete set of bytes.
+    if ([...pins].every(([path,checksum]) =>
+      hash(execFileSync('git',['--no-replace-objects','cat-file','blob',ref+':'+path]))===checksum)) return name
   }
   throw Error('Unexpected TEST schema or dependencies at '+ref)
 }
