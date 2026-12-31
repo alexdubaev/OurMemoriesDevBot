@@ -73,6 +73,14 @@ html:has(dialog.book-dialog[open]) { overflow: hidden; }
   background: var(--cinema-bg);
   font: 600 var(--cinema-body)/1.45 var(--memoly-font-family);
   scrollbar-color: var(--cinema-field-border) transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.book-dialog :is(input, textarea, [contenteditable=true]) {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
   overscroll-behavior: contain;
 }
 .book-dialog::backdrop { background: var(--cinema-bg); }
@@ -133,8 +141,9 @@ html[data-cinema] .memoly-app-root dialog.book-dialog .book-proof [data-slot="ty
 }
 html[data-cinema] .memoly-app-root .book-dialog .book-bar > button:first-child { margin-right: auto; }
 .book-dialog .book-editor .book-bar { justify-content: flex-start; }
-html[data-cinema] .memoly-app-root .book-dialog .book-editor .book-bar > button:first-child { margin-right: 0; }
+html[data-cinema] .memoly-app-root .book-dialog .book-editor .book-bar > button:first-child { margin-right: auto; }
 .book-dialog .book-editor .book-bar > button:last-child { margin-left: auto; }
+.book-dialog .book-editor .book-bar > button { flex-shrink: 0; }
 .book-dialog .book-editor .book-bar > button svg { width: 22px; height: 22px; }
 .book-dialog .book-editor .book-options .book-row { column-gap: 24px; }
 @media (max-width: 360px) {
@@ -226,6 +235,8 @@ html[data-cinema] .memoly-app-root .book-dialog .book-editor .book-bar > button:
 .book-draft { position: absolute; inset: 0; container-type: inline-size; overflow: hidden; }
 .book-draft > span { position: absolute; white-space: pre; font-weight: 400; line-height: 1.33; }
 .book-frame { position: absolute; overflow: hidden; }
+.book-frame .book-image { position: absolute; inset: 0; }
+.book-frame .book-image + .book-image { visibility: hidden; }
 .book-frame .book-image img { object-fit: fill; }
 .book-stage:has(.book-toggle) .book-spread { pointer-events: none; }
 .book-stage button[data-slot] { pointer-events: auto; }
@@ -257,4 +268,37 @@ html[data-cinema] .memoly-app-root .book-dialog .book-editor .book-bar > button:
   .book-reader:not(.book-editor) > .book-turn > button:nth-child(2) { position: absolute; right: 0; top: -52px; }
   .book-reader:not(.book-editor) > .book-stage { width: calc(100% - 96px); }
   .book-reader[data-hidden=true] > .book-stage { width: 100%; }
+}
+
+.book-reader.book-editor { padding-inline: 5px; gap: 4px; }
+.book-editor .book-bar { padding-inline: 5px; gap: 2px; flex-wrap: nowrap; }
+.book-editor .book-bar > button:first-child { transform: rotate(180deg); }
+.book-workspace { display: contents; }
+.book-editor .book-stage { touch-action: none; overflow: hidden; }
+.book-editor .book-turn { width: min(100%, 14rem); font-variant-numeric: tabular-nums; color: var(--cinema-muted); }
+.book-dialog .book-target[data-photo] { cursor: grab; }
+.book-dialog .book-target[data-moving] { cursor: grabbing; outline: none; z-index: 3; }
+.book-dialog .book-frame[data-lift] { z-index: 2; }
+.book-dialog .book-frame[data-lift=drag] {
+  opacity: .84;
+  border-radius: 5px;
+  box-shadow: var(--astryx-shadow);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .book-editor .book-frame { transition: opacity 140ms, box-shadow 180ms, border-radius 160ms; }
+}
+.book-dialog .book-editor .book-bar > button:disabled { background: transparent; opacity: .4; }
+.book-dialog .book-target[data-drop] { outline: 1px dashed var(--cinema-primary); background: color-mix(in srgb, var(--cinema-primary) 6%, transparent); }
+.book-dialog .book-scale { display: flex; align-items: center; gap: 12px; padding-block: 0; font-variant-numeric: tabular-nums; }
+.book-scale > span { min-width: 3em; }
+.book-discard { justify-content: center; text-align: center; }
+@media (orientation: landscape) and (max-height: 530px) {
+  .book-editor .book-workspace { display: grid; width: 100%; flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr) min(42%, 22rem); grid-template-rows: auto minmax(0, 1fr); align-items: center; }
+  .book-editor .book-stage { height: 100%; grid-row: 1 / 3; }
+  .book-editor .book-options { height: 100%; }
+  .book-editor .book-turn { grid-row: 1; grid-column: 2; justify-self: center; }
+  .book-editor .book-workspace:not(:has(.book-options)) .book-turn { grid-row: 1 / 3; }
+  .book-editor .book-modes { grid-column: 2; }
+  .book-workspace:has(.book-options) { grid-template-rows: auto auto minmax(0, 1fr); }
+  .book-workspace:has(.book-options) .book-stage { grid-row: 1 / 4; }
 }

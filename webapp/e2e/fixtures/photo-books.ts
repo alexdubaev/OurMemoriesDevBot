@@ -57,6 +57,9 @@ export function bookFixture(params: URLSearchParams) {
     const id = crypto.randomUUID()
     books.set(id, { ...base, id, title: params.has('distinct') ? `Книга ${i + 1}` : base.title })
   }
+  // Server invalidates the previous revision before PATCH reaches the client.
+  let saved: () => void
+  const revisionChanged = new Promise<void>(resolve => { saved = resolve })
   let fail = params.has('failSave')
   let conflict = params.has('conflict')
   let sourceConflict = params.has('sourceConflict')
@@ -120,7 +123,11 @@ export function bookFixture(params: URLSearchParams) {
           if (expectedRevision !== book.revision) throw new ApiRequestError(409, 'CONFLICT', 'Изменено')
           book.content = { ...book.content, edits: edits ?? {}, theme: theme ?? content.theme, settings: settings ?? content.settings }
           book.revision++
-          if (params.has('editTargets')) {
+          if (params.has('slowRevision')) {
+            saved()
+            await new Promise(resolve => setTimeout(resolve, 750))
+            book.plan = previewPlan(book.content, null, new Map())
+          } else if (params.has('editTargets')) {
             book.pages = []
             book.plan = null
             book.job = { jobId: crypto.randomUUID(), kind: 'preview', revision: book.revision, state: 'queued',
@@ -147,6 +154,10 @@ export function bookFixture(params: URLSearchParams) {
       const file = id === pdf ? 'forest.pdf' : id === print ? 'forest.zip' :
         pages.includes(id) ? 'page-' + pages.indexOf(id) + '.jpg' :
           ids.includes(id) || id === 'forest-4' || /^other-[12]$/.test(id) ? id + '.png' : ''
+      if (params.has('slowRevision') && path.endsWith('?revision=1')) {
+        await revisionChanged
+        throw new ApiRequestError(404, 'NOT_FOUND', 'Нет файла')
+      }
       if (!file) throw new ApiRequestError(404, 'NOT_FOUND', 'Нет файла')
       if (visual) return fetch(prefix + file)
       if (id === pdf) return new Response('synthetic file', { headers: { 'Content-Type': 'application/pdf' } })

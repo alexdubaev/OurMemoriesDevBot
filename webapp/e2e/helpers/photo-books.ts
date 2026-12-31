@@ -202,6 +202,7 @@ function liveScenarios(fixtures: AlbumFixtures) {
     expect((last.x - first.x - first.width) / first.width).toBeCloseTo(8 / 200, 2)
     await button(page, 'Назад').click()
     await button(page, 'Изменить').click()
+    await button(page, 'Настройки книги').click()
     await button(page, 'Оформление').click()
     await expect(button(page, 'Минимализм')).toHaveAttribute('aria-pressed', 'true')
     await expect(button(page, 'Семейная классика')).toHaveAttribute('aria-pressed', 'false')
@@ -233,7 +234,7 @@ function liveScenarios(fixtures: AlbumFixtures) {
     await expect(page.locator('.book-draft img')).toBeVisible()
     drain()
     await expect(image).toHaveAttribute('alt', /Лес после дождя/, { timeout: 30_000 })
-    await button(page, 'Готово').click()
+    await button(page, 'Назад').click()
     await expect(button(page, 'Скачать PDF')).toBeVisible()
     const updated = await download(page, title, info.outputPath('edited.pdf'))
     expect(updated.equals(original)).toBe(false)
@@ -437,6 +438,87 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await expect(button(page, 'Осенняя прогулка')).toHaveCount(0)
     })
 
+    test('touch edits survive slow revision changes and Back saves the latest gesture', async ({ page }) => {
+      await openFeed(page, '&slowRevision', 1)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(page, 'Осенняя прогулка').click()
+      await button(page, 'Изменить').click()
+      for (let i = 0; i < 3; i++) await button(page, 'Следующая страница').click()
+      const photo = button(page, 'Изменить фото 1')
+      const second = button(page, 'Изменить фото 2')
+      await expect(page.locator('.book-draft > span').first()).toHaveCSS('user-select', 'none')
+      expect(await photo.evaluate(node => node.dispatchEvent(new MouseEvent('contextmenu', {
+        bubbles: true, cancelable: true,
+      })))).toBe(false)
+      const center = async (target: typeof photo) => {
+        const box = (await target.boundingBox())!
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 }
+      }
+      const cdp = await page.context().newCDPSession(page)
+      await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 })
+      const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', ...touchPoints: { x: number; y: number; id: number }[]) =>
+        cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+      const initial = await photo.getAttribute('data-photo')
+      const other = await second.getAttribute('data-photo')
+      const drag = async (end: 'touchCancel' | 'touchEnd') => {
+        await touch('touchStart', await center(photo))
+        await touch('touchMove', await center(second))
+        await touch(end)
+      }
+      await drag('touchCancel')
+      await expect(button(page, 'Отменить правку')).toHaveCount(0)
+      await drag('touchEnd')
+      await expect(photo).toHaveAttribute('data-photo', other!)
+      await expect(second).toHaveAttribute('data-photo', initial!)
+      await expect(page.locator('.book-options')).toHaveCount(0)
+      await button(page, 'Отменить правку').click()
+      await expect(photo).toHaveAttribute('data-photo', initial!)
+      await button(page, 'Повторить правку').click()
+      await expect(photo).toHaveAttribute('data-photo', other!)
+      const saves = () => page.evaluate(() => (window as unknown as {
+        __bookEvents: { method: string; body: { edits?: object } }[]
+      }).__bookEvents.filter(event => event.method === 'PATCH' && event.body.edits).length)
+      await expect.poll(saves, { intervals: [40] }).toBe(1)
+      const pinch = async (from: number, to: number) => {
+        const { x, y } = await center(photo)
+        const pair = (r: number) => [{ x: x - r, y, id: 1 }, { x: x + r, y, id: 2 }]
+        await touch('touchStart', ...pair(from))
+        await touch('touchMove', ...pair(to))
+        await touch('touchEnd')
+      }
+      const width = async () => (await photo.boundingBox())!.width
+      const full = await width()
+      await pinch(30, 15)
+      await expect.poll(async () => await width() / full).toBeCloseTo(.5, 1)
+      await page.evaluate(() => (window as unknown as { __albumsTriggerBack: () => void }).__albumsTriggerBack())
+      await expect(button(page, 'Изменить')).toBeVisible()
+      expect(await saves()).toBe(2)
+      await button(page, 'Изменить').click()
+      await expect(photo).toHaveAttribute('data-photo', other!)
+      await photo.click()
+      await expect(page.locator('.book-options, .book-modes')).toHaveCount(0)
+      await button(page, 'Настройки книги').click()
+      await photo.click()
+      await expect(page.getByLabel('Подпись к фото', { exact: true })).toHaveCSS('user-select', 'text')
+      const slider = page.getByRole('slider', { name: 'Размер фото', exact: true })
+      await expect(slider).toHaveValue('50')
+      await pinch(12, 24)
+      await expect(slider).toHaveValue('100')
+      await expect.poll(saves).toBe(3)
+      await button(page, 'Отменить все правки').click()
+      await button(page, 'Продолжить правки').click()
+      await expect(slider).toHaveValue('100')
+      await button(page, 'Отменить все правки').click()
+      await button(page, 'Отменить все правки').click()
+      await button(page, 'Изменить').click()
+      await button(page, 'Настройки книги').click()
+      await photo.click()
+      await expect(slider).toHaveValue('50')
+      await button(page, 'Назад').click()
+      await expect(button(page, 'Скачать PDF')).toBeVisible()
+    })
+
     test('format, swap, emphasis and scale reflow the current sheet before saving', async ({ page }) => {
       await openFeed(page, '&editTargets')
       await button(page, 'Меню memoLy').click()
@@ -452,6 +534,7 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
         return box.width / box.height
       }
       await expect.poll(ratio).toBeCloseTo(.8, 2)
+      await button(page, 'Настройки книги').click()
       await button(page, 'Оформление').click()
       await button(page, 'Горизонтальная, 25 × 20 см').click()
       await expect.poll(ratio).toBeCloseTo(1.25, 2)
@@ -491,6 +574,7 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await button(page, 'Изменить').click()
       await button(page, 'Следующая страница').click()
       await button(page, 'Следующая страница').click()
+      await button(page, 'Настройки книги').click()
       await button(page, 'Изменить главу · Первый месяц').click()
       await expect(page.getByLabel('Название главы')).toHaveValue('Первый месяц')
       await button(page, 'Изменить фото 1').click()
@@ -563,6 +647,7 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await page.getByRole('menuitem', { name: 'Создать книгу' }).click()
       await button('Собрать книгу').click()
       await button('Изменить').click()
+      await button('Настройки книги').click()
       await expect(button('Подписи')).toBeVisible()
       await button('Подписи').click()
       const dates = page.getByRole('checkbox', { name: 'Даты', exact: true })
@@ -582,9 +667,10 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await button('Фото 1').click()
       await page.getByRole('textbox', { name: 'Подпись к фото', exact: true }).fill('Вот и осень')
       await button('Ниже').click()
-      await button('Готово').click()
+      await button('Назад').click()
       await expect(button('Скачать PDF')).toBeVisible()
       await button('Изменить').click()
+      await button('Настройки книги').click()
       await button('Фото').click()
       await button('Фото 2').click()
       await expect(page.getByRole('textbox', { name: 'Подпись к фото', exact: true })).toHaveValue('Вот и осень')
@@ -596,6 +682,7 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await page.getByRole('menuitem', { name: 'Создать книгу' }).click()
       await button('Собрать книгу').click()
       await button('Изменить').click()
+      await button('Настройки книги').click()
       await button('Оформление').click()
       await page.getByLabel('Название книги').fill('Лес с папой')
       await expect(page.getByText('Книгу изменили на другом устройстве')).toBeVisible()
@@ -603,7 +690,7 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await expect(page.getByText('Прогулка с бабушкой')).toBeVisible()
       await expect(page.getByText('Лес с папой')).toBeVisible()
       await button('Применить мои правки').click()
-      await button('Готово').click()
+      await button('Назад').click()
       await expect(button('Скачать PDF')).toBeVisible()
     })
     test('Reader controls keep modal focus and the author explicitly shares, hides and cancels deletion', async ({ page }) => {

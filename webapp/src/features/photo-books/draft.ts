@@ -1,8 +1,10 @@
-import { useState, useRef, useEffect, useLayoutEffect, useEffectEvent } from 'react'
+import { createContext, useState, useRef, useEffect, useLayoutEffect, useEffectEvent } from 'react'
+import { flushSync } from 'react-dom'
 import type { PhotoBookAuthor, PhotoBookContent } from '@web-app-demo/contracts'
 import { ApiRequestError } from '@/platform/api'
 import { useLibrary } from './scope'
 
+export const SavingDraft = createContext(false)
 export type Draft = Pick<PhotoBookContent, 'settings' | 'theme' | 'edits'>
 const project = ({ settings, theme, edits }: PhotoBookContent): Draft => ({ settings, theme, edits })
 const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right)
@@ -16,6 +18,7 @@ export function useDraft(initial: PhotoBookAuthor, currentPage: () => number, un
   const [failed, setFailed] = useState(false)
   const [conflict, setConflict] = useState<PhotoBookAuthor>()
   const [confirmed, setConfirmed] = useState(history[0]!)
+  const [opening, setOpening] = useState(history[0]!)
   const draft = history[cursor]!
   const dirty = !same(draft, confirmed)
   const request = useRef<{ input: string; key: string } | null>(null)
@@ -37,7 +40,7 @@ export function useDraft(initial: PhotoBookAuthor, currentPage: () => number, un
     const input = JSON.stringify(payload)
     const key = request.current?.input === input ? request.current.key : crypto.randomUUID()
     request.current = { input, key }
-    setSaving(true); setFailed(false)
+    flushSync(() => { setSaving(true); setFailed(false) })
     try {
       const result = await api.update(book.id, payload, key)
       if (!alive.current) return
@@ -103,6 +106,7 @@ export function useDraft(initial: PhotoBookAuthor, currentPage: () => number, un
   function resolve(keepLocal: boolean) {
     if (!conflict) return
     const fresh = project(conflict.content)
+    setOpening(fresh)
     setBook(conflict); setConflict(undefined); setConfirmed(fresh)
     if (!keepLocal) { setHistory([fresh]); setCursor(0) }
     else {
@@ -120,6 +124,7 @@ export function useDraft(initial: PhotoBookAuthor, currentPage: () => number, un
     }
   }
   return {
+    changed: !same(draft, opening), discard: () => apply(opening),
     draft, book, dirty, saving, apply, save, failed, conflict, resolve, pollFailed, retryPoll: () => setPollFailed(false),
     undo: cursor ? () => { setCursor(cursor - 1); setFailed(false) } : undefined,
     redo: cursor + 1 < history.length ? () => { setCursor(cursor + 1); setFailed(false) } : undefined,
