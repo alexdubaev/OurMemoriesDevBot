@@ -117,6 +117,8 @@ export function EditControls({ book, draft, apply, section, target, select, refr
     const reorder = (photoOrder: string[]) => edit({ stories: update(edits.stories, { id: story.id, photoOrder }) })
     const others = ids.filter(item => item !== id && !removed.has(item))
     const scale = Math.round((options?.scale ?? 1) * 100)
+    const feature = () => edit({ photos: emphasize(edits, frames, id, !options?.featured) })
+    const featureLabel = options?.featured ? 'Вернуть авторазмер' : 'Сделать главным'
     if (target?.type === 'swap') return <>
       <div role="status"><Typography as="span" variant="memoryBodyMedium">Выберите второе фото</Typography></div>
       <Button variant="link" onClick={() => select({ type: 'photo', id })}>Отмена</Button>
@@ -132,9 +134,7 @@ export function EditControls({ book, draft, apply, section, target, select, refr
       <label className="book-scale"><Typography as="span" variant="memoryBodyMedium">{scale}%</Typography>
         <input aria-label="Размер фото" type="range" min={10} max={100} value={scale} aria-valuetext={scale + '%'}
           onChange={event => photoEdit({ scale: Number(event.target.value) / 100 })} /></label>
-      {frames.length > 1 && frames.includes(id) ? <Button variant="secondary" onClick={() => {
-        edit({ photos: emphasize(edits, frames, id, !options?.featured) })
-      }}>{options?.featured ? 'Вернуть авторазмер' : 'Сделать главным'}</Button> : null}
+      {frames.length > 1 && frames.includes(id) ? <Button variant="secondary" onClick={feature}>{featureLabel}</Button> : null}
       <label><Typography as="span" variant="memoryBodyMedium">{options?.caption || photo.caption ? 'Подпись к фото' : 'Добавить подпись'}</Typography><textarea aria-label="Подпись к фото" maxLength={8000}
         value={options?.caption ?? photo.caption ?? ''} onChange={e => photoEdit({ caption: e.target.value, hidden: false })} /></label>
       <div className="book-row">

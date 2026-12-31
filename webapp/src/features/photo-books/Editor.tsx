@@ -2,7 +2,7 @@ import { Typography } from '@/components/typography'
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, type RefCallback } from 'react'
 import type { PhotoBookAuthor } from '@web-app-demo/contracts'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { UndoIcon, RedoIcon, Cancel01Icon } from '@hugeicons/core-free-icons'
+import { UndoIcon, RedoIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { Pages, type Target } from './Pages'
 import { EditControls, Compare, type Section } from './EditControls'
@@ -138,24 +138,25 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
   </div>
   return <SavingDraft value={saving || !!conflict}><div className="book-reader book-editor" aria-busy={!!exit}>
     <header className="book-bar">
-      <Button variant="ghost" size="icon" aria-label="Назад" disabled={!!exit} onClick={() => finish()}><WebpIcon name="chevron" size={22} decorative /></Button>
-      <Button variant="ghost" size="icon" disabled={!undo || !!exit} onClick={undo} aria-label="Отменить правку"><HugeiconsIcon icon={UndoIcon} size={22} strokeWidth={2} aria-hidden /></Button>
-      <Button variant="ghost" size="icon" disabled={!redo || !!exit} onClick={redo} aria-label="Повторить правку"><HugeiconsIcon icon={RedoIcon} size={22} strokeWidth={2} aria-hidden /></Button>
-      <Button variant="ghost" size="icon" aria-label="Отменить все правки" disabled={!changed || !!exit || !!conflict} onClick={() => setConfirm(true)}><HugeiconsIcon icon={Cancel01Icon} size={22} strokeWidth={2} aria-hidden /></Button>
-      <Button variant="primary" size="sm" loading={!!exit} onClick={() => finish()}>Готово</Button>
+      <Button variant="ghost" size="icon" aria-label="Назад" loading={!!exit} onClick={() => finish()}><WebpIcon name="chevron" size={22} decorative /></Button>
+      {undo ? <Button variant="ghost" size="icon" disabled={!!exit} onClick={undo} aria-label="Отменить правку"><HugeiconsIcon icon={UndoIcon} size={22} strokeWidth={2} aria-hidden /></Button> : null}
+      {redo ? <Button variant="ghost" size="icon" disabled={!!exit} onClick={redo} aria-label="Повторить правку"><HugeiconsIcon icon={RedoIcon} size={22} strokeWidth={2} aria-hidden /></Button> : null}
+      {tools && changed && !conflict ? <Button variant="ghost" size="sm" disabled={!!exit} aria-label="Отменить все правки" onClick={() => setConfirm(true)}>Сбросить</Button> : null}
+      <Button variant="ghost" size="icon" aria-label="Настройки книги" aria-expanded={tools} disabled={!!exit}
+        onClick={() => tools ? collapse() : setTools(true)}><WebpIcon name={tools ? 'close' : 'more'} size={22} decorative /></Button>
     </header>
     {failed ? <div role="alert"><Typography as="span" variant="memoryBodyMedium">Не удалось сохранить </Typography><Button size="sm" variant="link" onClick={save}>Повторить</Button></div> : null}
     {conflict ? <div role="alert"><Typography as="span" variant="memoryBodyMedium">Книгу изменили на другом устройстве </Typography><Button size="sm" variant="link" onClick={() => setCompare(true)}>Сравнить</Button></div> : null}
     {pollFailed ? <div role="alert"><Typography as="span" variant="memoryBodyMedium">Не удалось открыть книгу </Typography><Button size="sm" variant="link" onClick={retryPoll}>Повторить</Button></div> : null}
     <div className="book-workspace" inert={!!exit}>
       {count ? <Pages book={book} edits={draft.edits} changePhoto={changePhoto}
-        preview={preview ?? (interactive ? book.plan : null)} measure={measure} index={index} turn={turnSheet} hidden={false} toggle={collapse}
+        preview={preview ?? (interactive ? book.plan : null)} measure={measure} index={index} turn={turnSheet} hidden={false} toolsOpen={tools} toggle={collapse}
         selected={target?.type === 'photo' || target?.type === 'swap' ? target.id : undefined} select={select} unavailable={unavailable} /> :
         <div className="book-wait" role="status"><Typography as="span" variant="memoryBodyMedium">{book.job?.state === 'failed' ? 'Проверьте правки' : 'Собираем книгу…'}</Typography></div>}
-      <div className="book-modes">
-        {(Object.keys(sections) as Section[]).map(mode => <Button key={mode} size="sm" variant={tools && section === mode ? 'secondary' : 'ghost'}
-          aria-pressed={tools && section === mode} onClick={() => { setTools(!tools || mode !== section); setSection(mode); setTarget(undefined) }}>{sections[mode]}</Button>)}
-      </div>
+      {tools ? <div className="book-modes">
+        {(Object.keys(sections) as Section[]).map(mode => <Button key={mode} size="sm" variant={section === mode ? 'secondary' : 'ghost'}
+          aria-pressed={section === mode} onClick={() => { setSection(mode); setTarget(undefined) }}>{sections[mode]}</Button>)}
+      </div> : null}
       {tools ? <div className="book-list book-options" ref={actions}>
         {warnings.filter(w => w.page === index && (!target || w.code === 'unsupported')).map((w, i) => <div key={i}>
           <Typography as="span" variant="memoryBodyMedium">{w.code === 'unsupported' ? `Не удаётся напечатать «${w.symbol}»` : w.code === 'layout_changed' ?

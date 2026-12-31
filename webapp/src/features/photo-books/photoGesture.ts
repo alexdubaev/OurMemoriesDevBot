@@ -1,5 +1,7 @@
-import { useLayoutEffect, useRef, type MouseEvent, type PointerEvent } from 'react'
+import { useCallback, useLayoutEffect, useRef, type MouseEvent, type PointerEvent } from 'react'
 import type { PhotoBookEdits } from '@web-app-demo/contracts'
+import { flushSync } from 'react-dom'
+import { sheetMotion } from './sheetMotion'
 import { update } from './selection'
 
 export function emphasize(edits: PhotoBookEdits, frames: string[], id: string, featured: boolean) {
@@ -15,7 +17,7 @@ export type PhotoAction = { id: string; to: string } | { id: string; scale: numb
 type Point = { x: number; y: number }
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 type Interaction = {
-  id: string; start: Point; points: Map<number, Point>; source: HTMLElement; frame?: HTMLElement
+  id: string; start: Point; points: Map<number, Point>; source: HTMLElement; motion: ReturnType<typeof sheetMotion>
   targets: HTMLElement[]; over?: HTMLElement; span?: number; scale: number; action?: PhotoAction
 }
 
@@ -23,23 +25,22 @@ type Interaction = {
 export function usePhotoGesture(index: number, edits?: PhotoBookEdits, commit?: (action: PhotoAction) => void) {
   const active = useRef<Interaction | null>(null)
   const moved = useRef(false)
-  function clear() {
+  const finish = useCallback((apply?: () => void) => {
     const current = active.current
     if (!current) return
     current.over?.removeAttribute('data-drop')
     current.source.removeAttribute('data-moving')
-    for (const element of [current.source, current.frame]) {
-      element?.style.removeProperty('transform')
-      element?.style.removeProperty('z-index')
-    }
+    current.source.style.removeProperty('transform')
     active.current = null
-  }
+    current.motion.finish(apply)
+  }, [])
+  const clear = useCallback(() => finish(), [finish])
   const enabled = !!commit
   useLayoutEffect(() => {
     if (!enabled) return
     window.addEventListener('blur', clear)
     return () => { window.removeEventListener('blur', clear); clear() }
-  }, [index, enabled])
+  }, [index, enabled, clear])
 
   function down(event: PointerEvent<HTMLDivElement>) {
     if (event.button !== 0 || !edits) return
@@ -65,7 +66,7 @@ export function usePhotoGesture(index: number, edits?: PhotoBookEdits, commit?: 
       id, source, start: point, points: new Map([[event.pointerId, point]]),
       scale: edits.photos?.find(p => p.id === id)?.scale ?? 1,
       targets: Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[data-photo]')),
-      frame: Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[data-frame]')).find(el => el.dataset.frame === id),
+      motion: sheetMotion(event.currentTarget, id),
     }
   }
 
@@ -76,7 +77,7 @@ export function usePhotoGesture(index: number, edits?: PhotoBookEdits, commit?: 
     current.points.set(event.pointerId, point)
     if (!moved.current && distance(point, current.start) < 6) return
     moved.current = true
-    const { source, frame, start, id, targets, span, scale } = current
+    const { source, motion, start, id, targets, span, scale } = current
     let transform: string
     if (span) {
       const points = Array.from(current.points.values())
@@ -96,22 +97,19 @@ export function usePhotoGesture(index: number, edits?: PhotoBookEdits, commit?: 
       over?.setAttribute('data-drop', '')
       current.over = over
       current.action = over ? { id, to: over.dataset.photo! } : undefined
-      transform = 'translate(' + (point.x - start.x) + 'px,' + (point.y - start.y) + 'px) scale(.93)'
+      transform = 'translate(' + (point.x - start.x) + 'px,' + (point.y - start.y) + 'px) scale(1.035)'
     }
     source.setAttribute('data-moving', '')
-    for (const element of [source, frame]) {
-      if (!element) continue
-      element.style.transform = transform
-      element.style.zIndex = '2'
-    }
+    source.style.transform = transform
+    motion.move(transform, !!span, current.over?.dataset.photo)
   }
 
   function up(event: PointerEvent<HTMLDivElement>) {
     const current = active.current
     if (!current?.points.has(event.pointerId)) return
     if (!current.span && moved.current) move(event)
-    clear()
-    if (current.action) commit?.(current.action)
+    const action = current.action
+    finish(action ? () => flushSync(() => commit?.(action)) : undefined)
   }
   function cancel(event: PointerEvent<HTMLDivElement>) {
     if (active.current?.points.has(event.pointerId)) clear()
