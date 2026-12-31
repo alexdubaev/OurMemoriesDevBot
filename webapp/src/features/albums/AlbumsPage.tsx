@@ -478,7 +478,8 @@ export function AlbumsPage(props: AlbumsPageProps) {
   const albumGroups = multiChild ? groupAlbumsByChild(albums, childList) : null
   const years = [...new Set(groups.map((group) => group.year).filter((year): year is number => year !== null))].sort((a, b) => b - a)
   const showNav = !upload && route !== 'month-add'
-  return <div className="albums-surface" data-albums-kind={album?.kind} data-albums-route={route}>
+  const editing = Boolean(upload) || ['create', 'edit-album', 'edit-entry', 'free-add', 'cover', 'month-add', 'month-cover', 'month-photo-remove'].includes(route)
+  return <div className="albums-surface" data-albums-kind={album?.kind} data-albums-route={route} data-album-editing={active && editing}>
     <div hidden={Boolean(upload)}>
       {route === 'catalog' ? multiChild ? <FamilyHeaderV2 childList={childList} familyName={props.familyName} mode="feed" onAllFamilies={props.onAllFamilies} onSelectChild={props.onOpenChild} renderChildAvatar={(item) => <FamilyChildAvatar child={item} enabled={props.childAvatarsEnabled ?? false} familyId={familyId} membershipEpoch={membershipEpoch} transport={transport} />} theme={theme} /> : <ChildHeader childAvatarCrop={props.child?.avatarCrop} childAvatarStatus={props.childAvatar?.status} childAvatarUrl={props.childAvatar?.url} childName={props.child?.name ?? props.familyName} childSubtitle={props.childSubtitle} mode="feed" onAllFamilies={props.onAllFamilies} theme={theme} /> : null}
       <main className="albums-main">

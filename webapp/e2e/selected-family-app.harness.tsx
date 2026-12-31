@@ -404,7 +404,7 @@ const hostBridge = (() => {
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 queryClient.setQueryData(persistentUiQueryKey(userId), params.has('hubFirst')
   ? { home, family: null, members, screen: 'hub', selectedFamilyId: null, membershipEpoch: null, filter: 'all' }
-  : { home, family: familyResponse, members, screen: 'feed', selectedFamilyId: familyId, membershipEpoch: 1, filter: 'all' })
+  : { home, family: familyResponse, members, screen: params.get('savedTab') ?? 'feed', selectedFamilyId: familyId, membershipEpoch: 1, filter: 'all' })
 queryClient.setQueryData(persistentUiQueryKey(secondUserId), { home, family: secondFamilyResponse, members, screen: 'feed', selectedFamilyId: secondFamilyId, membershipEpoch: 1, filter: 'all' })
 if (params.has('giftAccessDenied')) queryClient.setQueryData(giftsQueryKeys.list(familyId, userId, 1), [currentGift])
 Object.assign(window, { __selectedFamilyGiftCached: () => queryClient.getQueryData(giftsQueryKeys.list(familyId, userId, 1)) })

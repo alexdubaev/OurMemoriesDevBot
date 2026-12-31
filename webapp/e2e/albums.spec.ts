@@ -7,6 +7,8 @@ import { registerPhotoBookScenarios } from './helpers/photo-books'
 import { createPrisma } from '../../backend/src/db'
 import { allocatePublicationOrdinal, lockPublicationFamily } from '../../backend/src/modules/memories/infrastructure/publication-boundary'
 
+// Chromium falls back to "download" for Cyrillic PDF names in a bare POSIX locale.
+if (process.platform === 'linux' && !process.env.LANG && !process.env.LC_ALL) process.env.LANG = 'C.UTF-8'
 
 async function showAlbumStories(page: Page) {
   if (await page.locator('[data-albums-kind="free"][data-albums-route="album"]').count()) {
