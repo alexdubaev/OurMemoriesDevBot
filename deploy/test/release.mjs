@@ -7,7 +7,7 @@ import { homedir, tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { hash, sha, git, plan, matches, rolloutFiles, runtimeBundles, runtimeTarArgs, siteTarOptions } from './policy.mjs'
 import { requireReview } from '../../scripts/release-risk.mjs'
-import { fullStages, runStages } from './stages.mjs'
+import { fullStages, runStages, stageInputs } from './stages.mjs'
 import { executePlan } from '../../scripts/verify-local.mjs'
 
 const home = join(homedir(),'.memoly-test-release')
@@ -137,8 +137,12 @@ function verifyFull(p,prod,flags) {
     if (!verify(null,Buffer.from(value),createPublicKey(privateKey),Buffer.from(sig,'base64'))) throw Error('Invalid TEST checkpoint signature')
     previous=JSON.parse(value)
   }
+  // reviewer(p) has already required fresh independent approval of this exact
+  // source. Bind all other release inputs plus each command's full projection.
+  const {source:sha,tree,paths,review,...scope}=p
+  const inputs=stageInputs(stages,git('ls-tree','-r','-z',sha))
   const started = runStages({
-    binding:[p,prod,environment,versions,flags],stages,previous,
+    binding:[scope,prod,environment,versions,flags],stages,source:sha,tree,inputs,previous,
     run(stage) {
       const [result] = executePlan([stage],(bin,args,options)=>spawnSync('docker',
         [...runtime,...flags,runner,bin,...args],{...options,windowsHide:true}))

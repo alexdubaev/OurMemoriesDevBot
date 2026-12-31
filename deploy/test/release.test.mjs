@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test'
-import { runStages } from './stages.mjs'
+import { runStages, stageInputs } from './stages.mjs'
 import { readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
@@ -12,16 +12,16 @@ test('a failed TEST stage never advances the checkpoint and resumes before the f
   const stages = ['first','broken','last']
   const calls = []
   let previous
-  const options = {binding:['tree','base','runner','review'],stages,now:()=>1000,
+  const options = {binding:['base','runner','review'],source:'first',tree:'tree',inputs:['a','b','c'],stages,now:()=>1000,
     save:record=>{previous=record},run:stage=>{calls.push(stage)}}
   expect(()=>runStages({...options,run:stage=>{
     calls.push(stage)
     if(stage==='broken') throw Error('failed')
   }})).toThrow('failed')
-  expect(previous.done).toBe(1)
+  expect(previous.passed.filter(Boolean)).toHaveLength(1)
   expect(runStages({...options,previous,now:()=>2000})).toBe(1000)
   expect(calls).toEqual(['first','broken','broken','last'])
-  expect(previous.done).toBe(3)
+  expect(previous.passed.filter(Boolean)).toHaveLength(3)
   const valid=previous
   for (const change of [{binding:['another']},{stages:['different','broken','last']},
     {now:()=>1000+86400000},{now:()=>999},{previous:{...valid,purpose:'receipt'}}]) {
@@ -29,8 +29,31 @@ test('a failed TEST stage never advances the checkpoint and resumes before the f
     runStages({...options,previous:valid,...change})
     expect(calls).toHaveLength(3)
   }
-  for (const done of [-1,1.5,4,'1']) expect(()=>runStages({...options,previous:{...valid,done}})).toThrow()
+  for (const passed of [null,[],[1],'1']) expect(()=>runStages({...options,previous:{...valid,passed}})).toThrow()
   expect(()=>runStages({...options,stages:[]})).toThrow()
+})
+
+test('a reviewed source fix only invalidates stages whose inputs changed', () => {
+  const stages=[['Backend typecheck'],['Web app lint'],['Unknown guard']]
+  const row=(name,byte)=>'100644 blob '+byte.repeat(40)+'\t'+name+'\0'
+  const files=(byte,lock='f')=>row('bun.lock',lock)+row('backend/src/app.ts','a')+row('webapp/src/button.tsx',byte)
+  const calls=[]
+  let previous
+  function attempt(source,entries,fail=false) {
+    return runStages({binding:['same bases and full review'],stages,source,tree:hash(entries),
+      inputs:stageInputs(stages,entries),previous,save:item=>{previous=item},run:([name])=>{
+        calls.push(name)
+        if(fail && name==='Web app lint') throw Error('bad lint')
+      }})
+  }
+  expect(()=>attempt('original',files('b'),true)).toThrow('bad lint')
+  attempt('fixed',files('c'))
+  expect(calls).toEqual(['Backend typecheck','Web app lint','Web app lint','Unknown guard'])
+  expect(previous.passed.map(p=>p.source)).toEqual(['original','fixed','fixed'])
+  calls.length=0
+  attempt('lock change',files('c','d'))
+  expect(calls).toHaveLength(3)
+  expect(()=>stageInputs(stages,'malformed')).toThrow()
 })
 
 test('a repeated TEST build ignores mtimes and creation order but binds every byte', () => {
