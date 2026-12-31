@@ -179,6 +179,7 @@ export default function MaxIntroduction({ initial, transport, onExit }: Props) {
         <button className="primary" onClick={begin}><Typography as="span" variant="memoryBodyMedium">{phase === 'regular' ? 'Добавить воспоминание' : 'Создать историю ребёнка'}</Typography></button>
         <button onClick={() => { recordIntro(transport, { action: 'demo' }); setView('demo') }}><Typography as="span" variant="memoryBodyMedium">Посмотреть, как это работает</Typography></button>
         <a href="/wishlist"><Typography as="span" variant="memoryBodyMedium">Создать вишлист</Typography></a>
+        <EntryLink onProduct={send} />
         <button onClick={() => setView('invite')}><Typography as="span" variant="memoryBodyMedium">Меня пригласили близкие</Typography></button>
         {phase === 'welcome' && <details>
           <summary><Typography as="span" variant="memoryButton">Приветственная открытка</Typography></summary>

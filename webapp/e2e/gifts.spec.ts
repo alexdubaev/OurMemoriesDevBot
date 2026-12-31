@@ -690,6 +690,12 @@ test('PROD restored MAX identity can open onboarding while an explicit family li
     expect(route.request().headers().authorization).toBe('Bearer local-only')
     const { action } = route.request().postDataJSON()
     actions.push(action)
+    if (action === 'product') {
+      const url = 'https://www.ozon.ru/product/1234567/'
+      expect(route.request().postDataJSON().message).toBe(url)
+      return route.fulfill({ json: { phase: 'welcome', turn: id, first: true, families: [], product: { shop: 'Ozon', url },
+        reminders: false, reminderDue: false, remindersAvailable: true } })
+    }
     return route.fulfill({ json: { phase: action === 'begin' ? 'name' : 'welcome', turn: id, first: true, families: [],
       reminders: false, reminderDue: false, remindersAvailable: true } })
   })
@@ -707,6 +713,12 @@ test('PROD restored MAX identity can open onboarding while an explicit family li
   await page.getByRole('button', { name: 'Посмотреть приглашение' }).click()
   await expect(page.getByRole('button', { name: 'Присоединиться' })).toBeVisible()
   expect(actions).toEqual(['open', 'begin'])
+  await page.goto(appOrigin + '/?max=1')
+  await page.getByText('Добавить подарок по ссылке', { exact: true }).click()
+  await page.getByLabel('Ссылка на товар').fill('https://www.ozon.ru/product/1234567/')
+  await page.getByRole('button', { name: 'Открыть', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Кому добавить подарок?' })).toBeVisible()
+  expect(actions.at(-1)).toBe('product')
   expect(unexpected).toEqual([])
 })
 

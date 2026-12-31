@@ -8,14 +8,14 @@ import { MemoryFailure } from '../../memories'
 import type { MaxApiPort, MaxInboundEvent } from '../application/ports'
 import { promptById } from '../application/question-picker'
 import { setSchedule } from '../application/question-schedule'
-import { lockedQuestion, sendNext } from './deliver-question'
+import { dispatchQuestion, lockedQuestion, planNext } from './deliver-question'
 
 const timeoutType = 'max:question-timeout'
 const closed = { status: 'processed' as const, processedAt: new Date(0),
   encryptedPayload: Buffer.alloc(0), encryptionIv: Buffer.alloc(0), encryptionAuthTag: Buffer.alloc(0) }
 const expired = 'Этот вопрос уже закрыт'
 const keyOf = (bot: string, subject: string) => createHash('sha256').update(bot + ':' + subject).digest('hex') + ':'
-type Draft = { kind: 'little-question'; turn: string; confirmed: boolean }
+type Draft = { kind: 'little-question'; turn: string; confirmed: boolean; offered?: boolean }
 type Message = Extract<MaxInboundEvent, { kind: 'message_created' }>
 export function questionDraft(source: MaxSource) {
   const d = source.choiceCandidates as Draft | null
@@ -72,7 +72,7 @@ export async function expireQuestion(db: DbClient, payload: unknown, now: Date) 
 export async function processQuestionCallback(db: DbClient, api: MaxApiPort, bot: string, inboxId: string,
   event: Extract<MaxInboundEvent, { kind: 'family_choice' }>, signal?: AbortSignal) {
   const now = new Date()
-  const notice = await db.$transaction(async tx => {
+  const result = await db.$transaction(async tx => {
     const changed = await tx.maxInbox.updateMany({ where: { id: inboxId, status: 'accepted' }, data: { ...closed, processedAt: now } })
     if (!changed.count) return null
     const match = /^mq:(reply|next|save|cancel|close):([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/.exec(event.payload)
@@ -82,7 +82,7 @@ export async function processQuestionCallback(db: DbClient, api: MaxApiPort, bot
     if (action === 'save' || action === 'cancel') {
       const source = await tx.maxSource.findFirst({ where: { id, botId: BigInt(bot), senderSubject: subject, status: 'accepted', familyId: null } })
       const draft = source && questionDraft(source)
-      if (!source || !draft || !source.choiceExpiresAt || source.choiceExpiresAt <= now) return expired
+      if (!source || !draft?.offered || !source.choiceExpiresAt || source.choiceExpiresAt <= now) return expired
       const current = await lockedQuestion(tx, draft.turn, bot, subject)
       await endWindow(tx, bot, subject, draft.turn)
       if (!current || action === 'cancel') {
@@ -100,7 +100,7 @@ export async function processQuestionCallback(db: DbClient, api: MaxApiPort, bot
     if (!current?.row.promptId) return expired
     if (action === 'next') {
       await endWindow(tx, bot, subject, id)
-      return sendNext(tx, current, api, now, true, signal)
+      return planNext(tx, current, now, true)
     }
     if (action === 'close') {
       await endWindow(tx, bot, subject, id)
@@ -109,16 +109,16 @@ export async function processQuestionCallback(db: DbClient, api: MaxApiPort, bot
     const pending = await tx.taskOutbox.findFirst({ where: { type: timeoutType, status: 'pending',
       dedupeKey: keyOf(bot, subject) + inboxId, scheduledFor: { gt: now } } })
     if (!pending) return expired
-    await api.sendMessage({ userId: subject,
+    return { turn: id!, bot, notice: 'Жду ваш ответ', message: { userId: subject,
       text: 'Пришлите текст, фото или голосовое сообщение в течение 15 минут. Перед публикацией я попрошу подтверждение.',
-      buttons: [{ text: 'Отменить', payload: 'mq:close:' + id }] }, signal)
-    return 'Жду ваш ответ'
-  }, { timeout: 25000 })
+      buttons: [{ text: 'Отменить', payload: 'mq:close:' + id }] } }
+  })
+  const notice = result && typeof result !== 'string' ? await dispatchQuestion(db, api, result, signal) : result
   if (notice) await api.notifyCallback?.(event.callbackId, notice, signal).catch(() => undefined)
 }
 
 export async function prepareAnswer(db: DbClient, api: MaxApiPort, source: MaxSource, event: Message, draft: Draft, signal?: AbortSignal) {
-  return db.$transaction(async tx => {
+  const result = await db.$transaction(async tx => {
     const current = await lockedQuestion(tx, draft.turn, String(source.botId), source.senderSubject)
     const prompt = current && promptById(current.row.promptId)
     const attachments = event.attachments ?? []
@@ -132,13 +132,20 @@ export async function prepareAnswer(db: DbClient, api: MaxApiPort, source: MaxSo
       if (!matches(source, current.row)) return { kind: 'deny' as const, text: expired }
       return { kind: 'ready' as const, body, childIds: [current.row.childId] }
     }
+    if (draft.offered) return { kind: 'waiting' as const }
+    const claim = await tx.maxSource.updateMany({ where: { id: source.id, status: 'accepted', familyId: null,
+      choiceCandidates: { equals: draft }, choiceExpiresAt: { gt: new Date() } },
+      data: { choiceCandidates: { ...draft, offered: true } } })
+    if (!claim.count) return { kind: 'waiting' as const }
     const kind = attachments[0]?.kind === 'image' ? 'фотографию' : attachments[0]?.kind === 'voice' ? 'голосовое сообщение' : 'ответ'
     const excerpt = event.text ? '\n\n' + event.text.slice(0, 180) + (event.text.length > 180 ? '…' : '') : ''
-    await api.sendMessage({ userId: event.senderId,
+    return { kind: 'offer' as const, message: { userId: event.senderId,
       text: 'Сохранить ' + kind + ' в ленту «' + current.family.name + '»?\n' + current.row.child.displayName + ' · ' + prompt.text + excerpt,
-      buttons: [{ text: 'Сохранить ответ', payload: 'mq:save:' + source.id }, { text: 'Отменить', payload: 'mq:cancel:' + source.id }] }, signal)
-    return { kind: 'waiting' as const }
-  }, { timeout: 15000 })
+      buttons: [{ text: 'Сохранить ответ', payload: 'mq:save:' + source.id }, { text: 'Отменить', payload: 'mq:cancel:' + source.id }] } }
+  })
+  if (result.kind !== 'offer') return result
+  await dispatchQuestion(db, api, { bot: String(source.botId), turn: draft.turn, message: result.message, notice: '' }, signal)
+  return { kind: 'waiting' as const }
 }
 
 function matches(source: MaxSource, q: { familyId: string; userId: string; childId: string }) {

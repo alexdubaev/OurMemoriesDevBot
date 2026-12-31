@@ -4,7 +4,7 @@ import { lockBotTarget } from '../../../bot-family-target'
 import { legacyIds } from '../application/question-catalog'
 import { pickPrompt, questionContext } from '../application/question-picker'
 import { activeSchedule, maxContact, nextDelivery, setSchedule } from '../application/question-schedule'
-import type { MaxApiPort } from '../application/ports'
+import type { MaxApiPort, MaxSendMessageInput } from '../application/ports'
 import { MaxProviderError } from './max-api'
 
 // A callback is only a capability for the exact turn, account, bot and membership epoch.
@@ -27,8 +27,32 @@ export async function lockedQuestion(tx: Tx, turn: string, bot: string, sender?:
 }
 
 type Current = NonNullable<Awaited<ReturnType<typeof lockedQuestion>>>
-export async function sendNext(tx: Tx, current: Current, api: MaxApiPort,
-  now: Date, manual: boolean, signal?: AbortSignal) {
+type Intent = { turn: string; bot: string; message: MaxSendMessageInput; fallback?: string; notice: string }
+
+// Commit the consumed turn, callback or confirmation claim before contacting MAX.
+// If the provider accepted a request but we lost its response, never replay the send.
+export async function dispatchQuestion(db: DbClient, api: MaxApiPort, intent: Intent, signal?: AbortSignal) {
+  const { turn, bot, message, fallback } = intent
+  return db.$transaction(async tx => {
+    const current = await lockedQuestion(tx, turn, bot, message.userId)
+    if (!current?.row.promptId) return 'Этот вопрос уже закрыт'
+    try {
+      await api.sendMessage(message, signal)
+    } catch (error) {
+      if (!(error instanceof MaxProviderError)) throw error
+      if (error.status === 400 && fallback) {
+        const { userId, buttons } = message
+        await api.sendMessage({ userId, buttons, text: fallback }, signal)
+      } else if (error.status === 403) {
+        await setSchedule(tx, current.row, 0, null, null)
+        return 'Бот недоступен'
+      } else return 'Не удалось подтвердить доставку'
+    }
+    return intent.notice
+  }, { timeout: 25000 })
+}
+
+export async function planNext(tx: Tx, current: Current, now: Date, manual: boolean): Promise<Intent | string> {
   const { row, family, schedule, contact } = current
   const prior = [...legacyIds.slice(0, row.position), ...row.seenIds]
   const next = pickPrompt(prior, questionContext(now, family.timezone, row.child.birthDate))
@@ -39,24 +63,12 @@ export async function sendNext(tx: Tx, current: Current, api: MaxApiPort,
   const prompt = late ? undefined : next
   const turn = await setSchedule(tx, row, row.intervalDays, due, schedule, prompt?.id ?? null, prompt?.id)
   if (!prompt) return 'Пока нет новых вопросов'
-  const card = {
-    userId: contact.subject,
-    text: [row.child.displayName, prompt.text, prompt.hint].filter(Boolean).join('\n\n'),
-    buttons: [{ text: 'Ответить', payload: 'mq:reply:' + turn }, { text: 'Другой вопрос', payload: 'mq:next:' + turn }],
+  return {
+    turn, bot: schedule.bot, notice: 'Отправили новый вопрос',
+    fallback: [row.child.displayName, prompt.text, prompt.hint].filter(Boolean).join('\n\n'),
+    message: { userId: contact.subject, questionCard: prompt.id, text: row.child.displayName + ' · ' + family.name,
+      buttons: [{ text: 'Ответить', payload: 'mq:reply:' + turn }, { text: 'Другой вопрос', payload: 'mq:next:' + turn }] },
   }
-  try {
-    await api.sendMessage({ ...card, questionCard: prompt.id, text: row.child.displayName + ' · ' + family.name }, signal)
-  } catch (error) {
-    // The provider can explicitly reject a picture. Never resend on an ambiguous network failure.
-    if (!(error instanceof MaxProviderError)) throw error
-    if (error.status === 400) await api.sendMessage(card, signal)
-    else if (error.status === 429) throw error
-    else if (error.status === 403) {
-      await setSchedule(tx, { ...row, turn }, 0, null, null)
-      return 'Бот недоступен'
-    } else return 'Не удалось подтвердить доставку'
-  }
-  return 'Отправили новый вопрос'
 }
 
 export async function deliverQuestion(db: DbClient, api: MaxApiPort, username: string,
@@ -65,10 +77,12 @@ export async function deliverQuestion(db: DbClient, api: MaxApiPort, username: s
   if (typeof turn !== 'string' || !await activeSchedule(db, turn)) return 'skipped' as const
   const me = await api.getMe(signal)
   if (!me.isBot || me.username.toLowerCase() !== username.toLowerCase()) return 'skipped' as const
-  return db.$transaction(async tx => {
+  const intent = await db.$transaction(async tx => {
     const current = await lockedQuestion(tx, turn, String(me.userId))
-    if (!current || current.row.dueAt! > now) return 'skipped' as const
-    await sendNext(tx, current, api, now, false, signal)
-    return 'done' as const
-  }, { timeout: 25000 })
+    if (!current || current.row.dueAt! > now) return null
+    return planNext(tx, current, now, false)
+  })
+  if (!intent) return 'skipped' as const
+  if (typeof intent !== 'string') await dispatchQuestion(db, api, intent, signal)
+  return 'done' as const
 }

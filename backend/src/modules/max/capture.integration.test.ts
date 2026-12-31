@@ -130,7 +130,13 @@ describe('MAX durable capture', () => {
       expect(task.scheduledFor.toISOString().slice(11, 16)).toBe('15:30')
       const deliver = (at: Date) => deliverQuestion(prisma, api, 'OurMemoriesMaxBot', task.payload, at)
       expect(await deliver(now)).toBe('skipped')
-      await Promise.all([deliver(task.scheduledFor), deliver(task.scheduledFor)])
+      if (kind === 'note') {
+        const send = api.sendMessage
+        api.sendMessage = async input => { await send(input); throw new Error('simulated lost receipt') }
+        await expect(deliver(task.scheduledFor)).rejects.toThrow('simulated lost receipt')
+        api.sendMessage = send
+        expect(await deliver(task.scheduledFor)).toBe('skipped')
+      } else await Promise.all([deliver(task.scheduledFor), deliver(task.scheduledFor)])
       expect(sent).toHaveLength(1)
       expect(sent[0]).toMatchObject({ userId: '77', questionCard: 'first' })
       const action = (index: number) => sent.at(-1)!.buttons![index]!.payload!
@@ -160,7 +166,10 @@ describe('MAX durable capture', () => {
       const fast = await accept({ kind: 'family_choice', userId: '77', payload: reply, callbackId: randomUUID(), occurredAt: new Date().toISOString() })
       const captured = await accept({ ...event, occurredAt: new Date().toISOString() })
       await process({ inboxId: fast.inboxId })
+      const offers = sent.length
       await process({ inboxId: captured.inboxId })
+      await process({ inboxId: captured.inboxId })
+      expect(sent).toHaveLength(offers + 1)
       expect(sent.at(-1)!.text).toContain('Второй')
       expect(await prisma.memory.count({ where: { familyId } })).toBe(0)
       expect(await prisma.maxOutgoingResponse.count({ where: { inboxId: captured.inboxId } })).toBe(0)
