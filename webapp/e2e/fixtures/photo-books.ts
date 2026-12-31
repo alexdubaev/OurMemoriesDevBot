@@ -154,6 +154,10 @@ export function bookFixture(params: URLSearchParams) {
       const file = id === pdf ? 'forest.pdf' : id === print ? 'forest.zip' :
         pages.includes(id) ? 'page-' + pages.indexOf(id) + '.jpg' :
           ids.includes(id) || id === 'forest-4' || /^other-[12]$/.test(id) ? id + '.png' : ''
+      if (params.has('holdPhotos') && path.includes('/photos/') && !path.endsWith('?revision=1')) {
+        Object.assign(window, { heldRevision: Number(path.split('?revision=')[1]) })
+        await new Promise<void>(resolve => window.addEventListener('release-photos', () => resolve(), { once: true }))
+      }
       if (params.has('slowRevision') && path.endsWith('?revision=1')) {
         await revisionChanged
         throw new ApiRequestError(404, 'NOT_FOUND', 'Нет файла')

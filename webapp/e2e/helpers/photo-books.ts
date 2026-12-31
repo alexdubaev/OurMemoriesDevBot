@@ -438,6 +438,35 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await expect(button(page, 'Осенняя прогулка')).toHaveCount(0)
     })
 
+    test('a second swap never blanks displayed photos while the next revision loads', async ({ page }) => {
+      await openFeed(page, '&holdPhotos', 1)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(page, 'Осенняя прогулка').click()
+      await button(page, 'Изменить').click()
+      for (let i = 0; i < 3; i++) await button(page, 'Следующая страница').click()
+      const first = button(page, 'Изменить фото 1')
+      const second = button(page, 'Изменить фото 2')
+      const visible = page.locator('.book-frame img:visible')
+      const sources = () => visible.evaluateAll(nodes => nodes.map(node => (node as HTMLImageElement).src).sort())
+      await expect(visible).toHaveCount(2)
+      const original = await sources()
+      const swap = async () => {
+        const next = await second.getAttribute('data-photo')
+        await first.dragTo(second)
+        await expect(first).toHaveAttribute('data-photo', next!)
+      }
+      await swap()
+      await expect(page.locator('.book-frame .book-image + .book-image[aria-busy=true]')).toHaveCount(2)
+      await swap()
+      await expect.poll(() => page.evaluate(() => (window as Window & { heldRevision?: number }).heldRevision)).toBe(3)
+      expect(await sources()).toEqual(original)
+      await page.evaluate(() => window.dispatchEvent(new Event('release-photos')))
+      await expect(page.locator('.book-frame .book-image')).toHaveCount(2)
+      await expect(visible).toHaveCount(2)
+      expect(await sources()).not.toEqual(original)
+    })
+
     test('touch edits survive slow revision changes and Back saves the latest gesture', async ({ page }) => {
       await openFeed(page, '&slowRevision', 1)
       await button(page, 'Альбомы').click()
