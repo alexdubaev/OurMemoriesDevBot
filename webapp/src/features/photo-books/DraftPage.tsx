@@ -1,6 +1,6 @@
 import { photoBookLayout, type PhotoBookAuthor, type PhotoBookPage } from '@web-app-demo/contracts'
 import { Typography } from '@/components/typography'
-import { BookImage } from './BookImage'
+import { DraftImage } from './DraftImage'
 import { original } from './api'
 import { coordinates, bookFonts, type Size } from './preview'
 
@@ -13,9 +13,9 @@ export function DraftPage({ book, page, unavailable, measure }: {
   const { horizontal, vertical } = coordinates(page)
   return <div className="book-draft" role="img" aria-label={`Страница ${page.number + 1}. ${text}`} style={{ backgroundColor: page.background }}>
     {page.frames.map(({ photoId, x, y, width, height, crop }) =>
-      <div key={photoId} className="book-frame" style={{ left: horizontal(x), top: vertical(y), width: horizontal(width), height: vertical(height) }}>
+      <div key={photoId} className="book-frame" data-frame={photoId} style={{ left: horizontal(x), top: vertical(y), width: horizontal(width), height: vertical(height) }}>
         <div style={{ width: 100 / crop.width + '%', height: 100 / crop.height + '%', transform: `translate(${-crop.x * 100}%, ${-crop.y * 100}%)` }}>
-          <BookImage path={original(book.id, book.revision, photoId)} onUnavailable={unavailable}
+          <DraftImage path={original(book.id, book.revision, photoId)} onUnavailable={unavailable}
             onSize={size => measure?.(photoId, size)} />
         </div>
       </div>)}

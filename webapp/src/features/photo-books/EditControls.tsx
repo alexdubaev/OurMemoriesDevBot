@@ -2,12 +2,13 @@ import { Typography } from '@/components/typography'
 import { useState } from 'react'
 import type { PhotoBookAuthor, PhotoBookEdits, PhotoBookSettings, PhotoBookCrop } from '@web-app-demo/contracts'
 import { Button } from '@/components/ui/button'
-import { BookImage } from './BookImage'
+import { DraftImage } from './DraftImage'
 import { BookFormat } from './BookFormat'
 import { formatLabel } from './preview'
 import { original } from './api'
 import { toggleIds, photoIds, eventDate, update, positions } from './selection'
 import type { Target } from './Pages'
+import { emphasize } from './photoGesture'
 import type { Draft } from './draft'
 
 function Move({ items, id, change }: { items: string[]; id: string; change: (ids: string[]) => void }) {
@@ -65,7 +66,7 @@ export function EditControls({ book, draft, apply, section, target, select, refr
   const removed = new Set(edits.removedIds)
   const active = all.filter(id => !removed.has(id))
   const edit = (value: PhotoBookEdits) => apply({ edits: { ...edits, ...value } })
-  const thumbnail = (id: string) => <BookImage lazy path={original(book.id, book.revision, id)} onUnavailable={unavailable} />
+  const thumbnail = (id: string) => <DraftImage lazy path={original(book.id, book.revision, id)} onUnavailable={unavailable} />
   const check = (key: keyof PhotoBookSettings) => <label key={key}><input type="checkbox" checked={settings[key]}
     onChange={e => apply({ settings: { ...settings, [key]: e.target.checked } })} /><Typography as="span" variant="memoryBodyMedium">{labels[key]}</Typography></label>
 
@@ -117,7 +118,7 @@ export function EditControls({ book, draft, apply, section, target, select, refr
     const others = ids.filter(item => item !== id && !removed.has(item))
     const scale = Math.round((options?.scale ?? 1) * 100)
     if (target?.type === 'swap') return <>
-      <div role="status"><Typography as="span" variant="memoryBodyMedium">Коснитесь второго фото на странице или выберите его из этой истории.</Typography></div>
+      <div role="status"><Typography as="span" variant="memoryBodyMedium">Выберите второе фото</Typography></div>
       <Button variant="link" onClick={() => select({ type: 'photo', id })}>Отмена</Button>
       <div className="book-grid">{others.map(other =>
         <button key={other} type="button" aria-label={`Поменять с фото ${ids.indexOf(other) + 1}`}
@@ -128,16 +129,11 @@ export function EditControls({ book, draft, apply, section, target, select, refr
         <Button size="sm" variant="link" onClick={() => select()}>Все фото</Button>
         {others.length && !removed.has(id) ? <Button size="sm" variant="secondary" onClick={() => select({ type: 'swap', id })}>Поменять местами</Button> : null}
       </div>
-      <label><Typography as="span" variant="memoryBodyMedium">Размер фото · {scale}%</Typography>
+      <label className="book-scale"><Typography as="span" variant="memoryBodyMedium">{scale}%</Typography>
         <input aria-label="Размер фото" type="range" min={10} max={100} value={scale} aria-valuetext={scale + '%'}
           onChange={event => photoEdit({ scale: Number(event.target.value) / 100 })} /></label>
       {frames.length > 1 && frames.includes(id) ? <Button variant="secondary" onClick={() => {
-        let photos = edits.photos
-        for (const other of frames) {
-          if (other === id) photos = update(photos, { id, featured: !options?.featured, scale: 1 })
-          else if (photos?.some(p => p.id === other && p.featured)) photos = update(photos, { id: other, featured: false })
-        }
-        edit({ photos })
+        edit({ photos: emphasize(edits, frames, id, !options?.featured) })
       }}>{options?.featured ? 'Вернуть авторазмер' : 'Сделать главным'}</Button> : null}
       <label><Typography as="span" variant="memoryBodyMedium">{options?.caption || photo.caption ? 'Подпись к фото' : 'Добавить подпись'}</Typography><textarea aria-label="Подпись к фото" maxLength={8000}
         value={options?.caption ?? photo.caption ?? ''} onChange={e => photoEdit({ caption: e.target.value, hidden: false })} /></label>

@@ -437,6 +437,78 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await expect(button(page, 'Осенняя прогулка')).toHaveCount(0)
     })
 
+    test('touch edits survive slow revision changes and Back saves the latest gesture', async ({ page }) => {
+      await openFeed(page, '&slowRevision', 1)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(page, 'Осенняя прогулка').click()
+      await button(page, 'Изменить').click()
+      for (let i = 0; i < 3; i++) await button(page, 'Следующая страница').click()
+      const photo = button(page, 'Изменить фото 1')
+      const second = button(page, 'Изменить фото 2')
+      const center = async (target: typeof photo) => {
+        const box = (await target.boundingBox())!
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 }
+      }
+      const cdp = await page.context().newCDPSession(page)
+      await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 })
+      const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', ...touchPoints: { x: number; y: number; id: number }[]) =>
+        cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+      const initial = await photo.getAttribute('data-photo')
+      const other = await second.getAttribute('data-photo')
+      const drag = async (end: 'touchCancel' | 'touchEnd') => {
+        await touch('touchStart', await center(photo))
+        await touch('touchMove', await center(second))
+        await touch(end)
+      }
+      await drag('touchCancel')
+      await expect(button(page, 'Отменить правку')).toBeDisabled()
+      await drag('touchEnd')
+      await expect(photo).toHaveAttribute('data-photo', other!)
+      await expect(second).toHaveAttribute('data-photo', initial!)
+      await expect(page.locator('.book-options')).toHaveCount(0)
+      await button(page, 'Отменить правку').click()
+      await expect(photo).toHaveAttribute('data-photo', initial!)
+      await button(page, 'Повторить правку').click()
+      await expect(photo).toHaveAttribute('data-photo', other!)
+      const saves = () => page.evaluate(() => (window as unknown as {
+        __bookEvents: { method: string; body: { edits?: object } }[]
+      }).__bookEvents.filter(event => event.method === 'PATCH' && event.body.edits).length)
+      await expect.poll(saves, { intervals: [40] }).toBe(1)
+      const pinch = async (from: number, to: number) => {
+        const { x, y } = await center(photo)
+        const pair = (r: number) => [{ x: x - r, y, id: 1 }, { x: x + r, y, id: 2 }]
+        await touch('touchStart', ...pair(from))
+        await touch('touchMove', ...pair(to))
+        await touch('touchEnd')
+      }
+      const width = async () => (await photo.boundingBox())!.width
+      const full = await width()
+      await pinch(30, 15)
+      await expect.poll(async () => await width() / full).toBeCloseTo(.5, 1)
+      await page.evaluate(() => (window as unknown as { __albumsTriggerBack: () => void }).__albumsTriggerBack())
+      await expect(button(page, 'Изменить')).toBeVisible()
+      expect(await saves()).toBe(2)
+      await button(page, 'Изменить').click()
+      await expect(photo).toHaveAttribute('data-photo', other!)
+      await photo.click()
+      const slider = page.getByRole('slider', { name: 'Размер фото', exact: true })
+      await expect(slider).toHaveValue('50')
+      await pinch(12, 24)
+      await expect(slider).toHaveValue('100')
+      await expect.poll(saves).toBe(3)
+      await button(page, 'Отменить все правки').click()
+      await button(page, 'Продолжить правки').click()
+      await expect(slider).toHaveValue('100')
+      await button(page, 'Отменить все правки').click()
+      await button(page, 'Отменить все правки').click()
+      await button(page, 'Изменить').click()
+      await photo.click()
+      await expect(slider).toHaveValue('50')
+      await button(page, 'Назад').click()
+      await expect(button(page, 'Скачать PDF')).toBeVisible()
+    })
+
     test('format, swap, emphasis and scale reflow the current sheet before saving', async ({ page }) => {
       await openFeed(page, '&editTargets')
       await button(page, 'Меню memoLy').click()
