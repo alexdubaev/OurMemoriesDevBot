@@ -800,7 +800,15 @@ The accepted PR #280 bridge supplies bounded nonyear
 viewing without an intermediate production deploy. Existing backup, access,
 storage and host safeguards remain mandatory.
 
-#### Family photo books, schema 72 to 73
+#### Family photo books, formats on schema 73
+
+For the format and MAX questions release on an existing schema 73, use
+`DEPLOY false` and the measured `a83bdbe198de423f54ac517470dcc365a9d5d237`
+recovery pair. It supports rectangular pages and per-photo settings. The
+pair shares the released application code, so a shared product defect needs
+a forward fix. Keep database rollback disabled.
+
+#### Family photo books, original migration from schema 72 to 73
 
 Use the locked `ci-release.sh` entry with `DEPLOY true` after TEST, FULL and
 independent review. Stage the verified backend and webapp from accepted main
