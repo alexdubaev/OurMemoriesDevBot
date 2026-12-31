@@ -8,7 +8,7 @@ import { jpeg } from './photos'
 
 // The only SVG data here is trusted DejaVu glyph geometry. No user text or external
 // links enter the SVG parser, and the worker needs no system font installation.
-function textLayer(lines: Line[], size: number) {
+function textLayer({ lines, width, height }: PhotoBookPlan['pages'][number], scale: number) {
   const paths: string[] = []
   for (const line of lines) {
     const { metrics } = face(line.font)
@@ -20,23 +20,23 @@ function textLayer(lines: Line[], size: number) {
       x += glyph.advanceWidth * scale
     }
   }
-  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 200 200">${paths.join('')}</svg>`)
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width * scale}" height="${height * scale}" viewBox="0 0 ${width} ${height}">${paths.join('')}</svg>`)
 }
 
 export async function renderPhotoBookPage(plan: PhotoBookPlan, pageNumber: number, read: ReadPhoto) {
   checkVersion(plan)
   const page = plan.pages[pageNumber]
   if (!page) throw new PhotoBookRenderError('unavailable')
-  const size = 1200
-  const px = (value: number) => Math.round(size * value / page.width)
+  const scale = 1200 / Math.max(page.width, page.height)
+  const px = (value: number) => Math.round(scale * value)
   const layers: OverlayOptions[] = []
   for (const frame of page.frames) {
-    const pixels = await jpeg(frame, read, 25.4 * size / page.width)
+    const pixels = await jpeg(frame, read, 25.4 * scale)
     const input = await sharp(pixels).resize(Math.max(1, px(frame.width)), Math.max(1, px(frame.height)), { fit: 'fill' }).png().toBuffer()
     layers.push({ input, left: px(frame.x), top: px(frame.y) })
   }
-  if (page.lines.length) layers.push({ input: textLayer(page.lines, size) })
-  return sharp({ create: { width: size, height: size, channels: 3, background: page.background } })
+  if (page.lines.length) layers.push({ input: textLayer(page, scale) })
+  return sharp({ create: { width: px(page.width), height: px(page.height), channels: 3, background: page.background } })
     .composite(layers).jpeg({ quality: 90 }).toBuffer()
 }
 
@@ -56,34 +56,35 @@ async function document(plan: PhotoBookPlan, kind: 'pdf' | 'interior' | 'cover',
   pdf.registerFontkit(fontkit)
   const fonts: Partial<Record<Line['font'], PDFFont>> = {}
   const bleed = kind === 'pdf' ? 0 : plan.print.bleed
-  const side = 200 + 2 * bleed
-  const width = kind === 'cover' ? side + 200 + plan.print.spine : side
+  const trim = plan.pages[0]
+  const height = trim.height + 2 * bleed
+  const width = trim.width + 2 * bleed + (kind === 'cover' ? trim.width + plan.print.spine : 0)
   const interior = plan.pages.slice(1, -1)
   const sheets = kind === 'cover'
     ? [[plan.pages[plan.pages.length - 1], plan.pages[0]]]
     : (kind === 'pdf' ? plan.pages : interior).map(p => [p])
   if (kind === 'interior' && plan.print.blank) sheets.push([])
   for (const sheet of sheets) {
-    const page = pdf.addPage([points(width), points(side)])
+    const page = pdf.addPage([points(width), points(height)])
     if (bleed) {
-      page.setBleedBox(0, 0, points(width), points(side))
-      page.setTrimBox(points(bleed), points(bleed), points(width - 2 * bleed), points(200))
+      page.setBleedBox(0, 0, points(width), points(height))
+      page.setTrimBox(points(bleed), points(bleed), points(width - 2 * bleed), points(trim.height))
     }
     const paper = sheet[0]?.background ?? styles[plan.theme].paper
     page.drawRectangle({ width: page.getWidth(), height: page.getHeight(), color: colour(paper) })
     for (const [index, item] of sheet.entries()) {
-      const offset = bleed + index * (200 + plan.print.spine)
+      const offset = bleed + index * (trim.width + plan.print.spine)
       for (const frame of item.frames) {
         const photo = await pdf.embedJpg(await jpeg(frame, read, 300))
         page.drawImage(photo, {
-          x: points(offset + frame.x), y: points(bleed + 200 - frame.y - frame.height),
+          x: points(offset + frame.x), y: points(bleed + trim.height - frame.y - frame.height),
           width: points(frame.width), height: points(frame.height),
         })
       }
       for (const line of item.lines) {
         const font = fonts[line.font] ??= await pdf.embedFont(face(line.font).bytes, { subset: true })
         page.drawText(line.text, {
-          x: points(offset + line.x), y: points(bleed + 200 - line.baseline), font, size: line.sizePt, color: colour(line.color),
+          x: points(offset + line.x), y: points(bleed + trim.height - line.baseline), font, size: line.sizePt, color: colour(line.color),
         })
       }
     }
@@ -92,6 +93,8 @@ async function document(plan: PhotoBookPlan, kind: 'pdf' | 'interior' | 'cover',
 }
 
 function preflight(plan: PhotoBookPlan) {
+  const { width, height } = plan.pages[0]
+  const { bleed, spine } = plan.print
   const count = plan.pages.length - 2 + Number(plan.print.blank)
   const details = plan.warnings.map(w => {
     const page = plan.pages[w.page]
@@ -100,9 +103,9 @@ function preflight(plan: PhotoBookPlan) {
     return label + (frame ? ' — низкое разрешение, ' + Math.floor(frame.ppi) + ' ppi' : ' — композиция изменена')
   })
   return [
-    'Пробный макет · DEMO-200 v1', 'После обрезки 200 × 200 мм. Вылеты по 3 мм.',
+    'Пробный макет · DEMO-200 v1', `После обрезки ${width} × ${height} мм. Вылеты по ${bleed} мм.`,
     'Внутренних страниц ' + count + (plan.print.blank ? ' (последняя пустая).' : '.'),
-    'Обложка 414 × 206 мм. Корешок 8 мм. Задняя часть слева, лицевая справа.',
+    `Обложка ${2 * (width + bleed) + spine} × ${height + 2 * bleed} мм. Корешок ${spine} мм. Задняя часть слева, лицевая справа.`,
     'sRGB. Цель 300 ppi. Ниже 200 ppi возможна потеря резкости.',
     ...details, details.length ? 'Проверка пройдена с предупреждениями.' : 'Проверка пройдена.',
     'Для печати требуется согласовать макет с типографией.',

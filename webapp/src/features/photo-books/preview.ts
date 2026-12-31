@@ -1,4 +1,4 @@
-import { photoBookLayout, type PhotoBookContent, type PhotoBookPlan } from '@web-app-demo/contracts'
+import { photoBookLayout, type PhotoBookContent, type PhotoBookPage, type PhotoBookPlan } from '@web-app-demo/contracts'
 
 const { millimetres, full, pixels, planPages, stories } = photoBookLayout
 type Font = 'sans' | 'serif'
@@ -45,4 +45,19 @@ export function previewPlan(content: PhotoBookContent, previous: PhotoBookPlan |
   }))
   if (!photos.length) return null
   return planPages(content, groups, photos, Infinity, browserMetrics())
+}
+
+export type Format = keyof typeof photoBookLayout.formats
+export const formatNames = { square: 'Квадратная', portrait: 'Вертикальная', landscape: 'Горизонтальная' }
+
+export function formatLabel(format: Format = 'square') {
+  const { width, height } = photoBookLayout.formats[format]
+  return `${formatNames[format]}, ${width / 10} × ${height / 10} см`
+}
+
+export function coordinates(page: PhotoBookPage) {
+  return {
+    horizontal: (mm: number) => mm * 100 / page.width + '%',
+    vertical: (mm: number) => mm * 100 / page.height + '%',
+  }
 }

@@ -7,6 +7,7 @@ import { ChildHeader } from '@/components/ChildHeader'
 import { FamilyHeaderV2 } from '@/components/ui-v2/FamilyHeaderV2'
 import { FamilyChildAvatar } from '@/features/family'
 import { WebpIcon } from '@/components/WebpIcon'
+import { Button } from '@/components/ui/button'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { useMemolyTheme } from '@/features/theme'
 import { ApiRequestError, type AuthenticatedTransport } from '@/platform/api'
@@ -484,7 +485,13 @@ export function AlbumsPage(props: AlbumsPageProps) {
         {offline ? <p className="albums-error" role="status">Нет соединения. Изменения не сохраняются без подтверждения сервера.</p> : null}
         {savedRefreshFailed ? <div className="albums-error" role="alert"><p>Изменение сохранено. Обновить список пока не удалось.</p><button onClick={retryRead} type="button">Обновить данные</button></div> : null}
         {error ? <div className="albums-error" role="alert"><p>{error}</p><button disabled={busy} onClick={retryRead} type="button">Обновить данные</button></div> : null}
-        {route === 'catalog' && books ? <BookTabs books={shelf} select={setShelf} /> : null}
+        {route === 'catalog' && books ? <div className="albums-heading book-toolbar">
+          <BookTabs books={shelf} select={setShelf} />
+          {role === 'full' && (!shelf || books.full) ? <Button aria-label={shelf ? 'Создать книгу' : 'Создать альбом'}
+            onClick={() => shelf ? books.open({ create: null }) : navigate('create')} type="button" variant="link">
+            <WebpIcon decorative name="plus" size={20} /><span>Создать</span>
+          </Button> : null}
+        </div> : null}
         {route === 'catalog' && shelf && active && !books?.visible ? <Shelf key={role} /> : null}
         <div hidden={route !== 'catalog' || shelf}><AlbumCatalogPresentation hasTabs={!!books} albums={albums} catalogCursor={catalogCursor} error={Boolean(error)} filter={filter} groups={albumGroups} loading={loading && loadedCatalogFilter !== filter} loadingMore={loadingMore} refreshing={loading} onCreate={() => navigate('create')} onFilterChange={changeCatalogFilter} onLoadMore={() => void more()} onOpenAlbum={(item) => void openAlbum(item)} renderCover={(item) => item.cover ? <SourcePreview accountId={accountId} active={active && route === 'catalog'} scopeKey={scopeKey} source={item.cover} transport={transport} /> : null} role={role} /></div>
         {route === 'create' ? <AlbumForm api={api} child={props.child} childProfiles={childList} defaultChildId={props.childFilter} onCancel={back} onSaved={(next) => { setAlbums((old) => [next, ...old]); void openAlbum(next) }} /> : null}

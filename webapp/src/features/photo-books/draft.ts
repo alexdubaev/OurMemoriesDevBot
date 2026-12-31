@@ -7,7 +7,7 @@ export type Draft = Pick<PhotoBookContent, 'settings' | 'theme' | 'edits'>
 const project = ({ settings, theme, edits }: PhotoBookContent): Draft => ({ settings, theme, edits })
 const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right)
 
-export function useDraft(initial: PhotoBookAuthor, lastPage: number, unavailable: () => void) {
+export function useDraft(initial: PhotoBookAuthor, currentPage: () => number, unavailable: () => void) {
   const { api } = useLibrary()
   const [book, setBook] = useState(initial)
   const [history, setHistory] = useState(() => [project(initial.content)])
@@ -33,7 +33,7 @@ export function useDraft(initial: PhotoBookAuthor, lastPage: number, unavailable
   }
 
   async function send() {
-    const payload = { expectedRevision: book.revision, lastPage, ...draft }
+    const payload = { expectedRevision: book.revision, lastPage: currentPage(), ...draft }
     const input = JSON.stringify(payload)
     const key = request.current?.input === input ? request.current.key : crypto.randomUUID()
     request.current = { input, key }
