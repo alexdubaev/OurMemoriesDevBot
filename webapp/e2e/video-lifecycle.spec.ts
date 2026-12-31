@@ -13,7 +13,18 @@ async function serveCinemaVideo(page: Page, orientation: 'portrait' | 'landscape
   }))
 }
 
-test('Cinema singles keep the entire MP4 frame under the header and through playback', async ({ page }) => {
+test('Cinema starts each first post eight pixels below the child header', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 })
+  for (const [kind, query] of [['photo', ''], ['note', '&firstPost=note'], ['voice', '&firstPost=voice'], ['media', 'mixed']] as const) {
+    await page.goto(cinemaFeed + query)
+    const card = page.locator('.memory-card').first()
+    await expect(card).toHaveAttribute('data-memory-kind', kind)
+    const header = (await page.locator('.astryx-feed-identity .ui-v2-child-header').boundingBox())!
+    expect((await card.boundingBox())!.y - header.y - header.height).toBeCloseTo(8, 0)
+  }
+})
+
+test('Cinema singles keep the entire MP4 frame below the header and through playback', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   for (const [orientation, width, height] of [['portrait', 360, 640], ['landscape', 640, 360]] as const) {
     await serveCinemaVideo(page, orientation)
@@ -41,7 +52,8 @@ test('Cinema singles keep the entire MP4 frame under the header and through play
     await expect.poll(() => poster.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight])).toEqual([width, height])
     const rect = await poster.boundingBox()
     expect(rect?.x).toBe(0)
-    expect(rect?.y).toBe(0)
+    const header = (await page.locator('.astryx-feed-identity .ui-v2-child-header').boundingBox())!
+    expect(rect!.y - header.y - header.height).toBeCloseTo(8, 0)
     expect(rect?.width).toBe(390)
     expect(rect?.height).toBeCloseTo(390 * height / width, 0)
     await expect(video).not.toHaveAttribute('src', /.+/)
@@ -77,7 +89,9 @@ test('Cinema portrait stays visible above mobile navigation and inside desktop a
       const frame = (await video.boundingBox())!
       const menu = (await nav.boundingBox())!
       const bottom = width < 768 ? menu.y : height
-      return frame.y === 0 && frame.height <= bottom - 6 && frame.height >= Math.min(width * 16 / 9, bottom) - 24
+      const header = (await page.locator('.astryx-feed-identity .ui-v2-child-header').boundingBox())!
+      return Math.abs(frame.y - header.y - header.height - 8) < 1 && frame.y + frame.height <= bottom - 6 &&
+        frame.height >= Math.min(width * 16 / 9, bottom - frame.y) - 24
     }).toBe(true)
     const frame = (await video.boundingBox())!
     const story = (await first.boundingBox())!

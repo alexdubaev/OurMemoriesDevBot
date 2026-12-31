@@ -1,6 +1,6 @@
 html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed .feed-section .memory-card {
   --cinema-nav-space: var(--layout-bottom-nav);
-  --cinema-video-height: calc(100dvh - var(--cinema-nav-space) - var(--ui-v2-effective-bottom-inset) - 12px);
+  --cinema-video-height: calc(100dvh - var(--cinema-nav-space) - var(--ui-v2-effective-bottom-inset) - var(--feed-lead-space, 0px) - 12px);
   --cinema-video-matte: linear-gradient(var(--cinema-bg), var(--cinema-raised) 40%, var(--cinema-bg));
   @media (min-width: 768px) {
     /* At this breakpoint the navigation moves into the left rail. */
@@ -47,7 +47,7 @@ html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed .feed-section
       background: transparent;
     }
     .memoly-mixed-count {
-      top: var(--cinema-counter-top, 12px);
+      top: 12px;
       bottom: auto;
     }
   }
@@ -91,5 +91,10 @@ html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed .feed-section
   }
 }
 html[data-cinema] .astryx-feed .feed-section[data-first-photo] {
-  --cinema-counter-top: calc(max(env(safe-area-inset-top), var(--host-inset-top)) + 76px);
+  /* Keep the first video's controls above the navigation on short screens. */
+  --feed-lead-space: calc(var(--feed-header-top) + var(--feed-header-content, 46px) + var(--feed-post-gap));
+}
+html[data-cinema] .astryx-feed:has(.ui-v2-family-children) {
+  /* The family header adds the child strip below its 44px title row. */
+  --feed-header-content: calc(44px + 8px + 46px + 8px);
 }

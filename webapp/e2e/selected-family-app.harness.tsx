@@ -36,6 +36,19 @@ const createdGifts: GiftDto[] = []
 const giftEvidence = { shareBodies: [] as Array<Record<string, unknown>>, metadataRequests: [] as Array<{ familyId: string; url: string }>, uploadReservations: [] as Array<{ purpose: string; contentType: string; byteSize: number; uploadId: string; assetId: string }>, uploadBytes: [] as Array<{ size: number; type: string; name: string }>, finalizedUploads: [] as string[], createBodies: [] as Array<Record<string, unknown>>, updateBodies: [] as Array<Record<string, unknown>> }
 const books = params.has('books') ? bookFixture(params) : null
 const albums = params.has('albums') ? albumFixture(familyId, childId, userId, params) : null
+if (albums && params.has('cinemaDemo')) {
+  const first = albums.feedMemories[0]!
+  const kind = params.get('firstPost')
+  if (kind === 'note' || kind === 'voice') {
+    const id = '88888888-8888-4888-8888-888888888888'
+    const path = `/api/v1/families/${familyId}/media/${id}/content`
+    albums.feedMemories[0] = { ...first, kind, body: 'Сегодня первый снег', attachments: kind === 'note' ? [] : [{
+      id, source: 'private_storage', kind: 'voice', width: null, height: null, durationMs: 5000,
+      renditionStatus: 'ready', waveform: null, previewPath: null, displayPath: null,
+      playbackPath: path + '?variant=playback', originalDownloadPath: path + '?variant=original',
+    }] }
+  }
+}
 // Opt in only on the local demo server with native MP4 range responses.
 const videoDemo = params.has('cinemaDemo') && params.get('cinemaVideos')
 const videoPosters = new Map<string, { width: number; height: number }>()
