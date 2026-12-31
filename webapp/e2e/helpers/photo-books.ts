@@ -554,7 +554,7 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await expect(dialog.getByRole('button', { name: 'Скачать PDF' })).toBeVisible()
       await page.keyboard.press('Escape')
       await expect(dialog).toHaveCount(0)
-      await expect(page.getByRole('button', { name: 'Осенняя прогулка' })).toHaveCount(1)
+      await expect(button(page, 'Осенняя прогулка')).toHaveCount(1)
     })
     test('A disconnected editor retains undo, redo, captions and the independent date switch', async ({ page }) => {
       await openFeed(page, '&failSave')

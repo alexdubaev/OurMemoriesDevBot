@@ -32,19 +32,19 @@ html:has(dialog.book-dialog[open]) { overflow: hidden; }
   height: 44px;
   display: grid;
   place-items: center;
-  color: white;
+  color: var(--cinema-on-photo);
   isolation: isolate;
 }
 .book-cover-menu::before {
   content: '';
   position: absolute;
   inset: 6px;
-  background: rgb(25 24 30 / 80%);
-  border: 1px solid rgb(255 255 255 / 28%);
+  background: var(--cinema-scrim);
+  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
   border-radius: 50%;
   z-index: -1;
 }
-.book-cover-menu:is(:hover, [data-state=open])::before { background: rgb(25 24 30); }
+.book-cover-menu:is(:hover, [data-state=open])::before { background: var(--cinema-viewer); }
 .book-options-menu { width: max-content; max-width: calc(100vw - 24px); }
 .book-options-menu [role=menuitem] { min-height: 44px; padding-inline: 14px; }
 .book-cover, .book-proof, .book-small {
