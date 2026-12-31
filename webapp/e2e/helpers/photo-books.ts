@@ -463,7 +463,9 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       const other = await second.getAttribute('data-photo')
       const drag = async (end: 'touchCancel' | 'touchEnd') => {
         await touch('touchStart', await center(photo))
+        await expect(page.locator('[data-lift=press]')).toHaveCount(1)
         await touch('touchMove', await center(second))
+        await expect(page.locator('[data-lift=drag]')).toHaveCount(1)
         await touch(end)
       }
       await drag('touchCancel')

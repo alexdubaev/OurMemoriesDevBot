@@ -95,18 +95,46 @@ function grid(photos: Photo[], box: Box, gap: number, columns: number) {
   }))
 }
 
-function triptych(photos: Photo[], box: Box, gap: number, across: boolean) {
-  const width = across ? box.width : (box.width - gap) * .55
-  const height = across ? (box.height - gap) * .55 : box.height
-  const x = across ? 0 : width + gap
-  const y = across ? height + gap : 0
-  const rest = { x: box.x + x, y: box.y + y, width: box.width - x, height: box.height - y }
-  return [fit(photos[0], { ...box, width, height }), ...grid(photos.slice(1), rest, gap, across ? 2 : 1)]
+// Work in the same coordinates for a row and a column. The strip has a
+// common depth d, so its span is d * sum(aspect ratios) + internal gutters.
+// Fit the largest such rectangle together with the main photo, without cropping.
+function aligned(photos: Photo[], box: Box, gap: number, horizontal: boolean, last: boolean) {
+  const size = horizontal ? 'height' : 'width'
+  const span = horizontal ? 'width' : 'height'
+  const main = photos[last ? photos.length - 1 : 0]
+  const strip = last ? photos.slice(0, -1) : photos.slice(1)
+  const ratio = main[size] / main[span]
+  const sum = strip.reduce((total, p) => total + p[span] / p[size], 0)
+  const gutters = gap * (strip.length - 1)
+  const length = Math.min(box[span], (box[size] - gap + gutters / sum) / (ratio + 1 / sum))
+  // Extreme panoramas may not even leave room for the gaps in this direction.
+  if (length <= gutters) return
+  const depth = (length - gutters) / sum
+  const large = length * ratio
+  const start = Math.max(0, (box[size] - large - gap - depth) / 2)
+  let cursor = (box[span] - length) / 2
+  function slot(photo: Photo, offset: number, width: number, height: number) {
+    return fit(photo, horizontal
+      ? { x: box.x + cursor, y: box.y + offset, width: height, height: width }
+      : { x: box.x + offset, y: box.y + cursor, width, height })
+  }
+  const hero = slot(main, start + (last ? depth + gap : 0), large, length)
+  const small = strip.map(photo => {
+    const extent = depth * photo[span] / photo[size]
+    const frame = slot(photo, start + (last ? 0 : large + gap), depth, extent)
+    cursor += extent + gap
+    return frame
+  })
+  return last ? [...small, hero] : [hero, ...small]
 }
 
 // A leading or trailing photograph shares a straight inner edge with a strip
 // of smaller photographs. Keep source order, crops and the author's scale.
 function accent(photos: Photo[], box: Box, gap: number, horizontal: boolean, last: boolean, share: number) {
+  if (photos.length >= 3) {
+    const frames = aligned(photos, box, gap, horizontal, last)
+    if (frames) return frames
+  }
   const main = { ...box }, strip = { ...box }
   const size = horizontal ? 'height' : 'width'
   const axis = horizontal ? 'y' : 'x'
@@ -149,11 +177,13 @@ function emphasize(photos: Photo[], box: Box, gap: number, featured: number): [s
   let best: [string, Frame[]] | undefined
   let max = -1
   for (const across of [false, true]) {
-    for (const share of [.6, .66, .72]) {
+    for (const share of photos.length > 2 ? [.6] : [.6, .66, .72]) {
       const frames = accent(ordered, box, gap, across, last, share)
       const main = frames.splice(last ? frames.length - 1 : 0, 1)[0]
       const area = (f: Frame) => f.width * f.height
       const limit = area(main) / 1.65
+      const dominant = frames.every(f => area(f) <= limit)
+      if (photos.length > 2 && !dominant && best) continue
       for (const f of frames) {
         if (area(f) <= limit) continue
         const scale = Math.sqrt(limit / area(f))
@@ -163,7 +193,7 @@ function emphasize(photos: Photo[], box: Box, gap: number, featured: number): [s
         f.height *= scale
         f.ppi /= scale
       }
-      const score = frames.reduce((sum, f) => sum + area(f), 1.3 * area(main))
+      const score = photos.length > 2 && !dominant ? 0 : frames.reduce((sum, f) => sum + area(f), 1.3 * area(main))
       if (score > max) {
         frames.splice(featured, 0, main)
         best = [across ? (last ? 'focus-bottom' : 'focus-top') : (last ? 'focus-right' : 'focus-left'), frames]
@@ -186,8 +216,8 @@ export function compose(photos: Photo[], box: Box, gap: number, spread: boolean,
       if (!spread) variants.set('stack', grid(photos, box, gap, 1))
       break
     case 3:
-      variants.set('left', triptych(photos, box, gap, false))
-      variants.set('top', triptych(photos, box, gap, true))
+      variants.set('left', accent(photos, box, gap, false, false, .55))
+      variants.set('top', accent(photos, box, gap, true, false, .55))
       variants.set('row', grid(photos, box, gap, 3))
       break
     case 4:
@@ -204,15 +234,18 @@ export function compose(photos: Photo[], box: Box, gap: number, spread: boolean,
 
   // Favour a clear focal point over a regular grid, but avoid tiny secondary
   // pictures or a mostly empty page when the aspect ratios are incompatible.
+  // Three equal details span the main side at roughly 1/3 scale, so a
+  // 1+3 composition naturally needs about nine times a detail's area.
+  const limit = photos.length === 4 ? 12 : 5
   let bestScore = score(best[1]) * repeat(best[0]) * (photos.length === 3 ? .75 : .89)
   for (const horizontal of [false, true]) {
     for (const last of [false, true]) {
       const name = horizontal ? (last ? 'focus-bottom' : 'focus-top') : (last ? 'focus-right' : 'focus-left')
-      for (const share of [.56, .61, .66]) {
+      for (const share of photos.length > 2 ? [.56] : [.56, .61, .66]) {
         const frames = accent(photos, box, gap, horizontal, last, share)
         const hero = frames[last ? frames.length - 1 : 0]
         const sizes = frames.filter(f => f !== hero).map(area)
-        if (area(hero) < 1.45 * Math.max(...sizes) || area(hero) > 5 * Math.min(...sizes)) continue
+        if (area(hero) < 1.45 * Math.max(...sizes) || area(hero) > limit * Math.min(...sizes)) continue
         const ratio = area(hero) / Math.max(...sizes)
         const hierarchy = ratio >= 1.9 && ratio <= 3 ? 1.1 : 1
         const value = score(frames) * repeat(name) * hierarchy
