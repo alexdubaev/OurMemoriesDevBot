@@ -21,9 +21,15 @@ export const styles = {
   minimal: { paper: '#ffffff', ink: '#25282b', accent: '#396464', font: 'sans', inset: 12, gap: 7 },
 } as const
 
-export function safeBox(theme: PhotoBookTheme, number: number): Box {
+export const formats = {
+  square: { width: 200, height: 200 },
+  portrait: { width: 200, height: 250 },
+  landscape: { width: 250, height: 200 },
+} as const
+
+export function safeBox(theme: PhotoBookTheme, { number, width, height }: PhotoBookPage): Box {
   const inset = styles[theme].inset
-  return { x: (number % 2 ? 15 : 10) + inset, y: 10 + inset, width: 175 - 2 * inset, height: 180 - 2 * inset }
+  return { x: (number % 2 ? 15 : 10) + inset, y: 10 + inset, width: width - 25 - 2 * inset, height: height - 20 - 2 * inset }
 }
 
 export type Photo = {
@@ -59,21 +65,20 @@ type Story = ReturnType<typeof stories>[number]
 
 export function paginate(group: Photo[], story: Story, page: number) {
   const { layout } = story
+  // Keep the opening narrative spread. A photo-only trio belongs together.
+  const narrative = story.body.some(row => row.role === 'story' && row.text?.trim())
   const spread = group.length === 3 && page % 2 === 0 && !story.photos.slice(1).some(p => p.breakBefore)
-    && (layout === 'spread' || layout === 'auto')
+    && (layout === 'spread' || (layout === 'auto' && narrative))
   if (spread) return { spread, chunks: [group.slice(0, 1), group.slice(1)] }
   const chunks: Photo[][] = []
   const max = layout === 'single' ? 1 : layout === 'pair' ? 2 : 4
   let start = 0
   while (start < group.length) {
-    let count = Math.min(max, group.length - start)
-    if (max === 4 && group.length - start === 5) count = 3
-    for (let i = 1; i < count; i++) {
-      if (story.photos[start + i].breakBefore) {
-        count = i
-        break
-      }
-    }
+    let remaining = 1
+    while (remaining <= 10 && start + remaining < group.length && !story.photos[start + remaining].breakBefore) remaining++
+    let count = Math.min(max, remaining)
+    // Balance the end of the run without adding pages: 6 → 3+3, 10 → 3+4+3.
+    if (max === 4 && (remaining === 5 || (layout === 'auto' && [6, 9, 10].includes(remaining)))) count = 3
     chunks.push(group.slice(start, start + count))
     start += count
   }
@@ -99,7 +104,78 @@ function triptych(photos: Photo[], box: Box, gap: number, across: boolean) {
   return [fit(photos[0], { ...box, width, height }), ...grid(photos.slice(1), rest, gap, across ? 2 : 1)]
 }
 
-export function compose(photos: Photo[], box: Box, gap: number, spread: boolean, previous?: string) {
+// A leading or trailing photograph shares a straight inner edge with a strip
+// of smaller photographs. Keep source order, crops and the author's scale.
+function accent(photos: Photo[], box: Box, gap: number, horizontal: boolean, last: boolean, share: number) {
+  const main = { ...box }, strip = { ...box }
+  const size = horizontal ? 'height' : 'width'
+  const axis = horizontal ? 'y' : 'x'
+  main[size] = (box[size] - gap) * share
+  strip[size] = box[size] - gap - main[size]
+  if (last) main[axis] += strip[size] + gap
+  else strip[axis] += main[size] + gap
+  const hero = fit(photos[last ? photos.length - 1 : 0], main)
+  const others = last ? photos.slice(0, -1) : photos.slice(1)
+  const small = grid(others, strip, gap, horizontal ? others.length : 1)
+  // Centre the whole composition, keeping the gutter constant even for panoramas.
+  const depth = Math.max(...small.map(f => f[size]))
+  const start = box[axis] + (box[size] - hero[size] - depth - gap) / 2
+  hero[axis] = last ? start + depth + gap : start
+  for (const f of small) f[axis] = last ? start + depth - f[size] : start + hero[size] + gap
+  // Align a pair on a diagonal. Keep a trio's two details close to each other.
+  const cross = horizontal ? 'x' : 'y'
+  const span = horizontal ? 'width' : 'height'
+  if (small.length === 1) {
+    const offset = (f: Frame) => Math.min(box[span] * .12, (box[span] - f[span]) / 2)
+    hero[cross] += (last ? 1 : -1) * offset(hero)
+    small[0][cross] += (last ? -1 : 1) * offset(small[0])
+  } else {
+    const used = small.reduce((length, f) => length + f[span] + gap, -gap)
+    let cursor = box[cross] + (box[span] - used) / 2
+    for (const f of small) {
+      f[cross] = cursor
+      cursor += f[span] + gap
+    }
+  }
+  return last ? [...small, hero] : [hero, ...small]
+}
+
+// A manual emphasis wins over the automatic template. Keep frame identifiers in
+// reading order so captions, gestures and subsequent swaps still address the same photo.
+function emphasize(photos: Photo[], box: Box, gap: number, featured: number): [string, Frame[]] {
+  const last = featured === photos.length - 1
+  const ordered = photos.filter((_, i) => i !== featured)
+  ordered.splice(last ? ordered.length : 0, 0, photos[featured])
+  let best: [string, Frame[]] | undefined
+  let max = -1
+  for (const across of [false, true]) {
+    for (const share of [.6, .66, .72]) {
+      const frames = accent(ordered, box, gap, across, last, share)
+      const main = frames.splice(last ? frames.length - 1 : 0, 1)[0]
+      const area = (f: Frame) => f.width * f.height
+      const limit = area(main) / 1.65
+      for (const f of frames) {
+        if (area(f) <= limit) continue
+        const scale = Math.sqrt(limit / area(f))
+        f.x += f.width * (1 - scale) / 2
+        f.y += f.height * (1 - scale) / 2
+        f.width *= scale
+        f.height *= scale
+        f.ppi /= scale
+      }
+      const score = frames.reduce((sum, f) => sum + area(f), 1.3 * area(main))
+      if (score > max) {
+        frames.splice(featured, 0, main)
+        best = [across ? (last ? 'focus-bottom' : 'focus-top') : (last ? 'focus-right' : 'focus-left'), frames]
+        max = score
+      }
+    }
+  }
+  return best!
+}
+
+export function compose(photos: Photo[], box: Box, gap: number, spread: boolean, previous?: string, auto = false, featured = -1) {
+  if (photos.length > 1 && featured >= 0) return emphasize(photos, box, gap, featured)
   const variants = new Map<string, Frame[]>()
   switch (photos.length) {
     case 1:
@@ -120,7 +196,34 @@ export function compose(photos: Photo[], box: Box, gap: number, spread: boolean,
     default:
       variants.set('text', [])
   }
-  const score = ([name, frames]: [string, Frame[]]) =>
-    frames.reduce((area, frame) => area + frame.width * frame.height, 0) * (previous === name ? .98 : 1)
-  return [...variants].sort((a, b) => score(b) - score(a) || a[0].localeCompare(b[0]))[0]
+  const area = (frame: Frame) => frame.width * frame.height
+  const score = (frames: Frame[]) => frames.reduce((sum, frame) => sum + area(frame), 0)
+  const repeat = (name: string) => previous === name ? (auto ? .82 : .98) : 1
+  let best = [...variants].sort(([a, x], [b, y]) => score(y) * repeat(b) - score(x) * repeat(a) || a.localeCompare(b))[0]
+  if (!auto || spread || photos.length < 2) return best
+
+  // Favour a clear focal point over a regular grid, but avoid tiny secondary
+  // pictures or a mostly empty page when the aspect ratios are incompatible.
+  let bestScore = score(best[1]) * repeat(best[0]) * (photos.length === 3 ? .75 : .89)
+  for (const horizontal of [false, true]) {
+    for (const last of [false, true]) {
+      const name = horizontal ? (last ? 'focus-bottom' : 'focus-top') : (last ? 'focus-right' : 'focus-left')
+      for (const share of [.56, .61, .66]) {
+        const frames = accent(photos, box, gap, horizontal, last, share)
+        const hero = frames[last ? frames.length - 1 : 0]
+        const sizes = frames.filter(f => f !== hero).map(area)
+        if (area(hero) < 1.45 * Math.max(...sizes) || area(hero) > 5 * Math.min(...sizes)) continue
+        const ratio = area(hero) / Math.max(...sizes)
+        const hierarchy = ratio >= 1.9 && ratio <= 3 ? 1.1 : 1
+        const value = score(frames) * repeat(name) * hierarchy
+        // Mirrored layouts may differ by a rounding error. Prefer the first
+        // photograph in a tie, independently of summation order.
+        if (value > bestScore + 1e-6) {
+          best = [name, frames]
+          bestScore = value
+        }
+      }
+    }
+  }
+  return best
 }

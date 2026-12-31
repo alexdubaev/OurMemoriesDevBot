@@ -120,6 +120,61 @@ test('both themes paginate series in order and respect explicit breaks and pinne
   expect((await layoutPhotoBook(book, read)).pages.slice(2, -1).map(p => p.frames.length)).toEqual([1, 1, 1])
 })
 
+test('automatic collages balance ten photos, preserve crops and alternate the leading frame', async () => {
+  for (const theme of ['minimal', 'classic'] as const) {
+    const book = structuredClone(forest)
+    book.theme = theme
+    const photos = Array.from({ length: 10 }, (_, i) => ({ id: 'p' + i }))
+    book.chapters[0].stories = [{ id: 'winter', photos }]
+    const plan = await layoutPhotoBook(book, read)
+    const pages = plan.pages.filter(page => page.kind === 'story')
+    expect(pages.map(page => page.frames.length)).toEqual([3, 4, 3])
+    expect(pages.flatMap(page => page.frames.map(f => f.photoId))).toEqual(photos.map(p => p.id))
+    expect(pages[0].template).not.toBe(pages[2].template)
+    for (const page of pages) {
+      if (page.frames.length === 3) {
+        const areas = page.frames.map(f => f.width * f.height).sort((a, b) => b - a)
+        expect(areas[0]).toBeGreaterThan(areas[1] * 1.45)
+      }
+      for (const [i, f] of page.frames.entries()) {
+        expect(f.crop).toEqual({ x: 0, y: 0, width: 1, height: 1 })
+        expect(f.width).toBeCloseTo(f.height)
+        expect(f.x >= 10 && f.y >= 10 && f.x + f.width <= 190 && f.y + f.height <= 190).toBe(true)
+        for (const g of page.frames.slice(i + 1)) {
+          expect(Math.max(g.x - f.x - f.width, f.x - g.x - g.width, g.y - f.y - f.height, f.y - g.y - g.height))
+            .toBeGreaterThanOrEqual(4.99)
+        }
+      }
+    }
+    expect((await layoutPhotoBook(book, read)).pages).toEqual(plan.pages)
+    book.edits = { stories: [{ id: 'winter', layout: 'grid' }] }
+    const pinned = (await layoutPhotoBook(book, read)).pages.slice(2, -1)
+    expect(pinned.map(p => p.frames.length)).toEqual([4, 4, 2])
+    expect(pinned.slice(0, 2).every(p => p.template === 'grid')).toBe(true)
+  }
+})
+
+test('automatic trios follow orientation and keep a manual page break and scale', async () => {
+  const book = structuredClone(forest)
+  book.chapters[0].stories[0].text = null
+  for (const [width, height, direction] of [[1200, 1800, 'left'], [1800, 1200, 'top']] as const) {
+    const bytes = await photo(width, height)
+    const plan = await layoutPhotoBook(book, async () => bytes)
+    const page = plan.pages[2]
+    expect(page.template).toBe('focus-' + direction)
+    expect(page.frames).toHaveLength(3)
+    for (const f of page.frames) expect(f.width / f.height).toBeCloseTo(width / height)
+    expect(page.lines.every(line => line.baseline > Math.max(...page.frames.map(f => f.y + f.height)))).toBe(true)
+  }
+  book.edits = { photos: [{ id: 'second', breakBefore: true, scale: .65 }] }
+  const pages = (await layoutPhotoBook(book, read)).pages.slice(2, -1)
+  expect(pages.map(page => page.frames.map(f => f.photoId))).toEqual([['first'], ['second', 'third']])
+  book.edits.photos![0].scale = 1
+  const original = (await layoutPhotoBook(book, read)).pages[3]
+  expect(pages[1].frames[0].width).toBeCloseTo(original.frames[0].width * .65)
+  expect(pages[1].frames[1]).toEqual(original.frames[1])
+})
+
 test('effective ppi uses cropped pixels and the actual frame, with inclusive thresholds', async () => {
   const book = structuredClone(forest)
   book.edits = { photos: [{ id: 'first', scale: 25.4 / 169, crop: { x: .5, y: 0, width: .5, height: 1 } }] }
@@ -136,6 +191,73 @@ test('effective ppi uses cropped pixels and the actual frame, with inclusive thr
       await expect(renderPhotoBook(plan, 'print', source)).rejects.toMatchObject({ code: 'quality' })
       expect((await renderPhotoBook(plan, 'pdf', source)).length).toBeGreaterThan(1000)
     }
+  }
+})
+
+test('closing photograph fills the safe area, sharing space only with actual closing lines', async () => {
+  const book = structuredClone(forest)
+  const back = async () => (await layoutPhotoBook(book, read)).pages.at(-1)!
+  expect((await back()).frames[0]).toMatchObject({ x: 15, y: 15, width: 170, height: 170 })
+  book.edits.closing = 'До следующей зимы'
+  const end = await back()
+  expect(end.frames[0].height).toBeGreaterThan(150)
+  expect(end.lines[0].baseline).toBeGreaterThan(end.frames[0].y + end.frames[0].height)
+  expect(end.lines[0].baseline).toBeLessThan(185)
+  book.edits.closing = 'Вспоминаем эту поездку. '.repeat(130)
+  const plan = await layoutPhotoBook(book, read)
+  expect(plan.pages.at(-1)!.frames[0].width).toBeCloseTo(170)
+  expect(plan.pages.flatMap(p => p.lines.filter(l => l.role === 'closing')).map(l => l.text).join('')).toBe(book.edits.closing)
+})
+
+test('portrait and landscape recompose the same photographs for screen, PDF and print', async () => {
+  const book = structuredClone(forest)
+  book.settings.text = book.settings.dates = book.settings.age = false
+  const mm = (value: number) => Math.round(value * 25.4 / 72)
+  for (const [format, width, height, focus] of [['portrait', 200, 250, 'focus-top'], ['landscape', 250, 200, 'focus-left']] as const) {
+    book.edits.format = format
+    const plan = photoBookPlanSchema.parse(await layoutPhotoBook(book, read))
+    expect(plan.pages[2].template).toBe(focus)
+    for (const page of plan.pages) {
+      expect([page.width, page.height]).toEqual([width, height])
+      for (const f of page.frames) {
+        expect(f.x >= 10 && f.y >= 10 && f.x + f.width <= width - 10 && f.y + f.height <= height - 10).toBe(true)
+      }
+    }
+    const preview = await sharp(await renderPhotoBookPage(plan, 0, read)).metadata()
+    expect([preview.width, preview.height]).toEqual([width * 4.8, height * 4.8])
+    const pdf = await PDFDocument.load(await renderPhotoBook(plan, 'pdf', read))
+    for (const p of pdf.getPages()) expect([mm(p.getWidth()), mm(p.getHeight())]).toEqual([width, height])
+    const archive = unzipSync(await renderPhotoBook(plan, 'print', read))
+    const cover = (await PDFDocument.load(archive['cover.pdf'])).getPage(0)
+    const inside = (await PDFDocument.load(archive['interior.pdf'])).getPage(0)
+    expect([mm(cover.getWidth()), mm(cover.getHeight())]).toEqual([2 * width + 14, height + 6])
+    expect([mm(inside.getTrimBox().width), mm(inside.getTrimBox().height)]).toEqual([width, height])
+    expect(strFromU8(archive['preflight.txt'])).toContain(`${width} × ${height} мм`)
+    plan.pages[0].width = plan.pages[0].height = 200
+    expect(photoBookPlanSchema.safeParse(plan).success).toBe(false)
+  }
+})
+
+test('manual focal point follows the chosen slot while a size change leaves the other frames in place', async () => {
+  const book = structuredClone(forest)
+  const crop = { x: .1, y: 0, width: .8, height: 1 }
+  book.edits = { stories: [{ id: 'walk', text: '', photoOrder: ['second', 'third', 'first'] }],
+    photos: [{ id: 'third', featured: true, caption: 'С мамой', crop }] }
+  for (const format of ['square', 'portrait', 'landscape'] as const) {
+    book.edits.format = format
+    const frames = async () => (await layoutPhotoBook(book, read)).pages[2]
+    book.edits.photos![0].scale = 1
+    const page = await frames()
+    expect(page.frames.map(f => f.photoId)).toEqual(['second', 'third', 'first'])
+    expect(page.lines.some(l => l.text === 'С мамой' && l.targetId === 'third')).toBe(true)
+    const [a, main, b] = page.frames
+    expect(main.crop).toEqual(crop)
+    expect(main.width * main.height).toBeGreaterThan(1.5 * Math.max(a.width * a.height, b.width * b.height))
+    book.edits.photos![0].scale = .75
+    const [left, reduced, right] = (await frames()).frames
+    expect([left, right]).toEqual([a, b])
+    expect(reduced.width).toBeCloseTo(main.width * .75)
+    expect(reduced.ppi).toBeCloseTo(main.ppi / .75)
   }
 })
 

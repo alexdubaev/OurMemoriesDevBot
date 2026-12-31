@@ -48,10 +48,10 @@ export type AlbumCatalogPresentationProps = {
 export function AlbumCatalogPresentation({ hasTabs, albums, catalogCursor = null, error = false, filter, groups = null, loading, loadingMore = false, refreshing = false, onCreate, onFilterChange, onLoadMore, onOpenAlbum, renderCover, role }: AlbumCatalogPresentationProps) {
   const albumCard = (album: AlbumDto) => <AlbumCardPresentation album={album} cover={renderCover?.(album)} key={album.id} onOpen={onOpenAlbum} />
   return <>
-    <div className="albums-heading">
-      <h1 className={hasTabs ? 'sr-only' : undefined}>Альбомы</h1>
+    {hasTabs ? <h1 className="sr-only">Альбомы</h1> : <div className="albums-heading">
+      <h1>Альбомы</h1>
       {role === 'full' ? <Button aria-label="Создать альбом" onClick={onCreate} type="button" variant="link"><WebpIcon decorative name="plus" size={20} />Создать</Button> : null}
-    </div>
+    </div>}
     <div aria-label="Фильтр альбомов" className="albums-chips">
       {(['all', 'template', 'custom'] as const).map((value, index) => <button aria-pressed={filter === value} key={value} onClick={() => onFilterChange(value)} type="button">{['Все', 'По шаблону', 'Свои'][index]}</button>)}
     </div>

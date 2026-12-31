@@ -384,18 +384,39 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await button(page, 'Назад').click()
       await page.getByRole('tab', { name: 'Альбомы' }).click()
       await page.getByRole('tab', { name: 'Фотокниги' }).click()
-      await expect(page.locator('.book-covers button')).toHaveCount(2)
-      expect(await page.locator('.book-covers button').evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label'))))
+      await expect(page.locator('.book-cover')).toHaveCount(2)
+      expect(await page.locator('.book-cover').evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label'))))
         .toEqual(['Книга 2', 'Книга 1'])
       await button(page, 'Книга 1').click()
       await button(page, 'Назад').click()
-      expect(await page.locator('.book-covers button').evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label'))))
+      expect(await page.locator('.book-cover').evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label'))))
         .toEqual(['Книга 1', 'Книга 2'])
+    })
+    test('the cover menu confirms removal of only the selected book and lets the author cancel', async ({ page }) => {
+      await openFeed(page, '&distinct', 2)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      const menu = button(page, 'Меню книги «Книга 2»')
+      const remove = page.getByRole('menuitem', { name: 'Удалить книгу' })
+      await expect(menu).toHaveCSS('width', '44px')
+      await expect(menu).toHaveCSS('height', '44px')
+      await menu.click()
+      await remove.click()
+      await expect(page.getByRole('heading', { name: 'Удалить книгу «Книга 2»?' })).toBeVisible()
+      await button(page, 'Отмена').click()
+      await expect(page.locator('.book-cover')).toHaveCount(2)
+      await menu.click()
+      await remove.click()
+      await button(page, 'Удалить книгу').click()
+      await expect(button(page, 'Книга 1')).toBeVisible()
+      await expect(button(page, 'Книга 2')).toHaveCount(0)
     })
     test('a shared page exposes printed text and releases its Blob when showing is revoked', async ({ page }) => {
       await openFeed(page, '&viewer', 1)
       await button(page, 'Альбомы').click()
       await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await expect(button(page, 'Осенняя прогулка')).toBeVisible()
+      await expect(page.getByRole('button', { name: /^Меню книги/ })).toHaveCount(0)
       await button(page, 'Осенняя прогулка').click()
       for (let i = 0; i < 3; i++) await button(page, 'Следующая страница').click()
       const image = page.getByRole('dialog').getByRole('img', { name: new RegExp(story) })
@@ -414,6 +435,49 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       }).__selectedFamilyIsBlobLive(value), url!)).toBe(false)
       await button(page, 'Назад').click()
       await expect(button(page, 'Осенняя прогулка')).toHaveCount(0)
+    })
+
+    test('format, swap, emphasis and scale reflow the current sheet before saving', async ({ page }) => {
+      await openFeed(page, '&editTargets')
+      await button(page, 'Меню memoLy').click()
+      await page.getByRole('menuitem', { name: 'Создать книгу' }).click()
+      await button(page, 'Вертикальная, 20 × 25 см').click()
+      await button(page, 'Собрать книгу').click()
+      await button(page, 'Изменить').click()
+      await button(page, 'Следующая страница').click()
+      await button(page, 'Следующая страница').click()
+      await button(page, 'Следующая страница').click()
+      const ratio = async () => {
+        const box = (await page.locator('.book-page').boundingBox())!
+        return box.width / box.height
+      }
+      await expect.poll(ratio).toBeCloseTo(.8, 2)
+      await button(page, 'Оформление').click()
+      await button(page, 'Горизонтальная, 25 × 20 см').click()
+      await expect.poll(ratio).toBeCloseTo(1.25, 2)
+      const first = button(page, 'Изменить фото 1')
+      const second = button(page, 'Изменить фото 2')
+      await second.click()
+      await button(page, 'Сделать главным').click()
+      const area = async (target: typeof first) => {
+        const box = (await target.boundingBox())!
+        return box.width * box.height
+      }
+      await expect.poll(async () => await area(second) / await area(first)).toBeGreaterThan(1.5)
+      await button(page, 'Поменять местами').click()
+      await first.click()
+      await expect(first).toHaveAttribute('aria-pressed', 'true')
+      const slider = page.getByRole('slider', { name: 'Размер фото', exact: true })
+      const before = await area(first)
+      await slider.press('Home')
+      await expect.poll(async () => await area(first) / before).toBeCloseTo(.01, 2)
+      await button(page, 'Отменить правку').click()
+      await expect(slider).toHaveValue('100')
+      await expect.poll(() => page.evaluate(() => (window as unknown as {
+        __bookEvents: { method: string; body: unknown }[]
+      }).__bookEvents.filter(e => e.method === 'PATCH').at(-1)?.body)).toMatchObject({
+        edits: { format: 'landscape', stories: [{ id: 'walk', photoOrder: ['forest-1', 'forest-3', 'forest-2'] }] },
+      })
     })
 
     test('tap targets, pending autosave and loss review keep the edited page visible', async ({ page }) => {
@@ -490,7 +554,7 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await expect(dialog.getByRole('button', { name: 'Скачать PDF' })).toBeVisible()
       await page.keyboard.press('Escape')
       await expect(dialog).toHaveCount(0)
-      await expect(page.getByRole('button', { name: 'Осенняя прогулка' })).toHaveCount(1)
+      await expect(button(page, 'Осенняя прогулка')).toHaveCount(1)
     })
     test('A disconnected editor retains undo, redo, captions and the independent date switch', async ({ page }) => {
       await openFeed(page, '&failSave')

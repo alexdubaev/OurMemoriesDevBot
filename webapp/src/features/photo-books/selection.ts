@@ -1,4 +1,4 @@
-import type { PhotoBookChapter, PhotoBookEdits, PhotoBookSelection } from '@web-app-demo/contracts'
+import type { PhotoBookChapter, PhotoBookEdits, PhotoBookStory, PhotoBookSelection } from '@web-app-demo/contracts'
 
 export function photoIds(chapters: PhotoBookChapter[]) {
   return chapters.flatMap(chapter => chapter.stories.flatMap(story => story.photos.map(photo => photo.id)))
@@ -81,4 +81,25 @@ export function retainedEdits(edits: PhotoBookEdits, selection: PhotoBookSelecti
     }),
     photos: edits.photos?.filter(photo => ids.includes(photo.id)),
   }
+}
+
+export function update<T extends { id: string }>(list: T[] | undefined, edit: T) {
+  return list?.some(item => item.id === edit.id) ? list.map(item => item.id === edit.id ? { ...item, ...edit } : item) : [...list ?? [], edit]
+}
+export function positions<T extends { id: string }>(items: T[], order?: string[]) {
+  const values = items.map(i => i.id)
+  return order ? [...order.filter(id => values.includes(id)), ...values.filter(id => !order.includes(id))] : values
+}
+export function swapPhotos(edits: PhotoBookEdits, story: PhotoBookStory, a: string, b: string): PhotoBookEdits {
+  const order = positions(story.photos, edits.stories?.find(s => s.id === story.id)?.photoOrder)
+  const photoOrder = order.map(id => id === a ? b : id === b ? a : id)
+  // Keep the page break and relative size at their original positions.
+  // Captions and crops belong to the photograph itself.
+  const slot = (id: string, source: string) => {
+    const item = edits.photos?.find(p => p.id === source)
+    return { id, breakBefore: item?.breakBefore, featured: item?.featured, scale: item?.scale }
+  }
+  const photos = edits.photos?.some(p => (p.id === a || p.id === b) && (p.scale || p.featured || p.breakBefore))
+    ? update(update(edits.photos, slot(a, b)), slot(b, a)) : edits.photos
+  return { ...edits, photos, stories: update(edits.stories, { id: story.id, photoOrder }) }
 }

@@ -1,17 +1,18 @@
 // Geometry, pagination and text policy are identical for the editor and server.
 // Only the metrics provider differs. The server always measures the embedded fonts.
 import type { PhotoBookContent, PhotoBookPage, PhotoBookPlan } from './photobooks'
-import { compose, paginate, fit, type Photo, styles, safeBox, engine, fontVersion, PhotoBookRenderError } from './photobook-layout-geometry'
+import { compose, paginate, fit, type Photo, styles, formats, safeBox, engine, fontVersion, PhotoBookRenderError } from './photobook-layout-geometry'
 import { stories } from './photobook-layout-stories'
 import { type Paragraph, type TextMetrics, typeset as measure, textHeight, place, takeRows } from './photobook-layout-text'
 
-export { stories, type TextMetrics }
+export { stories, formats, type TextMetrics }
 export { type Photo, PhotoBookRenderError, engine, fontVersion, styles, millimetres, points, full, pixels } from './photobook-layout-geometry'
 
 export function planPages(content: PhotoBookContent, groups: ReturnType<typeof stories>, all: Photo[], maxPages: number, metrics: TextMetrics): PhotoBookPlan {
   const typeset = (blocks: Paragraph[], width: number, theme: PhotoBookContent['theme']) => measure(blocks, width, theme, metrics)
   const { theme, settings, edits } = content
   const style = styles[theme]
+  const trim = formats[edits.format ?? 'square']
   const pages: PhotoBookPage[] = []
   const warnings: PhotoBookPlan['warnings'] = []
 
@@ -19,10 +20,10 @@ export function planPages(content: PhotoBookContent, groups: ReturnType<typeof s
     if (kind !== 'back' && pages.length > maxPages) throw new PhotoBookRenderError('too_large')
     const page: PhotoBookPage = {
       number: pages.length, kind, template, chapterId, storyId,
-      width: 200, height: 200, background: style.paper, frames: [], lines: [],
+      ...trim, background: style.paper, frames: [], lines: [],
     }
     pages.push(page)
-    return { page, box: safeBox(theme, page.number) }
+    return { page, box: safeBox(theme, page) }
   }
   const cover = all.find(p => p.id === (edits.coverId ?? content.coverId)) ?? all[0]
   if (!cover) throw new PhotoBookRenderError('unavailable')
@@ -56,6 +57,7 @@ export function planPages(content: PhotoBookContent, groups: ReturnType<typeof s
   textPages(opening, undefined, undefined, true)
 
   let offset = 0
+  let lastFocus: string | undefined
   for (const story of groups) {
     const group = all.slice(offset, offset + story.photos.length)
     offset += group.length
@@ -80,9 +82,14 @@ export function planPages(content: PhotoBookContent, groups: ReturnType<typeof s
       const part = takeRows(rows, available)
       const gap = part.length && chunk.length ? 7 : 0
       const photoBox = { ...box, height: box.height - textHeight(part) - gap }
-      const [template, frames] = compose(chunk, photoBox, style.gap, spread, pages[page.number - 1]?.template)
+      const previous = pages[page.number - 1]?.template
+      const featured = chunk.findIndex(photo => story.photos.find(p => p.id === photo.id)?.featured)
+      // Size controls shrink an individual frame, never rearrange its neighbours.
+      const [template, slots] = compose(chunk.map(photo => ({ ...photo, scale: 1 })), photoBox, style.gap, spread,
+        chunk.length === 3 && story.layout === 'auto' ? lastFocus : previous, story.layout === 'auto', featured)
+      if (template.startsWith('focus-')) lastFocus = template
       page.template = template
-      page.frames = frames
+      page.frames = slots.map((slot, i) => chunk[i].scale === 1 ? slot : fit(chunk[i], slot))
       const bottom = page.frames.length ? Math.max(...page.frames.map(f => f.y + f.height)) : box.y
       place(part, page, { ...box, y: bottom + gap }, warnings, part.length <= 4 && !rows.length)
       textPages(rows, story.chapterId, story.id)
@@ -93,8 +100,11 @@ export function planPages(content: PhotoBookContent, groups: ReturnType<typeof s
   if (textHeight(closing) > 50) textPages(closing)
   const back = add('back', 'closing')
   const last = all[all.length - 1]
-  back.page.frames.push(fit(last, { x: 65, y: 58 - textHeight(closing) / 2, width: 70, height: 84 }))
-  place(closing, back.page, { ...back.box, y: 150 - textHeight(closing) / 2 }, warnings, true)
+  // Centre the photograph and closing lines together, clear of the spine on either side.
+  const gap = closing.length ? style.gap : 0
+  const image = fit(last, { x: 15, y: 15, width: trim.width - 30, height: trim.height - 30 - textHeight(closing) - gap })
+  back.page.frames.push(image)
+  place(closing, back.page, { ...back.box, x: (trim.width - width) / 2, y: image.y + image.height + gap }, warnings, true)
   for (const page of pages) {
     for (const { ppi, photoId } of page.frames) {
       if (ppi < 200) warnings.push({ page: page.number, photoId, code: ppi < 150 ? 'blocked_ppi' : 'low_ppi' })

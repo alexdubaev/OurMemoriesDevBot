@@ -53,7 +53,7 @@ export const photoBookCropSchema = z.object({
 const distinct = (items: { id: string }[]) => unique(items.map(item => item.id))
 const photoEdit = z.object({
   id, caption: text().nullable().optional(), hidden: z.boolean().optional(), crop: photoBookCropSchema.nullable().optional(),
-  breakBefore: z.boolean().optional(), scale: unit.min(.1).optional(),
+  breakBefore: z.boolean().optional(), scale: unit.min(.1).optional(), featured: z.boolean().optional(),
 }).strict()
 const storyEdit = z.object({
   id, text: text().nullable().optional(), hidden: z.boolean().optional(), hideDate: z.boolean().optional(),
@@ -67,6 +67,7 @@ const chapterEdit = z.object({
 }).strict()
 // Edits replace the previous edit set. Missing or null overrides restore the original.
 export const photoBookEditsSchema = z.object({
+  format: z.enum(['square', 'portrait', 'landscape']).optional(),
   title: text(240).nullable().optional(), subtitle: text(240).optional(),
   coverId: id.nullable().optional(), dedication: text().optional(), closing: text().optional(),
   chapterOrder: ids.optional(), removedIds: ids.optional(),
@@ -129,10 +130,10 @@ const line = z.object({
 }).strict()
 // All coordinates in mm from top left of trim. Index 0 is front, 1 starts the right-hand interior.
 export const photoBookPageSchema = z.object({
-  number: count, kind: z.enum(['front', 'title', 'story', 'back']), width: z.literal(200), height: z.literal(200),
+  number: count, kind: z.enum(['front', 'title', 'story', 'back']), width: z.literal([200, 250]), height: z.literal([200, 250]),
   template: id, background: color, chapterId: id.optional(), storyId: id.optional(),
   frames: z.array(frame), lines: z.array(line),
-}).strict()
+}).strict().refine(page => Math.min(page.width, page.height) === 200)
 export const photoBookWarningSchema = z.object({
   page: count, code: z.enum(['low_ppi', 'blocked_ppi', 'unsupported', 'layout_changed']),
   photoId: id.optional(), symbol: z.string().optional(),
@@ -141,7 +142,7 @@ export const photoBookPlanSchema = z.object({
   profile: photoBookProfileSchema, engine: id, fonts: id, theme: photoBookThemeSchema,
   pages: z.array(photoBookPageSchema).min(3), warnings: z.array(photoBookWarningSchema),
   print: z.object({ blank: z.boolean(), spine: z.literal(8), bleed: z.literal(3) }).strict(),
-}).strict()
+}).strict().refine(({ pages }) => pages.every(p => p.width === pages[0].width && p.height === pages[0].height))
 export const photoBookEditionSchema = z.object({ editionId: uuid, revision: positive, createdAt: timestamp }).strict()
 export const photoBookShelfItemSchema = z.object({
   id: uuid, title: text(240), role: z.enum(['author', 'reader']), coverFileId: uuid.nullable(),

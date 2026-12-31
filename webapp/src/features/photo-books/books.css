@@ -6,21 +6,48 @@ html:has(dialog.book-dialog[open]) { overflow: hidden; }
   flex-wrap: wrap;
   gap: 8px;
 }
-.book-tabs { gap: clamp(14px, 5vw, 24px); margin-block: 12px 4px; }
+.book-toolbar { container-type: inline-size; }
+.book-tabs { gap: clamp(12px, 5vw, 24px); }
 .book-tabs button {
-  font: 800 clamp(1.25rem, 5.7vw, 1.65rem)/1.25 var(--memoly-font-family);
+  font: 700 clamp(1rem, 4.5vw, 1.2rem)/1.25 var(--memoly-font-family);
   color: var(--cinema-muted);
   letter-spacing: -.025em;
   border-bottom: 2px solid transparent;
 }
 .book-tabs button[aria-selected="true"] { color: var(--cinema-text); border-color: var(--cinema-primary); }
-.book-tabs + div .albums-heading { margin-top: 0; justify-content: flex-end; }
-.book-shelf { padding: 8px 0; display: grid; gap: 16px; }
-.book-shelf > [data-slot="button"] { justify-self: center; }
-.book-shelf:has(.book-covers) > [data-slot="button"] { justify-self: end; }
+.book-toolbar > button { margin-inline-start: auto; min-width: 44px; }
+@container (width < 19rem) {
+  .book-toolbar > button > span:last-child { display: none; }
+}
+.book-shelf { padding: 16px 0; display: grid; gap: 16px; }
+.book-shelf > [role=status] { text-align: center; color: var(--cinema-muted); }
 .book-covers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 18px; }
 .book-shelf .book-covers > :only-child { grid-column: 1 / -1; width: 84%; margin-inline: auto; }
-.book-covers > button, .book-proof, .book-small {
+.book-tile { position: relative; min-width: 0; }
+.book-cover { display: block; width: 100%; overflow-wrap: anywhere; }
+.book-cover-menu {
+  position: absolute;
+  inset: 0 0 auto auto;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--cinema-on-photo);
+  isolation: isolate;
+}
+.book-cover-menu::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  background: var(--cinema-scrim);
+  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+  border-radius: 50%;
+  z-index: -1;
+}
+.book-cover-menu:is(:hover, [data-state=open])::before { background: var(--cinema-viewer); }
+.book-options-menu { width: max-content; max-width: calc(100vw - 24px); }
+.book-options-menu [role=menuitem] { min-height: 44px; padding-inline: 14px; }
+.book-cover, .book-proof, .book-small {
   background: var(--cinema-raised);
   aspect-ratio: 1;
   box-shadow: var(--astryx-shadow);
@@ -28,7 +55,7 @@ html:has(dialog.book-dialog[open]) { overflow: hidden; }
   border-radius: 2px 6px 6px 2px;
 }
 .book-related .book-covers { display: flex; padding: 4px 0 16px; overflow-x: auto; }
-.book-related .book-covers > button { width: 7rem; flex: none; }
+.book-related .book-tile { width: 7rem; flex: none; }
 .book-dialog {
   position: fixed;
   inset: 0;
@@ -116,7 +143,21 @@ html[data-cinema] .memoly-app-root .book-dialog .book-editor .book-bar > button:
 }
 .book-proof .book-image { height: 79%; }
 .book-review { position: relative; }
-.book-print-cover { display: grid; grid-template-columns: 200fr 8fr 200fr; aspect-ratio: 408 / 200; }
+.book-print-cover { display: grid; }
+.book-formats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; width: 100%; }
+.book-formats button {
+  display: grid;
+  grid-template-rows: 26px auto;
+  place-items: center;
+  gap: 5px;
+  padding: 8px 0;
+  color: var(--cinema-muted);
+  border: 1px solid var(--cinema-field-border);
+  border-radius: var(--cinema-radius);
+}
+.book-formats button[aria-pressed=true] { border-color: currentColor; color: var(--cinema-primary); }
+.book-formats button > [aria-hidden] { border: 1.5px solid currentColor; border-left-width: 3px; border-radius: 2px 4px 4px 2px; }
+.book-formats button[aria-pressed=true] > [aria-hidden] { background: color-mix(in srgb, currentColor 16%, transparent); }
 .book-print-cover > :last-child { grid-column: 3; }
 .book-print-blank { display: flex; align-items: center; gap: 14px; }
 .book-print-blank > :first-child { flex: 0 0 20%; aspect-ratio: 1; }
@@ -134,6 +175,8 @@ html[data-cinema] .memoly-app-root .book-dialog .book-editor .book-bar > button:
 }
 .book-image[aria-busy="true"] { background: var(--cinema-raised); }
 .book-image img { width: 100%; height: 100%; object-fit: contain; }
+.book-cover:has(img), .book-cover:has(img) .book-image { aspect-ratio: auto; height: auto; }
+.book-cover .book-image img { height: auto; }
 .book-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 5rem), 1fr)); gap: 8px; }
 .book-grid > button, .book-strip .book-image, .book-grid .book-image {
   overflow: hidden;
@@ -172,14 +215,14 @@ html[data-cinema] .memoly-app-root .book-dialog .book-editor .book-bar > button:
   overscroll-behavior: contain;
   touch-action: pan-y pinch-zoom;
 }
-.book-spread { display: flex; flex: none; width: min(100cqw, 100cqh); margin: auto; box-shadow: var(--astryx-shadow); }
-.book-stage[data-spread=true] .book-spread { width: min(100cqw, 200cqh); }
+.book-spread { display: flex; flex: none; margin: auto; box-shadow: var(--astryx-shadow); }
 .book-stage[data-zoom=true] { touch-action: auto; }
-.book-stage[data-zoom=true] .book-spread { width: max(150cqw, 150cqh); }
-.book-page { position: relative; flex: 1; min-width: 0; aspect-ratio: 1; }
+.book-page { position: relative; flex: 1; min-width: 0; }
 .book-toggle, .book-target { position: absolute; inset: 0; }
 .book-dialog .book-target { min-height: 0; min-width: 0; padding: 0; border: 0; background: transparent; }
 .book-target:focus-visible { outline: 2px solid var(--cinema-focus); outline-offset: 2px; }
+.book-target[aria-pressed=true] { outline: 3px solid var(--cinema-primary); outline-offset: 1px; }
+.book-options input[aria-label="Размер фото"] { min-height: 36px; touch-action: pan-y; }
 .book-draft { position: absolute; inset: 0; container-type: inline-size; overflow: hidden; }
 .book-draft > span { position: absolute; white-space: pre; font-weight: 400; line-height: 1.33; }
 .book-frame { position: absolute; overflow: hidden; }
