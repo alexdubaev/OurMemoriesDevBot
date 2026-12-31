@@ -15,7 +15,7 @@ export function DraftPage({ book, page, unavailable, measure }: {
     {page.frames.map(({ photoId, x, y, width, height, crop }) =>
       <div key={photoId} className="book-frame" data-frame={photoId} style={{ left: horizontal(x), top: vertical(y), width: horizontal(width), height: vertical(height) }}>
         <div style={{ width: 100 / crop.width + '%', height: 100 / crop.height + '%', transform: `translate(${-crop.x * 100}%, ${-crop.y * 100}%)` }}>
-          <DraftImage path={original(book.id, book.revision, photoId)} onUnavailable={unavailable}
+          <DraftImage frame path={original(book.id, book.revision, photoId)} onUnavailable={unavailable}
             onSize={size => measure?.(photoId, size)} />
         </div>
       </div>)}

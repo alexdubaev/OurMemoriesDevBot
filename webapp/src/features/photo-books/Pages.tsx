@@ -24,7 +24,7 @@ function lineTarget(page: PhotoBookPage, line: PhotoBookPage['lines'][number]): 
 }
 function PageTargets({ page, select, selected, tools }: { tools: boolean; page: PhotoBookPage; select: (value: Target) => void; selected?: string }) {
   const { horizontal, vertical } = coordinates(page)
-  if (page.kind !== 'story') return <button type="button" className="book-target" aria-label="Изменить обложку и название" onClick={() => select({ type: 'cover' })} />
+  if (page.kind !== 'story') return <button type="button" className="book-target" aria-label="Изменить обложку и название" onClick={event => { if (tools || !event.detail) select({ type: 'cover' }) }} />
   return <>
     {page.frames.map((frame, i) => <button key={frame.photoId} data-photo={frame.photoId} className="book-target" aria-label={`Изменить фото ${i + 1}`}
       style={{ left: horizontal(frame.x), top: vertical(frame.y), width: horizontal(frame.width), height: vertical(frame.height) }}
@@ -35,7 +35,7 @@ function PageTargets({ page, select, selected, tools }: { tools: boolean; page: 
       return <button key={i} className="book-target" aria-label={labels[target.type] + ' · ' + line.text} type="button" style={{
         top: vertical(line.baseline - height * .76), height: vertical(height),
         left: horizontal(line.x), width: horizontal(line.width),
-      }} onClick={() => select(target)} />
+      }} onClick={event => { if (tools || !event.detail) select(target) }} />
     })}
   </>
 }
@@ -90,6 +90,7 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
   })
   return <>
     <div className="book-stage" {...touch} data-zoom={zoom} data-spread={pair}
+      onContextMenu={event => event.preventDefault()}
       onClick={event => { if (select && !(event.target as HTMLElement).closest('button')) toggle() }}
       onTouchStart={event => {
         const finger = event.touches[0]!

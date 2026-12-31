@@ -52,9 +52,9 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
     setRestored(old => new Map(old).set(id, size))
   }
   const sheet = pages?.[index]
-  // Use individual frames for gestures. When reviewing text the finished
-  // single-photo sheet can use the renderer's exact typesetting.
-  const interactive = sheet?.kind === 'story' && (sheet.frames.length > 1 || (!tools && sheet.frames.length > 0))
+  // The main canvas needs movable frames. In settings show the renderer's
+  // exact typesetting as soon as the print preview is ready.
+  const interactive = !tools && sheet?.kind === 'story' && sheet.frames.length > 0
   function turnSheet(next: number) {
     turn(next)
     if (target) { setTarget(undefined); setTools(false) }

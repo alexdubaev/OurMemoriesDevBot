@@ -447,6 +447,10 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       for (let i = 0; i < 3; i++) await button(page, 'Следующая страница').click()
       const photo = button(page, 'Изменить фото 1')
       const second = button(page, 'Изменить фото 2')
+      await expect(page.locator('.book-draft > span').first()).toHaveCSS('user-select', 'none')
+      expect(await photo.evaluate(node => node.dispatchEvent(new MouseEvent('contextmenu', {
+        bubbles: true, cancelable: true,
+      })))).toBe(false)
       const center = async (target: typeof photo) => {
         const box = (await target.boundingBox())!
         return { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 }
@@ -496,6 +500,7 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await expect(page.locator('.book-options, .book-modes')).toHaveCount(0)
       await button(page, 'Настройки книги').click()
       await photo.click()
+      await expect(page.getByLabel('Подпись к фото', { exact: true })).toHaveCSS('user-select', 'text')
       const slider = page.getByRole('slider', { name: 'Размер фото', exact: true })
       await expect(slider).toHaveValue('50')
       await pinch(12, 24)
