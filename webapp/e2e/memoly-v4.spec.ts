@@ -41,8 +41,10 @@ test('Cinema keeps each photo edge to edge, including the next slide and stale i
           && Math.abs(rect.height - rect.width * img.naturalHeight / img.naturalWidth) < 1
       })).toBe(true)
       if (!position && slide === 1) {
-        const header = await page.locator('.astryx-feed-identity').boundingBox()
-        expect((await photo.boundingBox())?.y).toBeCloseTo(header!.y + header!.height, 0)
+        const header = (await page.locator('.astryx-feed-identity .ui-v2-child-header').boundingBox())!
+        const author = (await row.locator('.memory-header').boundingBox())!
+        expect(author.y - header.y - header.height).toBeCloseTo(8, 0)
+        expect((await photo.boundingBox())?.y).toBeCloseTo(author.y + author.height, 0)
         const fades = await photo.evaluate(img => ['::before', '::after'].map(pseudo => {
           const style = getComputedStyle(img.parentElement!, pseudo)
           return style.backgroundImage.includes('linear-gradient') && parseFloat(style.height) > 0 && style.pointerEvents === 'none'
