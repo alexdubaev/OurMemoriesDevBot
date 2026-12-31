@@ -1,5 +1,6 @@
 import { test, expect } from 'bun:test'
-import { runStages, stageInputs } from './stages.mjs'
+import { fullStages, runStages, stageInputs } from './stages.mjs'
+import { executePlan } from '../../scripts/verify-local.mjs'
 import { readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
@@ -7,6 +8,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { transition, runtimeBundles, runtimeTarArgs, catalogs, classify, git, hash, matches, siteTarOptions, validateCopy } from './policy.mjs'
+
+test('TEST receiver accepts only a successful nonempty Python unittest run', () => {
+  const stages = fullStages({profile:'full',main:'HEAD',paths:[]}, [])
+  const receiver = stages.find(([, [bin,args]]) => bin==='python3' && args.includes('deploy/test/receiver_test.py'))
+  expect(receiver[0]).toBe('TEST receiver')
+  const check = (stderr, status=0) => executePlan([receiver], () => ({stderr,stdout:'',status}))[0].status
+  const ok='Ran 12 tests in 0.123s\n\nOK\n'
+  expect(check(ok)).toBe(0)
+  expect(check(ok,1)).not.toBe(0)
+  for (const bad of ['',ok.replace('12','0'),ok.replace('OK','OK (skipped=1)'),ok.replace('OK','FAILED'),
+    ' 12 pass\n 0 fail\nRan 12 tests across 1 file.']) expect(check(bad)).not.toBe(0)
+})
 
 test('a failed TEST stage never advances the checkpoint and resumes before the failed command', () => {
   const stages = ['first','broken','last']

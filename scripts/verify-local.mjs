@@ -195,7 +195,7 @@ function isTestStage(name) {
 }
 
 function testEvidenceError(name, output) {
-  if (/host-sampler Python/i.test(name)) {
+  if (name === 'TEST receiver' || /host-sampler Python/i.test(name)) {
     const ran = Number(output.match(/^Ran\s+(\d+)\s+tests?\s+in\s+/im)?.[1] ?? 0)
     if (/\(skipped\s*=\s*\d+\)/i.test(output)) return `${name} reported skipped required Python test(s).`
     if (ran === 0 || !/^OK\s*$/im.test(output)) return `${name} did not report a positive unittest run followed by OK.`

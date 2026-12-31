@@ -77,7 +77,8 @@ class ReceiverTests(unittest.TestCase):
             if version==73:
                 with self.assertRaises(ValueError):
                     r.validate({**m,'dependencies':False},m['issued'])
-                r.validate({**record(),'schema':73},m['issued'])
+                static={**record(),'schema':73}
+                r.validate(static,static['issued'])
                 audit={**m,'migration':False}
                 r.validate(audit,m['issued'])
                 self.assertEqual(r.approved_inputs(audit),r.AUDITED)
