@@ -1,3 +1,4 @@
+import { finishAnswer, prepareAnswer, processQuestionCallback, questionDraft } from './question-replies'
 import { giftPhotoHint } from '../../../bot-settings'
 import { randomUUID } from 'node:crypto'
 import type { MaxSource } from '../../../generated/prisma/client'
@@ -121,6 +122,10 @@ export function createMaxTaskProcessor(options: {
     }
     if (decryptedEvent.kind === 'family_choice') {
       const event = decryptedEvent
+      if (event.payload.startsWith('mq:') && options.api) {
+        await processQuestionCallback(prisma, options.api, String(inbox.botId), inbox.id, event, signal)
+        return 'done'
+      }
       if (event.payload.startsWith('max_channel:') && options.processChannelCallback &&
           await options.processChannelCallback(inbox.id, event)) {
         await options.api?.answerCallback?.(event.callbackId, 'Проверяем настройку канала…')
@@ -166,6 +171,17 @@ export function createMaxTaskProcessor(options: {
       return 'skipped'
     }
 
+    const draft = questionDraft(source)
+    if (draft) {
+      if (!options.api || event.kind !== 'message_created' || event.isChannel || event.forwardedFrom) {
+        return await deny(prisma, source, deniedText, true) ? 'done' : 'skipped'
+      }
+      const result = await prepareAnswer(prisma, options.api, source, event, draft, signal)
+      if (result.kind === 'waiting') return 'done'
+      if (result.kind === 'deny') return await deny(prisma, source, result.text) ? 'done' : 'skipped'
+      event = { ...event, text: result.body }
+    }
+
     if (event.kind === 'message_created' && !event.isChannel && !event.forwardedFrom &&
         event.text?.trim() === '/start' && !event.hasAttachments && (event.attachments?.length ?? 0) === 0 &&
         await isConfiguredMaxControlOwner(options.runtime, event.senderId)) {
@@ -173,7 +189,7 @@ export function createMaxTaskProcessor(options: {
       return response ? 'done' : 'skipped'
     }
 
-    const gift = event.kind === 'message_created' && !event.isChannel && !event.forwardedFrom &&
+    const gift = !draft && event.kind === 'message_created' && !event.isChannel && !event.forwardedFrom &&
       !event.hasAttachments && !event.attachments?.length ? parseGiftShare(event.text, event.giftPreview) : null
     if (gift) {
       const denyGift = async (text: string) => await deny(prisma, source, text) ? 'done' as const : 'skipped' as const
@@ -420,11 +436,13 @@ export function createMaxTaskProcessor(options: {
     const publish = () => publisher.publish(scope, {
       id: source.plannedMemoryId,
       kind: 'note',
+      ...(draft ? { childIds: [admission.childId] } : {}),
       body: text,
       occurredAt: new Date(event.occurredAt),
       sourcePublishedAt: new Date(event.occurredAt),
       mediaIds: [],
     }, async (tx, memoryId) => {
+        await finishAnswer(tx, source)
         const family = await familyForMaxPublication(tx, admission.familyId, event, verifiedForwardChannelId)
         await tx.maxSource.update({ where: { id: source.id }, data: {
           status: 'published', memoryId, userId: admission.userId, familyId: admission.familyId, childId: admission.childId,

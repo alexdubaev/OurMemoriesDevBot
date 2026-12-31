@@ -152,6 +152,18 @@ export const freeWishlistSchema = z.object({
 export type FreeWishlistAction = z.infer<typeof freeWishlistActionSchema>
 export type FreeList = NonNullable<z.infer<typeof freeWishlistSchema>>
 
+export const questionDeliveryAction = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('preferences') }).strict(),
+  z.object({ action: z.literal('subscribe'), turn: z.uuid(),
+    days: z.union([z.literal(0), z.literal(1), z.literal(3), z.literal(7)]),
+    time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/) }).strict(),
+])
+export const questionDeliverySchema = z.object({
+  turn: z.uuid(), days: z.union([z.literal(0), z.literal(1), z.literal(3), z.literal(7)]),
+  time: z.string(), timezone: z.string(), connected: z.boolean(),
+}).strict()
+export type QuestionDeliveryAction = z.infer<typeof questionDeliveryAction>
+
 export const littleQuestionActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('open') }).strict(),
   z.object({ action: z.literal('schedule'), days: z.union([z.literal(0), z.literal(1), z.literal(3), z.literal(7)]) }).strict(),

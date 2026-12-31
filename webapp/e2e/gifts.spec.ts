@@ -755,14 +755,23 @@ test('PROD shares the selected child’s wishlist in one step without a guest li
   expect(unexpected).toEqual([])
 })
 
-test('PROD family can manage events and request a little question', async ({ page, baseURL }) => {
+test('PROD family can manage events and choose private MAX question delivery', async ({ page, baseURL }) => {
   const unexpected = await openTestFamily(page, baseURL!, false, appOrigin)
   await expect(page.getByRole('button', { name: 'Пригласить гостей' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Добавить подарок' })).toHaveCount(1)
   await expect(page.getByRole('link', { name: 'Создать вишлист без регистрации' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Семья', exact: true }).click()
   await page.getByText('Маленькие вопросы', { exact: true }).click()
-  await expect(page.getByText('Что сегодня вызвало улыбку?', { exact: true })).toBeVisible()
+  await expect(page.getByText('Открыть чат MAX')).toHaveCount(0)
+  await expect(page.getByText('Задать вопрос сейчас')).toHaveCount(0)
+  await page.getByRole('radio', { name: 'Каждый день' }).check()
+  await page.getByLabel('По времени семьи').fill('18:30')
+  await page.getByRole('button', { name: 'Получать в MAX', exact: true }).click()
+  await expect(page.getByText(/Каждый день в 18:30/)).toBeVisible()
+  await page.getByText('Маленькие вопросы', { exact: true }).click()
+  await page.getByRole('radio', { name: 'Отключить' }).check()
+  await page.getByRole('button', { name: 'Отключить вопросы' }).click()
+  await expect(page.getByText(/Каждый день в 18:30/)).toHaveCount(0)
   expect(unexpected).toEqual([])
 })
 

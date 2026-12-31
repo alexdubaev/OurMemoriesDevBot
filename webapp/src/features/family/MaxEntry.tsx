@@ -69,7 +69,7 @@ export function FamilyChoice({ state, send, exit }: EntryProps) {
   </>
 }
 
-export function EntryLink({ send }: { send: EntryProps['send'] }) {
+export function EntryLink() {
   const [value, setValue] = useState('')
   const [error, setError] = useState(false)
   function open() {
@@ -84,14 +84,13 @@ export function EntryLink({ send }: { send: EntryProps['send'] }) {
         location.assign(wishlistPath + url.hash)
         return
       }
-    } catch { /* A product share may also contain its title. */ }
-    if (!value.includes('https://') || /#(?:family|event|gift)=/i.test(value)) { setError(true); return }
-    send({ action: 'product', message: value })
+    } catch { /* Show the same hint for malformed and unrelated links. */ }
+    setError(true)
   }
   return <details>
-    <summary><Typography as="span" variant="memoryButton">Открыть приглашение или прислать товар</Typography></summary>
-    <Typography as="p" variant="memoryCaption">Откройте ссылку от близких или вставьте её здесь. Для подарка подойдёт ссылка на один товар из Ozon, Wildberries или Яндекс Маркета.</Typography>
-    <textarea rows={2} maxLength={2550} aria-label="Ссылка или сообщение с товаром" value={value} onChange={e => { setValue(e.target.value); setError(false) }} />
+    <summary><Typography as="span" variant="memoryButton">Вставить ссылку на приглашение</Typography></summary>
+    <Typography as="p" variant="memoryCaption">Вставьте ссылку, которую вам прислали близкие.</Typography>
+    <textarea rows={2} maxLength={2550} aria-label="Ссылка на приглашение" value={value} onChange={e => { setValue(e.target.value); setError(false) }} />
     {error && <Typography as="p" role="alert" variant="memoryCaption">Проверьте ссылку и вставьте её целиком.</Typography>}
     <button disabled={!value.trim()} onClick={open}><Typography as="span" variant="memoryButton">Открыть</Typography></button>
   </details>

@@ -3,27 +3,62 @@
   color: var(--ui-v2-color-text); background: var(--ui-v2-color-surface);
   box-shadow: var(--ui-v2-shadow-surface);
 }
-.little-chat summary { padding: 10px 0; cursor: pointer; }
-.little-chat :is(textarea, select, button) { scroll-margin-block: 100px; }
-.little-chat p { overflow-wrap: anywhere; }
-.little-chat label, .little-dialog { display: grid; gap: 8px; min-width: 0; margin-top: 14px; }
-.little-chat :is(button, select, textarea), .little-chat .little-file {
-  min-height: 46px; width: 100%; padding: 10px 12px; border-radius: 14px; color: inherit;
-  background: var(--ui-v2-color-field); border: 1px solid var(--ui-v2-color-line);
-}
-.little-chat :is(button, select, summary, textarea, .little-file):focus-within { outline: 2px solid var(--ui-v2-color-accent); outline-offset: 2px; }
-.little-chat button, .little-chat select { cursor: pointer; }
-.little-chat .little-file { position: relative; margin: 0; text-align: center; overflow-wrap: anywhere; }
-.little-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.little-chat button { cursor: pointer; min-height: 46px; padding: 10px 12px; border-radius: 14px; color: inherit; background: var(--ui-v2-color-field); border: 1px solid var(--ui-v2-color-line); }
 .little-chat button.little-submit { color: white; background: var(--ui-v2-color-accent); }
-.little-chat button:disabled { opacity: .6; cursor: default; }
-.little-prompt, .little-reply { margin: 8px 0; padding: 14px; max-width: 90%; border-radius: 18px 18px 18px 4px; background: var(--ui-v2-color-accent-soft); }
-.little-reply { justify-self: end; border-radius: 18px 18px 4px 18px; background: var(--ui-v2-color-field); white-space: pre-wrap; }
-.little-chat[open] { margin-bottom: calc(100px + env(safe-area-inset-bottom)); }
-.little-chat .little-file input { height: 100%; }
-.little-dialog audio, .little-dialog > * { min-width: 0; }
-.little-dialog audio { width: 100%; }
-.little-prompt .little-hint { margin-top: 8px; line-height: 1.45; }
+.mq-settings {
+  margin: 0 auto 16px;
+  scroll-margin-block: 74px calc(88px + env(safe-area-inset-bottom));
+  width: min(480px, calc(100% - 32px));
+  border-top: 1px solid var(--ui-v2-color-line);
+  color: var(--ui-v2-color-text);
+}
+.mq-settings .mq-row {
+  display: grid;
+  width: 100%;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  padding: 18px 0;
+  text-align: left;
+}
+.mq-label > :first-child { font-weight: 700; }
+.mq-label { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.mq-label > :last-child, .mq-editor p { color: var(--ui-v2-color-text-secondary, inherit); opacity: .8; }
+.mq-row[aria-expanded=true] > :last-child { transform: rotate(90deg); }
+.mq-editor { display: grid; gap: 16px; }
+.mq-editor > * { min-width: 0; }
+.mq-editor p { margin: 0; }
+.mq-editor label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+}
+.mq-editor label > span { flex: 1 1 130px; }
+.mq-options label { border-bottom: 1px solid var(--ui-v2-color-line); cursor: pointer; }
+.mq-options input { width: 20px; height: 20px; accent-color: var(--ui-v2-color-accent); margin: 0 2px; }
+.mq-settings :is(input, select, button, a) { scroll-margin-block: 120px; }
+.mq-settings :is(input, select, button, a):focus-visible { outline: 2px solid var(--ui-v2-color-accent); outline-offset: 3px; }
+.mq-editor :is(input[type=time], select, button, a) {
+  max-width: 100%;
+  min-height: 46px;
+  padding: 10px 14px;
+  background: var(--ui-v2-color-surface);
+  border: 1px solid var(--ui-v2-color-line);
+  color: inherit;
+  border-radius: 14px;
+  font: inherit;
+  text-align: center;
+}
+.mq-editor .mq-save { background: var(--ui-v2-color-accent); color: #28170e; border: 0; }
+.mq-settings button { cursor: pointer; }
+.mq-settings button:disabled { opacity: .65; }
+
 .little-record, .first-year-note { display: grid; gap: 8px; }
 .first-year-note { background: var(--ui-v2-color-accent-soft); margin-bottom: 16px; }
 .little-actions, .first-year-note > div { display: flex; flex-wrap: wrap; gap: 8px; }

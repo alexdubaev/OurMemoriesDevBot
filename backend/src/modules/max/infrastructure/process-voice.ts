@@ -1,3 +1,4 @@
+import { finishAnswer, questionDraft } from './question-replies'
 import type { BackendRuntime } from '../../../runtime'
 import type { DbClient } from '../../../db'
 import type { PrismaTransactionClient } from '../../../idempotency'
@@ -59,8 +60,10 @@ export function createMaxVoiceProcessor(options: {
       })
       await publisher.publish(scope, {
         id: source.plannedMemoryId, kind: 'voice', body: input.event.text ?? '',
+        ...(questionDraft(source) ? { childIds: [admission.childId] } : {}),
         occurredAt: new Date(input.event.occurredAt), sourcePublishedAt: new Date(input.event.occurredAt), mediaIds: [mediaId],
       }, async (tx, memoryId) => {
+        await finishAnswer(tx, source)
         const family = await familyForMaxPublication(tx, admission.familyId, input.event, input.verifiedChannelId)
         await assertSourcePublicationTransition(tx, source.id)
         await tx.maxSource.update({ where: { id: source.id }, data: {

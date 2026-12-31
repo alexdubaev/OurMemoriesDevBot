@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { type IntroAction, type IntroView } from '@web-app-demo/contracts'
 import { Typography } from '@/components/typography'
 import { ApiRequestError, type AuthenticatedTransport } from '@/platform/api'
-import { isTestApp } from '@/platform/app-routes'
 import { createFamilyBootstrap } from './api'
 import { MaxDemo } from './MaxDemo'
 import { MaxCapture } from './MaxCapture'
@@ -138,10 +137,9 @@ export default function MaxIntroduction({ initial, transport, onExit }: Props) {
   </main>}
   <main className="max-dialogue" hidden={hidden}>
     <header>
-      <Typography as="span" variant="memoryToolbar">memoLy · MAX</Typography>
+      <Typography as="span" variant="memoryToolbar">memoLy</Typography>
       <button disabled={busy} onClick={() => exit()}><Typography as="span" variant="memoryButton">Мои семьи</Typography></button>
     </header>
-    <Typography as="p" variant="memoryCaption">{isTestApp ? 'Пробный чат на TEST. Сообщения в MAX не отправляются.' : 'Общаемся здесь, в memoLy. Сообщения в MAX не отправляются.'}</Typography>
     <fieldset disabled={busy} aria-busy={busy}>
       {showReminder && <div ref={reminder} className="max-prompt" role="region" aria-label="Напоминание о знакомстве">
         <Typography as="p" variant="memoryBody" role="status">{phase === 'review' ? 'Осталось проверить запись и сохранить её в семейную историю.' :
@@ -193,7 +191,7 @@ export default function MaxIntroduction({ initial, transport, onExit }: Props) {
           {phase === 'card' && <MaxNext {...common} transport={transport} family={family} child={child} />}
         </> : null}
       {view !== 'resume' && !menu && <button onClick={() => setView('menu')}><Typography as="span" variant="memoryButton">Выбрать другое действие</Typography></button>}
-      <EntryLink send={send} />
+      {view === 'invite' && <EntryLink />}
       {!showReminder && state.remindersAvailable && phase !== 'regular' && phase !== 'card' && <button className="max-reminder" onClick={() => send({
         action: 'reminders', turn, timezone: deviceZone, enabled: !state.reminders && !state.reminderDue,
       })}><Typography as="span" variant="memoryButton">{state.reminders || state.reminderDue ? 'Не напоминать' : 'Напомнить о знакомстве · не больше двух раз'}</Typography></button>}
