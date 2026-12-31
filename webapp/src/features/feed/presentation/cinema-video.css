@@ -92,7 +92,7 @@ html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed .feed-section
 }
 html[data-cinema] .astryx-feed .feed-section[data-first-photo] {
   /* Keep the first video's controls above the navigation on short screens. */
-  --feed-lead-space: calc(var(--feed-header-top) + var(--feed-header-content, 46px) + var(--feed-post-gap));
+  --feed-lead-space: calc(var(--feed-header-top) + var(--feed-header-content, 46px) + var(--feed-post-gap) + var(--feed-author-height));
 }
 html[data-cinema] .astryx-feed:has(.ui-v2-family-children) {
   /* The family header adds the child strip below its 44px title row. */
