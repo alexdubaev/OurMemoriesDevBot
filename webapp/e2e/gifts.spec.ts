@@ -15,7 +15,9 @@ async function localOrigin(page: Page, baseURL: string, origin: string) {
   if (!['127.0.0.1', 'localhost', '[::1]'].includes(local.hostname)) throw new Error('Expected local Vite')
   const unexpected: string[] = []
   await page.routeWebSocket('**/*', socket => socket.close())
-  await page.route('**/*', async route => {
+  // Navigation after the first page can be handled by the app's service worker.
+  // Route its requests to the same local build, keeping the page-specific API fixtures.
+  await page.context().route('**/*', async route => {
     const url = new URL(route.request().url())
     // WebKit also intercepts local object URLs, which must be resolved by the browser.
     if (url.protocol === 'blob:' && url.origin === origin) return route.continue()
@@ -672,10 +674,7 @@ test('PROD public product keeps its URL through anonymous creation, and the arch
   expect(unexpected).toEqual([])
 })
 
-// The second navigation must stay on localOrigin's Vite fixture. A worker
-// registered on the first load can otherwise bypass page.route on navigation.
-const localInviteTest = test.extend({ serviceWorkers: 'block' })
-localInviteTest('PROD restored MAX identity can open onboarding while an explicit family link requires its own confirmation', async ({ page, baseURL }) => {
+test('PROD restored MAX identity can open onboarding while an explicit family link requires its own confirmation', async ({ page, baseURL }) => {
   const unexpected = await localOrigin(page, baseURL!, appOrigin)
   const id = '11111111-1111-4111-8111-111111111111'
   const token = 'D'.repeat(43)
