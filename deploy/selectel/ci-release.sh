@@ -38,7 +38,7 @@ MAX_VIDEO_PRE_SCHEMA59_WEBAPP_SHA=0f2e8a432b5712d17b67d63f99439d16f33e7721
 # Only the exact recovery source SHA is needed here. The executable and
 # immutable artifact pins live in redeploy.sh's full rollback-readiness gate.
 MONTH_PHOTO_RECOVERY_SHA=95496ef26b677529ee9b1ac10fc12f6075dd912b
-PHOTO_BOOK_RECOVERY_SHA=8ccacdfa218aee26298fab1fe7931ed3a2755a07
+PHOTO_BOOK_RECOVERY_SHA=a83bdbe198de423f54ac517470dcc365a9d5d237
 MM0_FORWARD_MARKER=${MM0_FORWARD_MARKER:-$SERVER_ROOT/.selectel-mm0-forward-only}
 FORWARD_MARKER=${FORWARD_MARKER:-$SERVER_ROOT/.selectel-b2-forward-only}
 MM0_ACTIVE_MARKER=$MM0_FORWARD_MARKER

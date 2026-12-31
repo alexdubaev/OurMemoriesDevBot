@@ -820,7 +820,9 @@ the book tables without rewriting existing family photos.
    this path. Never rewrite the ledger or blindly replay SQL.
 3. Check public readiness, service revisions, the static build and the TEST
    route. Use the guarded application rollback only with the measured
-   `8ccacdfa` pair. It preserves schema 73, book jobs and private editions.
+   `a83bdbe1` pair. It preserves schema 73, book jobs and private editions,
+   including rectangular pages and per-photo layout settings. The original
+   `8ccacdfa` pair predates those settings.
    It shares the released application code, so a shared product defect needs
    a forward fix. The pre-book images cannot manage book files. Database
    restore requires separate authorization and reconciliation of later writes.
