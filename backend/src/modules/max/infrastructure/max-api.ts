@@ -102,16 +102,26 @@ export function createMaxApi(token: string, options: { fetch?: FetchLike } = {})
     },
     async sendMessage(input, signal) {
       validateSendMessageInput(input)
+      const art = input.questionCard
+      if (art && !/^[a-z0-9-]{1,60}$/.test(art)) throw new MaxProviderError()
       const value = await request(`/messages?${new URLSearchParams({ user_id: input.userId }).toString()}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ text: input.text, ...(input.buttons?.length ? { attachments: [{ type: 'inline_keyboard', payload: {
+        body: JSON.stringify({ text: input.text, ...(input.buttons?.length ? { attachments: [
+          ...(art ? [{ type: 'image', payload: { url: 'https://app.memoly.ru/assets/questions/' + art + '.jpg' } }] : []),
+          { type: 'inline_keyboard', payload: {
           buttons: input.buttons.map((button) => button.type === 'open_app'
             ? [{ type: 'open_app', text: button.text, web_app: button.webApp, ...(button.payload ? { payload: button.payload } : {}) }]
             : [{ type: 'callback', text: button.text, payload: button.payload }]),
         } }] } : {}) }),
       }, signal)
       if (!isRecord(value) || !isRecord(value.message)) throw new MaxProviderError()
+    },
+    async notifyCallback(callbackId, text, signal) {
+      const result = await request(`/answers?${new URLSearchParams({ callback_id: callbackId })}`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ notification: text }),
+      }, signal)
+      if (!isRecord(result) || result.success !== true) throw new MaxProviderError()
     },
     async answerCallback(callbackId, text, signal) {
       if (!callbackId || callbackId.length > 512 || !text || [...text].length > 4000) throw new MaxProviderError()

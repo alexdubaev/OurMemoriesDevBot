@@ -7,7 +7,7 @@ import { PostcardActions, PostcardEditor, type PostcardData } from '@/features/p
 import { createInvite } from './api'
 import { firstYearReminder } from './first-year'
 import { familyCalendarDate } from './model'
-import { Dialogue } from './LittleQuestions'
+import { LittleQuestions } from './LittleQuestions'
 import type { EntryProps } from './MaxEntry'
 import { recordIntro } from './max-metrics'
 
@@ -16,7 +16,6 @@ type Props = EntryProps & { transport: AuthenticatedTransport; family: Family; c
 
 export function MaxNext({ state, send, exit, transport, family, child }: Props) {
   const [invite, setInvite] = useState(false)
-  const [questions, setQuestions] = useState(false)
   const familyId = family.id
   const destination = { familyId, childId: child.id }
   const now = new Date()
@@ -33,12 +32,8 @@ export function MaxNext({ state, send, exit, transport, family, child }: Props) 
       <button onClick={() => send({ action: 'defer', turn: state.turn })}><Typography as="span" variant="memoryButton">Позже</Typography></button>
     </section>}
     {state.first && !state.noQuestions && <section>
-      <Typography as="h2" variant="memoryScreen">Маленькие вопросы</Typography>
-      <Typography as="p" variant="memoryBody">Выберите частоту. Вопрос и ваш ответ увидят в семейной ленте только после того, как вы нажмёте «Сохранить ответ».</Typography>
-      {questions ? <div className="little-chat"><Dialogue familyId={familyId} childId={child.id} transport={transport} /></div> : <>
-        <button onClick={() => setQuestions(true)}><Typography as="span" variant="memoryBodyMedium">Получать маленькие вопросы</Typography></button>
-        <button onClick={() => send({ action: 'noQuestions', turn: state.turn })}><Typography as="span" variant="memoryButton">Пока не нужно</Typography></button>
-      </>}
+      <LittleQuestions familyId={familyId} profiles={[child]} transport={transport} />
+      <button onClick={() => send({ action: 'noQuestions', turn: state.turn })}><Typography as="span" variant="memoryButton">Скрыть настройки</Typography></button>
     </section>}
     {month ? <section>
       <MaxPostcard series="year" title={child.name} month={month.month} message={month.idea} />

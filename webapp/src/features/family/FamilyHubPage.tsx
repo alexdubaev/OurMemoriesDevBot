@@ -49,8 +49,7 @@ export function FamilySummaryCard({ family, onSelect, transport, avatarAccessCon
   </button>
 }
 
-export function FamilyHubPage({ onMax, home, loading, error, notice, busy, loadingMore, onRetry, onLoadMore, onCreate, onSelect, transport, avatarAccessConfirmed }: {
-  onMax?: () => void
+export function FamilyHubPage({ home, loading, error, notice, busy, loadingMore, onRetry, onLoadMore, onCreate, onSelect, transport, avatarAccessConfirmed }: {
   home: FamilyHomeResponse | null
   loading: boolean
   error: string | null
@@ -82,7 +81,6 @@ export function FamilyHubPage({ onMax, home, loading, error, notice, busy, loadi
       {invited.length > 0 ? <section className="family-hub-section"><h2>Семьи близких</h2><div className="family-hub-cards">{invited.map((family) => <FamilySummaryCard avatarAccessConfirmed={avatarAccessConfirmed} disabled={busy} family={family} key={family.familyId} onSelect={onSelect} transport={transport} />)}</div></section> : null}
       {home?.nextCursor ? <Button variant="secondary" loading={loadingMore} onClick={onLoadMore} type="button">{loadingMore ? 'Загружаем…' : 'Показать ещё семьи'}</Button> : null}
       {home && home.items.length > 0 && home.canCreateOwnFamily ? <Button disabled={busy} onClick={onCreate} type="button">{busy ? 'Создаём семью…' : 'Создать свою семью'}</Button> : null}
-      {onMax && <Button variant="ghost" type="button" onClick={onMax}>Открыть чат MAX</Button>}
     </main>
   </div>
 }

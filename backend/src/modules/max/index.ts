@@ -165,4 +165,6 @@ export type { MaxChannelAvatarContent } from './transport/channel-avatar-routes'
 export type { MaxApiPort, MaxBotIdentity, MaxInboundAttachment, MaxInboundEvent, MaxResolvedAttachment, MaxResolvedMessage, MaxSendMessageInput, MaxSubscription, MaxSubscriptionInput, MaxVideoResolution, MaxVideoRendition } from './application/ports'
 
 export { introductionRoutes } from './transport/introduction'
+export { expireQuestion } from './infrastructure/question-replies'
+export { deliverQuestion } from './infrastructure/deliver-question'
 export { questionRoutes } from './transport/little-questions'

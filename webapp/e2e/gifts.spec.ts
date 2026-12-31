@@ -692,6 +692,12 @@ test('PROD restored MAX identity can open onboarding while an explicit family li
     expect(route.request().headers().authorization).toBe('Bearer local-only')
     const { action } = route.request().postDataJSON()
     actions.push(action)
+    if (action === 'product') {
+      const url = 'https://www.ozon.ru/product/1234567/'
+      expect(route.request().postDataJSON().message).toBe(url)
+      return route.fulfill({ json: { phase: 'welcome', turn: id, first: true, families: [], product: { shop: 'Ozon', url },
+        reminders: false, reminderDue: false, remindersAvailable: true } })
+    }
     return route.fulfill({ json: { phase: action === 'begin' ? 'name' : 'welcome', turn: id, first: true, families: [],
       reminders: false, reminderDue: false, remindersAvailable: true } })
   })
@@ -709,6 +715,12 @@ test('PROD restored MAX identity can open onboarding while an explicit family li
   await page.getByRole('button', { name: 'Посмотреть приглашение' }).click()
   await expect(page.getByRole('button', { name: 'Присоединиться' })).toBeVisible()
   expect(actions).toEqual(['open', 'begin'])
+  await page.goto(appOrigin + '/?max=1')
+  await page.getByText('Добавить подарок по ссылке', { exact: true }).click()
+  await page.getByLabel('Ссылка на товар').fill('https://www.ozon.ru/product/1234567/')
+  await page.getByRole('button', { name: 'Открыть', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Кому добавить подарок?' })).toBeVisible()
+  expect(actions.at(-1)).toBe('product')
   expect(unexpected).toEqual([])
 })
 
@@ -757,14 +769,23 @@ test('PROD shares the selected child’s wishlist in one step without a guest li
   expect(unexpected).toEqual([])
 })
 
-test('PROD family can manage events and request a little question', async ({ page, baseURL }) => {
+test('PROD family can manage events and choose private MAX question delivery', async ({ page, baseURL }) => {
   const unexpected = await openTestFamily(page, baseURL!, false, appOrigin)
   await expect(page.getByRole('button', { name: 'Пригласить гостей' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Добавить подарок' })).toHaveCount(1)
   await expect(page.getByRole('link', { name: 'Создать вишлист без регистрации' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Семья', exact: true }).click()
   await page.getByText('Маленькие вопросы', { exact: true }).click()
-  await expect(page.getByText('Что сегодня вызвало улыбку?', { exact: true })).toBeVisible()
+  await expect(page.getByText('Открыть чат MAX')).toHaveCount(0)
+  await expect(page.getByText('Задать вопрос сейчас')).toHaveCount(0)
+  await page.getByRole('radio', { name: 'Каждый день' }).check()
+  await page.getByLabel('По времени семьи').fill('18:30')
+  await page.getByRole('button', { name: 'Получать в MAX', exact: true }).click()
+  await expect(page.getByText(/Каждый день в 18:30/)).toBeVisible()
+  await page.getByText('Маленькие вопросы', { exact: true }).click()
+  await page.getByRole('radio', { name: 'Отключить' }).check()
+  await page.getByRole('button', { name: 'Отключить вопросы' }).click()
+  await expect(page.getByText(/Каждый день в 18:30/)).toHaveCount(0)
   expect(unexpected).toEqual([])
 })
 

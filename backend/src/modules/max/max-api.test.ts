@@ -391,6 +391,27 @@ describe('MAX API client', () => {
     expect(request!.url).not.toContain(token)
   })
 
+  test('MAX question sends a public postcard with both actions and preserves it on callback', async () => {
+    const requests: Request[] = []
+    const api = createMaxApi(token, { fetch: async (input, init) => {
+      requests.push(new Request(input, init))
+      return requests.length === 1 ? response({ message: {} }) : response({ success: true })
+    } })
+    const buttons = [{ text: 'Ответить', payload: 'mq:reply:turn' }, { text: 'Другой вопрос', payload: 'mq:next:turn' }]
+    const card = { userId: '77', text: 'Миша', buttons }
+    await expect(api.sendMessage({ ...card, questionCard: '../other' })).rejects.toBeInstanceOf(MaxProviderError)
+    await api.sendMessage({ ...card, questionCard: 'nickname' })
+    await api.notifyCallback!('q-1', 'Жду ваш ответ')
+    expect(requests).toHaveLength(2)
+    expect(requests[0]!.url).toBe('https://platform-api2.max.ru/messages?user_id=77')
+    expect(await requests[0]!.json()).toEqual({ text: card.text, attachments: [
+      { type: 'image', payload: { url: 'https://app.memoly.ru/assets/questions/nickname.jpg' } },
+      { type: 'inline_keyboard', payload: { buttons: buttons.map(b => [{ ...b, type: 'callback' }]) } },
+    ] })
+    expect(requests[1]!.url).toBe('https://platform-api2.max.ru/answers?callback_id=q-1')
+    expect(await requests[1]!.json()).toEqual({ notification: 'Жду ваш ответ' })
+  })
+
   test('sends a source-bound choice keyboard and acknowledges its callback', async () => {
     const requests: Request[] = []
     const api = createMaxApi(token, { fetch: async (input, init) => {

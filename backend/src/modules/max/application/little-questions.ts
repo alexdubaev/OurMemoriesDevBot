@@ -3,6 +3,7 @@ import type { LittleQuestionAction } from '@web-app-demo/contracts'
 import type { DbClient } from '../../../db'
 import type { FamilyAccess, FamilyScope } from '../../families'
 import { createSourceMemoryPublisher, MemoryFailure } from '../../memories'
+import { activeSchedule } from './question-schedule'
 import { legacyIds } from './question-catalog'
 import { awake, nextQuestion } from './local-time'
 import { eligible, pickPrompt, promptById, questionContext } from './question-picker'
@@ -41,6 +42,7 @@ export function littleQuestions(db: DbClient, access: FamilyAccess, clock = () =
       row = await db.littleQuestion.findUniqueOrThrow({ where })
       if (row.epoch !== epoch) throw stale()
     }
+    if (await activeSchedule(db, row.turn)) throw stale()
     const guard = { ...key, epoch, turn: row.turn }
     if ('turn' in command && command.turn !== row.turn) throw stale()
     // Quiet hours gate scheduled delivery, never a pending reply or a manual request.

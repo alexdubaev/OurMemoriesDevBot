@@ -1,3 +1,6 @@
+import { promptById } from './application/question-picker'
+import { deliverQuestion } from './infrastructure/deliver-question'
+import { questionPreferences } from './application/question-schedule'
 import { requireIntegrationDatabaseUrl } from '../../test-support/integration-database'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -91,6 +94,116 @@ describe('MAX durable capture', () => {
     activeStorageRoots.clear()
   })
   afterAll(async () => { await lockMonitor.end(); await prisma.$disconnect() })
+
+  for (const kind of ['note', 'photo', 'voice'] as const) {
+    test('MAX question requires explicit confirmation, publishes once to the chosen child: ' + kind, async () => {
+      const fixture = await imageFixture('77', 'question')
+      const { userId, familyId, runtime } = fixture
+      const child = await prisma.child.create({ data: { familyId, displayName: 'Второй' } })
+      const scope = { familyId, principal: { userId, sessionId: randomUUID() } }
+      const now = new Date()
+      const prefs = questionPreferences(prisma, createPrismaFamilyAccess(prisma), true, () => now)
+      const open = () => prefs(scope, child.id, { action: 'preferences' })
+      expect((await open()).connected).toBe(false)
+      const sent: Parameters<MaxApiPort['sendMessage']>[0][] = []
+      const event: Extract<MaxInboundEvent, { kind: 'message_created' }> = {
+        kind: 'message_created', senderId: '77', recipientId: '900', occurredAt: now.toISOString(),
+        messageId: 'answer-' + kind, text: kind === 'note' ? 'Прыгали по лужам' : null,
+        attachments: kind === 'note' ? [] : kind === 'photo' ? [{ kind: 'image', providerAttachmentId: 'test-photo' }]
+          : [{ kind: 'voice', providerAttachmentId: 'test-voice', url: 'https://i.oneme.ru/1' }],
+      }
+      const api = fixture.api(event)
+      api.sendMessage = async input => { sent.push(input) }
+      const audio = kind === 'voice' ? await oggVoiceFixture() : null
+      const bytes = audio?.bytes ?? pngFixture
+      await audio?.cleanup()
+      const process = createMaxTaskProcessor({ runtime, crypto, api, media: fixture.media,
+        download: async () => ({ bytes, contentType: kind === 'voice' ? 'audio/ogg' : 'image/png', contentLength: bytes.byteLength }) })
+      const start = await accept({ kind: 'bot_started', userId: '77', chatId: '77', payload: null, occurredAt: now.toISOString() })
+      await process({ inboxId: start.inboxId })
+      await prisma.maxOutgoingResponse.updateMany({ where: { inboxId: start.inboxId }, data: { deliveredAt: now } })
+      const initial = await open()
+      expect(initial).toMatchObject({ connected: true, days: 0 })
+      const schedule = await prefs(scope, child.id, { action: 'subscribe', days: 3, time: '18:30', turn: initial.turn })
+      expect(await open()).toMatchObject({ time: '18:30', days: 3 })
+      const task = await prisma.taskOutbox.findUniqueOrThrow({ where: { type_dedupeKey: { type: 'max:little-question', dedupeKey: schedule.turn } } })
+      expect(task.scheduledFor.toISOString().slice(11, 16)).toBe('15:30')
+      const deliver = (at: Date) => deliverQuestion(prisma, api, 'OurMemoriesMaxBot', task.payload, at)
+      expect(await deliver(now)).toBe('skipped')
+      if (kind === 'note') {
+        const send = api.sendMessage
+        api.sendMessage = async input => { await send(input); throw new Error('simulated lost receipt') }
+        await expect(deliver(task.scheduledFor)).rejects.toThrow('simulated lost receipt')
+        api.sendMessage = send
+        expect(await deliver(task.scheduledFor)).toBe('skipped')
+      } else await Promise.all([deliver(task.scheduledFor), deliver(task.scheduledFor)])
+      expect(sent).toHaveLength(1)
+      expect(sent[0]).toMatchObject({ userId: '77', questionCard: 'first' })
+      const action = (index: number) => sent.at(-1)!.buttons![index]!.payload!
+      const callback = async (payload: string, subject = '77') => {
+        const input = { kind: 'family_choice' as const, userId: subject, payload, callbackId: randomUUID(), occurredAt: new Date().toISOString() }
+        const accepted = await accept(input)
+        await process({ inboxId: accepted.inboxId })
+        expect((await accept(input)).duplicate).toBe(true)
+      }
+      const first = action(0)
+      await callback(first, '88')
+      expect(sent).toHaveLength(1)
+      await callback(action(1))
+      expect(sent).toHaveLength(2)
+      const question = promptById(sent[1]!.questionCard!)!.text
+      const reply = action(0)
+      await callback(first)
+      expect(sent).toHaveLength(2)
+      await callback(reply)
+      expect(sent.at(-1)!.text).toContain('подтверждение')
+      const cancelled = await accept({ ...event, occurredAt: new Date().toISOString(), messageId: 'cancelled' })
+      await process({ inboxId: cancelled.inboxId })
+      const stale = action(0)
+      await callback(action(1))
+      await callback(stale)
+      expect(await prisma.memory.count({ where: { familyId } })).toBe(0)
+      const fast = await accept({ kind: 'family_choice', userId: '77', payload: reply, callbackId: randomUUID(), occurredAt: new Date().toISOString() })
+      const captured = await accept({ ...event, occurredAt: new Date().toISOString() })
+      await process({ inboxId: fast.inboxId })
+      const offers = sent.length
+      await process({ inboxId: captured.inboxId })
+      await process({ inboxId: captured.inboxId })
+      expect(sent).toHaveLength(offers + 1)
+      expect(sent.at(-1)!.text).toContain('Второй')
+      expect(await prisma.memory.count({ where: { familyId } })).toBe(0)
+      expect(await prisma.maxOutgoingResponse.count({ where: { inboxId: captured.inboxId } })).toBe(0)
+      const save = action(0)
+      await callback(save, '88')
+      expect((await prisma.maxSource.findUniqueOrThrow({ where: { inboxId: captured.inboxId } })).familyId).toBeNull()
+      await callback(save)
+      await callback(save)
+      await process({ inboxId: captured.inboxId })
+      await process({ inboxId: captured.inboxId })
+      const memories = await prisma.memory.findMany({ where: { familyId } })
+      expect(memories).toHaveLength(1)
+      expect(memories[0]).toMatchObject({ childId: child.id, kind, body: [question, event.text].filter(Boolean).join('\n') })
+      const current = await open()
+      const stop = await prefs(scope, child.id, { action: 'subscribe', days: 0, time: '18:30', turn: current.turn })
+      expect(stop.days).toBe(0)
+      await callback(reply)
+      expect(await deliver(task.scheduledFor)).toBe('skipped')
+      expect(await prisma.taskOutbox.count({ where: { type: 'max:little-question', status: 'pending' } })).toBe(0)
+      const again = await prefs(scope, child.id, { action: 'subscribe', days: 7, time: '10:15', turn: stop.turn })
+      const later = await prisma.taskOutbox.findUniqueOrThrow({ where: { type_dedupeKey: { type: 'max:little-question', dedupeKey: again.turn } } })
+      const before = sent.length
+      if (kind === 'note') {
+        await accept({ kind: 'bot_stopped', chatId: '77', userId: '77', occurredAt: new Date().toISOString(), payload: null })
+        expect((await open()).connected).toBe(false)
+      } else if (kind === 'photo') {
+        await prisma.familyMember.updateMany({ where: { userId, familyId }, data: { membershipEpoch: { increment: 1 } } })
+      } else {
+        await prisma.child.update({ where: { id: child.id }, data: { deletedAt: new Date() } })
+      }
+      expect(await deliverQuestion(prisma, api, 'OurMemoriesMaxBot', later.payload, later.scheduledFor)).toBe('skipped')
+      expect(sent).toHaveLength(before)
+    })
+  }
 
   test('MAX wishlist recognizes only one product card and leaves notes and other stores alone', () => {
     expect(parseGiftShare('https://ozon.ru/t/BXMlMjS')?.shop).toBe('Ozon')
