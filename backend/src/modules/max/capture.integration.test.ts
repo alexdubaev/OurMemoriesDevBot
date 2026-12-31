@@ -189,6 +189,19 @@ describe('MAX durable capture', () => {
       await callback(reply)
       expect(await deliver(task.scheduledFor)).toBe('skipped')
       expect(await prisma.taskOutbox.count({ where: { type: 'max:little-question', status: 'pending' } })).toBe(0)
+      const again = await prefs(scope, child.id, { action: 'subscribe', days: 7, time: '10:15', turn: stop.turn })
+      const later = await prisma.taskOutbox.findUniqueOrThrow({ where: { type_dedupeKey: { type: 'max:little-question', dedupeKey: again.turn } } })
+      const before = sent.length
+      if (kind === 'note') {
+        await accept({ kind: 'bot_stopped', chatId: '77', userId: '77', occurredAt: new Date().toISOString(), payload: null })
+        expect((await open()).connected).toBe(false)
+      } else if (kind === 'photo') {
+        await prisma.familyMember.updateMany({ where: { userId, familyId }, data: { membershipEpoch: { increment: 1 } } })
+      } else {
+        await prisma.child.update({ where: { id: child.id }, data: { deletedAt: new Date() } })
+      }
+      expect(await deliverQuestion(prisma, api, 'OurMemoriesMaxBot', later.payload, later.scheduledFor)).toBe('skipped')
+      expect(sent).toHaveLength(before)
     })
   }
 

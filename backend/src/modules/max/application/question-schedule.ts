@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import type { QuestionDeliveryAction } from '@web-app-demo/contracts'
 import type { PrismaTransactionClient as Tx } from '../../../idempotency'
 import type { DbClient } from '../../../db'
-import type { LittleQuestion } from '../../../generated/prisma/client'
 import { pilotStopPrefix } from '../../../max-notifications-pilot'
 import { insertTask } from '../../../outbox/store'
 import type { FamilyAccess, FamilyScope } from '../../families'
@@ -11,6 +10,7 @@ import { localHour, today } from './local-time'
 
 export const deliveryType = 'max:little-question'
 export const conflict = () => new MemoryFailure('conflict', 'Настройки изменились. Откройте их ещё раз.')
+type TurnKey = { familyId: string; userId: string; childId: string; epoch: number; turn: string }
 export type Schedule = { turn: string; identityId: string; bot: string; time: string; since: string }
 
 export function nextDelivery(now: Date, zone: string, days: number, time: string) {
@@ -30,7 +30,7 @@ export async function activeSchedule(db: Pick<Tx, 'taskOutbox'>, turn: string) {
 }
 
 // The timed task is also the explicit opt-in. Old in-app intervals alone never authorize a message.
-export async function setSchedule(tx: Tx, row: LittleQuestion, days: number, dueAt: Date | null,
+export async function setSchedule(tx: Tx, row: TurnKey, days: number, dueAt: Date | null,
   settings: Omit<Schedule, 'turn'> | null, promptId: string | null = null, seen?: string) {
   const turn = randomUUID()
   const changed = await tx.littleQuestion.updateMany({
