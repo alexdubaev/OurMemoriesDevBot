@@ -1968,7 +1968,7 @@ test('Control migration ledger accepts only the exact 56-to-57 catalog and compl
     'unknown 57th migration')
 })
 
-test('comments migration catalog derives both Prisma newline checksums from committed SQL', () => {
+slowTest('comments migration catalog derives both Prisma newline checksums from committed SQL', () => {
   mkdirSync(resolve(root, '.scratch'), { recursive: true })
   const fixture = mkdtempSync(resolve(root, '.scratch/migration-checksum-fixture-'))
   const repo = resolve(fixture, 'source')
