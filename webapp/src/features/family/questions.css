@@ -26,7 +26,7 @@
 }
 .mq-label > :first-child { font-weight: 700; }
 .mq-label { display: grid; gap: 4px; overflow-wrap: anywhere; }
-.mq-label > :last-child, .mq-editor p { color: var(--ui-v2-color-text-secondary, inherit); opacity: .8; }
+.mq-label > :nth-child(2), .mq-editor p { color: var(--ui-v2-color-text-secondary, inherit); opacity: .8; }
 .mq-row[aria-expanded=true] > :last-child { transform: rotate(90deg); }
 .mq-editor { display: grid; gap: 16px; }
 .mq-editor > * { min-width: 0; }
@@ -55,7 +55,8 @@
   font: inherit;
   text-align: center;
 }
-.mq-editor .mq-save { background: var(--ui-v2-color-accent); color: #28170e; border: 0; }
+.mq-settings .mq-editor input[type=time] { flex: 0 0 112px; width: 112px; }
+.mq-settings .mq-editor button.mq-save { background: var(--ui-v2-color-accent); color: #28170e; border: 0; }
 .mq-settings button { cursor: pointer; }
 .mq-settings button:disabled { opacity: .65; }
 

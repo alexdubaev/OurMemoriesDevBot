@@ -58,6 +58,8 @@ function Settings({ familyId, transport, profiles, child, open, expand, select }
   const bot = import.meta.env.VITE_MAX_BOT_USERNAME
   const link = bot && /^[a-zA-Z0-9_]{5,32}$/.test(bot) ? 'https://max.ru/' + bot : null
   const summary = saved?.days ? periods[saved.days] + ' в ' + saved.time : 'Получать в MAX'
+  const offset = saved && new Intl.DateTimeFormat('ru', { timeZone: saved.timezone, timeZoneName: 'shortOffset' })
+    .formatToParts(new Date()).find(part => part.type === 'timeZoneName')?.value
   const changed = saved && (days !== saved.days || (!!days && time !== saved.time))
   useEffect(() => {
     if (open) panel.current?.scrollIntoView({ block: 'nearest' })
@@ -70,7 +72,7 @@ function Settings({ familyId, transport, profiles, child, open, expand, select }
       <WebpIcon name="comments" decorative size={22} />
       <span className="mq-label">
         <Typography as="span" variant="memoryBodyMedium">{copy.questionsTitle}</Typography>
-        <Typography as="span" variant="memoryCaption">{profiles.length > 1 ? child.name + ' · ' : ''}{summary}</Typography>
+        {!open && <Typography as="span" variant="memoryCaption">{profiles.length > 1 ? child.name + ' · ' : ''}{summary}</Typography>}
       </span>
       <WebpIcon name="chevron" decorative size={18} />
     </button>
@@ -99,7 +101,7 @@ function Settings({ familyId, transport, profiles, child, open, expand, select }
           </label>)}
         </div>
         {!!days && <label>
-          <Typography as="span" variant="memoryBody">По времени семьи</Typography>
+          <Typography as="span" variant="memoryBody">По времени семьи{offset ? ' · ' + offset : ''}</Typography>
           <input type="time" value={time} onChange={e => setTime(e.target.value)} disabled={busy} required />
         </label>}
         {changed && <button className="mq-save" type="button" disabled={busy || (!!days && !time)} onClick={() => void save()}>

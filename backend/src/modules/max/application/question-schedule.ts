@@ -94,7 +94,8 @@ export function questionPreferences(db: DbClient, access: FamilyAccess, live: bo
       if (row.turn !== command.turn) throw conflict()
       if (command.days && !contact) throw new MemoryFailure('invalid_input', 'Сначала запустите бота memoLy в MAX.')
       const now = clock()
-      const due = command.days ? nextDelivery(now, timezone, 1, command.time) : null
+      const slot = command.days ? nextDelivery(now, timezone, 0, command.time) : null
+      const due = slot && slot <= now ? nextDelivery(now, timezone, 1, command.time) : slot
       const turn = await setSchedule(tx, row, command.days, due, contact && {
         identityId: contact.identityId, bot: contact.bot, time: command.time, since: now.toISOString(),
       })
