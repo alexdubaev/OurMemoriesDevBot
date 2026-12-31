@@ -1,7 +1,7 @@
 // Trusted TEST publisher only. The runner receives one command at a time, never
 // a receipt, private key or an option to choose which checks count as complete.
 import { changedPaths, planFor, selectProfile } from '../../scripts/verify-local.mjs'
-import { git, hash } from './policy.mjs'
+import { git, hash, catalogs } from './policy.mjs'
 
 const lifetime = 86_400_000
 export function fullStages(p, prod) {
@@ -18,6 +18,8 @@ export function fullStages(p, prod) {
   }
   const commands = planFor('full',paths,base).map(([name,[bin,args]]) =>
     [name,[bin === 'python' ? 'python3' : bin,args]])
+  if (p.paths.includes(catalogs[0])) commands.push(['Question catalog tests',['bun',['test','backend/src/modules/max/application/question-picker.test.ts']]])
+  if (p.paths.includes(catalogs[1])) commands.push(['First year catalog tests',['bun',['test','webapp/tests/first-year.test.ts']]])
   return [
     ['TEST publisher tests',['bun',['test','deploy/test/release.test.mjs']]],
     ['TEST receiver',['python3',['-B','deploy/test/receiver_test.py']]],

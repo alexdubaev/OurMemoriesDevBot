@@ -120,7 +120,15 @@ function verifyFull(p,prod,flags) {
   if (p.paths.some(path=>path.startsWith('deploy/test/'))) exec('node','scripts/release-plan.mjs','plan',...prod)
   const stages = fullStages(p,prod)
   const environment = [pg,runner].map(name=>docker('inspect','-f','{{.Id}} {{.Image}}',name))
-  const versions = docker(...runtime,runner,'sh','-ec','node --version; bun --version; python3 --version')
+  // The container ID alone does not capture an installation in its writable layer.
+  const versions = docker(...runtime,...flags,runner,'bash','-ec',`
+    set -o pipefail
+    node --version; bun --version; python3 --version; locale
+    shopt -s nullglob
+    tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \\
+      --exclude='*/node_modules/.tmp' --exclude='*/node_modules/.vite' --exclude='*/node_modules/.vite-temp' \\
+      -cf - node_modules */node_modules packages/*/node_modules -C /opt playwright | sha256sum
+  `)
   const checkpoint = join(home,'full-progress.json')
   const privateKey = key()
   let previous
@@ -130,7 +138,7 @@ function verifyFull(p,prod,flags) {
     previous=JSON.parse(value)
   }
   const started = runStages({
-    binding:[p,prod,environment,versions],stages,previous,
+    binding:[p,prod,environment,versions,flags],stages,previous,
     run(stage) {
       const [result] = executePlan([stage],(bin,args,options)=>spawnSync('docker',
         [...runtime,...flags,runner,bin,...args],{...options,windowsHide:true}))
@@ -145,8 +153,6 @@ function verifyFull(p,prod,flags) {
     },
   })
   source()
-  if (p.paths.includes('backend/src/content/questions.json')) exec('bun','test','backend/src/modules/max/application/question-picker.test.ts')
-  if (p.paths.includes('webapp/src/content/ru.ts')) exec('bun','test','webapp/tests/first-year.test.ts')
   console.log('TEST checks passed',p.profile,p.source)
   return started
 }
@@ -160,7 +166,7 @@ function verifySource(p,dbPassword,prod) {
     flags.push('-e','TEST_DATABASE_URL','-e','DATABASE_URL','-e','NODE_ENV=test','-e','TEST_SKIP_DOCKER=1','-e','E2E_SKIP_DOCKER=1','-e','CI=1','-e','E2E_AUTH_RATE_LIMIT_MAX=360')
   }
   try {
-    if (p.profile==='full') return verifyFull(p,prod,flags)
+    if (p.profile==='full') return verifyFull(p,prod,[...flags,'-e','LC_ALL=C.UTF-8','-e','LANG=C.UTF-8'])
     live('docker',[...runtime,...flags,runner,'node','deploy/test/check.mjs',p.api,p.web,p.source,p.main,p.profile,name,
       ...(p.paths.some(s=>s.startsWith('deploy/test/')) ? prod : [])])
   } finally {
@@ -228,6 +234,7 @@ function release() {
       if (Number.isSafeInteger(previous.verifiedAt) && age>=0 && age<86400000 && matches(previous,p)) proof=previous
     }
   }
+  if (!proof && p.profile==='full' && action!=='check') throw Error('Missing matching verification. Run TEST check first.')
   if (!proof && p.review) {p.reviewer=reviewer(p);console.log('Independent review:',p.reviewer)}
   const password=sync(p)
   if (!proof) {
