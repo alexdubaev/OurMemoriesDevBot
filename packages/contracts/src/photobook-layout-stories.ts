@@ -33,7 +33,7 @@ export function stories({ settings, edits, chapters }: PhotoBookContent) {
       const photos = ordered(story.photos.filter(p => !removed.has(p.id)), edit?.photoOrder).map(p => {
         const override = edits.photos?.find(item => item.id === p.id)
         return {
-          id: p.id, breakBefore: override?.breakBefore, featured: override?.featured,
+          id: p.id, breakBefore: override?.breakBefore, featured: override?.featured, placement: override?.placement,
           crop: override?.crop ?? undefined, scale: override?.scale,
           caption: captions && !override?.hidden ? override?.caption ?? p.caption : null,
         }

@@ -21,6 +21,13 @@ export function bookFixture(params: URLSearchParams) {
     chapters: [{ id: 'one', stories: [{ id: 'walk', date: { precision: 'day', value: '2026-09-15' },
       age: '2 года 8 месяцев', text: 'Вот это мы сегодня были в лесу', photos: ids.map(id => ({ id })) }] }],
   })
+  if (params.has('fourFrames')) {
+    const story = content.chapters[0]!.stories[0]!
+    story.photos.push({ id: 'forest-4' })
+    story.text = null
+    content.settings.text = false
+    content.edits = { format: 'portrait', photos: [{ id: 'forest-4', featured: true }] }
+  }
   const books = new Map<string, PhotoBookAuthor>()
   if (params.has('editTargets')) {
     content.chapters[0]!.title = 'Первый месяц'

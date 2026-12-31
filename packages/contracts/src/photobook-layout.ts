@@ -83,10 +83,11 @@ export function planPages(content: PhotoBookContent, groups: ReturnType<typeof s
       const gap = part.length && chunk.length ? 7 : 0
       const photoBox = { ...box, height: box.height - textHeight(part) - gap }
       const previous = pages[page.number - 1]?.template
-      const featured = chunk.findIndex(photo => story.photos.find(p => p.id === photo.id)?.featured)
+      const focus = story.photos.find(p => p.featured && chunk.some(photo => photo.id === p.id))
+      const featured = chunk.findIndex(photo => photo.id === focus?.id)
       // Size controls shrink an individual frame, never rearrange its neighbours.
       const [template, slots] = compose(chunk.map(photo => ({ ...photo, scale: 1 })), photoBox, style.gap, spread,
-        chunk.length === 3 && story.layout === 'auto' ? lastFocus : previous, story.layout === 'auto', featured)
+        chunk.length === 3 && story.layout === 'auto' ? lastFocus : previous, story.layout === 'auto', featured, focus?.placement)
       if (template.startsWith('focus-')) lastFocus = template
       page.template = template
       page.frames = slots.map((slot, i) => chunk[i].scale === 1 ? slot : fit(chunk[i], slot))

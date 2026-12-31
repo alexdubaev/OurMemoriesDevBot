@@ -303,7 +303,13 @@ html[data-cinema] .memoly-app-root .book-dialog .book-editor .book-bar > button:
   .book-editor .book-frame[data-lift=press] { transition: transform 140ms ease-out, box-shadow 140ms; }
 }
 .book-dialog .book-editor .book-bar > button:disabled { background: transparent; opacity: .4; }
-.book-dialog .book-target[data-drop] { outline: 1px dashed var(--cinema-primary); background: color-mix(in srgb, var(--cinema-primary) 6%, transparent); }
+.book-dialog .book-target[data-drop] {
+  z-index: 4;
+  outline: 3px solid var(--cinema-primary);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 1px var(--cinema-on-photo);
+  border-radius: 4px;
+}
 .book-dialog .book-scale { display: flex; align-items: center; gap: 12px; padding-block: 0; font-variant-numeric: tabular-nums; }
 .book-scale > span { min-width: 3em; }
 .book-discard { justify-content: center; text-align: center; }

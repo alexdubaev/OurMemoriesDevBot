@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Pages, type Target } from './Pages'
 import { EditControls, Compare, type Section } from './EditControls'
 import { WebpIcon } from '@/components/WebpIcon'
-import { emphasize, type PhotoAction } from './photoGesture'
+import { emphasize, type PhotoAction, type Placement } from './photoGesture'
 import { swapPhotos, update } from './selection'
 import { SavingDraft, useDraft } from './draft'
 import { previewPlan, type Size } from './preview'
@@ -85,11 +85,23 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
     })
   })
   useLayoutEffect(() => { actions.current?.scrollTo(0, 0) }, [target, section, tools])
+  function placePhoto({ id, placement }: Placement) {
+    const ids = sheet?.frames.map(frame => frame.photoId) ?? []
+    return { ...draft.edits, photos: emphasize(draft.edits, ids, id, true, placement) }
+  }
+  function previewPlacement(choice: Placement) {
+    const content = { ...book.content, ...draft, edits: placePhoto(choice) }
+    const page = previewPlan(content, book.plan ?? initial.plan, restored)?.pages[index]
+    return page?.storyId === sheet?.storyId && page?.frames.every((f, i) => f.photoId === sheet?.frames[i]?.photoId)
+      && page.frames.length === sheet?.frames.length ? page : undefined
+  }
   function changePhoto(action: PhotoAction) {
     const { id } = action
     const frames = pages?.[index]?.frames.map(frame => frame.photoId) ?? []
     if (!frames.includes(id)) return
-    if ('to' in action) {
+    if ('placement' in action) {
+      apply({ edits: placePhoto(action) })
+    } else if ('to' in action) {
       const story = book.content.chapters.flatMap(c => c.stories).find(s => s.photos.some(p => p.id === id))
       if (!story?.photos.some(p => p.id === action.to) || !frames.includes(action.to)) return
       apply({ edits: swapPhotos(draft.edits, story, id, action.to) })
@@ -149,7 +161,7 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
     {conflict ? <div role="alert"><Typography as="span" variant="memoryBodyMedium">Книгу изменили на другом устройстве </Typography><Button size="sm" variant="link" onClick={() => setCompare(true)}>Сравнить</Button></div> : null}
     {pollFailed ? <div role="alert"><Typography as="span" variant="memoryBodyMedium">Не удалось открыть книгу </Typography><Button size="sm" variant="link" onClick={retryPoll}>Повторить</Button></div> : null}
     <div className="book-workspace" inert={!!exit}>
-      {count ? <Pages book={book} edits={draft.edits} changePhoto={changePhoto}
+      {count ? <Pages book={book} edits={draft.edits} changePhoto={changePhoto} previewPlacement={previewPlacement}
         preview={preview ?? (interactive ? book.plan : null)} measure={measure} index={index} turn={turnSheet} hidden={false} toolsOpen={tools} toggle={collapse}
         selected={target?.type === 'photo' || target?.type === 'swap' ? target.id : undefined} select={select} unavailable={unavailable} /> :
         <div className="book-wait" role="status"><Typography as="span" variant="memoryBodyMedium">{book.job?.state === 'failed' ? 'Проверьте правки' : 'Собираем книгу…'}</Typography></div>}

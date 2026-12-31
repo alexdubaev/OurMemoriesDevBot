@@ -97,7 +97,7 @@ export function swapPhotos(edits: PhotoBookEdits, story: PhotoBookStory, a: stri
   // Captions and crops belong to the photograph itself.
   const slot = (id: string, source: string) => {
     const item = edits.photos?.find(p => p.id === source)
-    return { id, breakBefore: item?.breakBefore, featured: item?.featured, scale: item?.scale }
+    return { id, breakBefore: item?.breakBefore, featured: item?.featured, placement: item?.placement, scale: item?.scale }
   }
   const photos = edits.photos?.some(p => (p.id === a || p.id === b) && (p.scale || p.featured || p.breakBefore))
     ? update(update(edits.photos, slot(a, b)), slot(b, a)) : edits.photos
