@@ -6,21 +6,48 @@ html:has(dialog.book-dialog[open]) { overflow: hidden; }
   flex-wrap: wrap;
   gap: 8px;
 }
-.book-tabs { gap: clamp(14px, 5vw, 24px); margin-block: 12px 4px; }
+.book-toolbar { container-type: inline-size; }
+.book-tabs { gap: clamp(12px, 5vw, 24px); }
 .book-tabs button {
-  font: 800 clamp(1.25rem, 5.7vw, 1.65rem)/1.25 var(--memoly-font-family);
+  font: 700 clamp(1rem, 4.5vw, 1.2rem)/1.25 var(--memoly-font-family);
   color: var(--cinema-muted);
   letter-spacing: -.025em;
   border-bottom: 2px solid transparent;
 }
 .book-tabs button[aria-selected="true"] { color: var(--cinema-text); border-color: var(--cinema-primary); }
-.book-tabs + div .albums-heading { margin-top: 0; justify-content: flex-end; }
-.book-shelf { padding: 8px 0; display: grid; gap: 16px; }
-.book-shelf > [data-slot="button"] { justify-self: center; }
-.book-shelf:has(.book-covers) > [data-slot="button"] { justify-self: end; }
+.book-toolbar > button { margin-inline-start: auto; min-width: 44px; }
+@container (width < 19rem) {
+  .book-toolbar > button > span:last-child { display: none; }
+}
+.book-shelf { padding: 16px 0; display: grid; gap: 16px; }
+.book-shelf > [role=status] { text-align: center; color: var(--cinema-muted); }
 .book-covers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 18px; }
 .book-shelf .book-covers > :only-child { grid-column: 1 / -1; width: 84%; margin-inline: auto; }
-.book-covers > button, .book-proof, .book-small {
+.book-tile { position: relative; min-width: 0; }
+.book-cover { display: block; width: 100%; overflow-wrap: anywhere; }
+.book-cover-menu {
+  position: absolute;
+  inset: 0 0 auto auto;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: white;
+  isolation: isolate;
+}
+.book-cover-menu::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  background: rgb(25 24 30 / 80%);
+  border: 1px solid rgb(255 255 255 / 28%);
+  border-radius: 50%;
+  z-index: -1;
+}
+.book-cover-menu:is(:hover, [data-state=open])::before { background: rgb(25 24 30); }
+.book-options-menu { width: max-content; max-width: calc(100vw - 24px); }
+.book-options-menu [role=menuitem] { min-height: 44px; padding-inline: 14px; }
+.book-cover, .book-proof, .book-small {
   background: var(--cinema-raised);
   aspect-ratio: 1;
   box-shadow: var(--astryx-shadow);
@@ -28,7 +55,7 @@ html:has(dialog.book-dialog[open]) { overflow: hidden; }
   border-radius: 2px 6px 6px 2px;
 }
 .book-related .book-covers { display: flex; padding: 4px 0 16px; overflow-x: auto; }
-.book-related .book-covers > button { width: 7rem; flex: none; }
+.book-related .book-tile { width: 7rem; flex: none; }
 .book-dialog {
   position: fixed;
   inset: 0;

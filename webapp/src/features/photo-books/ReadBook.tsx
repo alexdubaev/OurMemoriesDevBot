@@ -14,7 +14,7 @@ import { useLibrary } from './scope'
 import { useBookAccess } from './useBookAccess'
 
 type Panel = 'menu' | 'show' | 'hide' | 'remove' | 'history' | 'print' | 'check' | 'edit'
-type Props = { initial: PhotoBook; close: () => void; revoke: () => void; back: RefCallback<() => void> }
+type Props = { initial: PhotoBook; confirmRemoval?: boolean; close: () => void; revoke: () => void; back: RefCallback<() => void> }
 
 function working(job?: PhotoBookJob | null) { return job?.state === 'queued' || job?.state === 'running' }
 
@@ -28,10 +28,10 @@ function downloadName(title: string, kind: PhotoBookJob['kind']) {
   return (reserved ? '_' : '') + stem + (kind === 'pdf' ? '.pdf' : '.zip')
 }
 
-export function ReadBook({ initial, back, close, revoke }: Props) {
+export function ReadBook({ initial, confirmRemoval, back, close, revoke }: Props) {
   const { api, familyName, full, timezone, host, recordOpen } = useLibrary()
   const [book, setBook] = useState(initial)
-  const [panel, setPanel] = useState<Panel>()
+  const [panel, setPanel] = useState<Panel | undefined>(confirmRemoval && full && initial.role === 'author' ? 'remove' : undefined)
   const [edition, setEdition] = useState<string>()
   const [hidden, setHidden] = useState(false)
   const [error, setError] = useState('')
@@ -54,7 +54,7 @@ export function ReadBook({ initial, back, close, revoke }: Props) {
   const symbolWarnings = !edition ? warnings.filter(w => w.code === 'unsupported') : []
   const [retry, setRetry] = useState<(() => void) | null>(null)
 
-  useLayoutEffect(() => { recordOpen(id) }, [id, recordOpen])
+  useLayoutEffect(() => { if (!confirmRemoval) recordOpen(id) }, [id, recordOpen, confirmRemoval])
   function unavailable() {
     download.current?.abort()
     revoke()
@@ -96,6 +96,8 @@ export function ReadBook({ initial, back, close, revoke }: Props) {
     setPage(!copy && next.role === 'author' ? next.lastPage : 0)
   }
   function goBack() {
+    if (panel === 'remove' && busy) return
+    if (confirmRemoval) return close()
     if (hidden) setHidden(false)
     else if (panel) show()
     else if (edition) void run(() => open())
@@ -143,7 +145,7 @@ export function ReadBook({ initial, back, close, revoke }: Props) {
   const readyFile = useEffectEvent(saveFile)
   const revoked = useEffectEvent(unavailable)
   useEffect(() => {
-    if (!job || !waiting || error) return
+    if (confirmRemoval || !job || !waiting || error) return
     let cancelled = false
     const timer = setTimeout(async () => {
       try {
@@ -164,9 +166,9 @@ export function ReadBook({ initial, back, close, revoke }: Props) {
       }
     }, 1400)
     return () => { cancelled = true; clearTimeout(timer) }
-  }, [api, id, job, waiting, error, exporting, refresh])
+  }, [api, id, job, waiting, error, exporting, refresh, confirmRemoval])
   useEffect(() => {
-    if (job?.error !== 'pending' || pending.current >= 3 || busy || waiting || error) return
+    if (confirmRemoval || job?.error !== 'pending' || pending.current >= 3 || busy || waiting || error) return
     const timer = setTimeout(() => { pending.current++; void run(() => start(job.kind)) }, 3000)
     return () => clearTimeout(timer)
   })
@@ -246,7 +248,7 @@ export function ReadBook({ initial, back, close, revoke }: Props) {
     </> : <>
       {book.pages[0] ? <div className="book-small"><BookImage path={artifact(id, book.pages[0])} onUnavailable={unavailable} /></div> : null}
       {panel === 'remove' ? <>
-        <Typography as="h1" variant="memoryScreen">Удалить книгу?</Typography>
+        <Typography as="h1" variant="memoryScreen">Удалить книгу «{book.title}»?</Typography>
         <div><Typography as="span" variant="memoryBodyMedium">Книга и все её копии исчезнут у вас и семьи. Снимки в ленте и альбомах останутся.</Typography></div>
         <Button variant="destructive" loading={busy} onClick={() => run(async () => { await api.remove(id); close() })}>Удалить книгу</Button>
       </> : <>
@@ -254,7 +256,7 @@ export function ReadBook({ initial, back, close, revoke }: Props) {
         <div><Typography as="span" variant="memoryBodyMedium">{panel === 'show' ? 'Семья увидит эту копию. Дальнейшие правки видны только вам.' : 'Семья больше не сможет открыть книгу. Она останется у вас.'} Ранее скачанные файлы останутся у получателей.</Typography></div>
         <Button loading={busy} onClick={() => run(() => share(panel === 'show'))}>{panel === 'show' ? 'Показать семье' : 'Скрыть от семьи'}</Button>
       </>}
-      <Button variant="ghost" onClick={() => show()}>Отмена</Button>
+      <Button variant="ghost" disabled={busy} onClick={goBack}>Отмена</Button>
     </>}
   </div>
   return <div className="book-reader" data-hidden={hidden}>

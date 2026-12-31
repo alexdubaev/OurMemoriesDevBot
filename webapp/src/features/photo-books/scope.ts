@@ -3,7 +3,7 @@ import type { ChildDto, PhotoBookSource } from '@web-app-demo/contracts'
 import type { HostBridge } from '@/platform/telegram'
 import type { BooksApi } from './api'
 
-export type Start = { book: string } | { create: PhotoBookSource | null }
+export type Start = { book: string; confirmRemoval?: boolean } | { create: PhotoBookSource | null }
 export type Library = {
   api: BooksApi
   host: HostBridge

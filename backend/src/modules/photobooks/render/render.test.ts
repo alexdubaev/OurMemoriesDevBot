@@ -120,6 +120,58 @@ test('both themes paginate series in order and respect explicit breaks and pinne
   expect((await layoutPhotoBook(book, read)).pages.slice(2, -1).map(p => p.frames.length)).toEqual([1, 1, 1])
 })
 
+test('automatic collages balance ten photos, preserve crops and alternate the leading frame', async () => {
+  for (const theme of ['minimal', 'classic'] as const) {
+    const book = structuredClone(forest)
+    book.theme = theme
+    const photos = Array.from({ length: 10 }, (_, i) => ({ id: 'p' + i }))
+    book.chapters[0].stories = [{ id: 'winter', photos }]
+    const plan = await layoutPhotoBook(book, read)
+    const pages = plan.pages.filter(page => page.kind === 'story')
+    expect(pages.map(page => page.frames.length)).toEqual([3, 4, 3])
+    expect(pages.flatMap(page => page.frames.map(f => f.photoId))).toEqual(photos.map(p => p.id))
+    expect(pages[0].template).not.toBe(pages[2].template)
+    for (const page of pages) {
+      if (page.frames.length === 3) {
+        const areas = page.frames.map(f => f.width * f.height).sort((a, b) => b - a)
+        expect(areas[0]).toBeGreaterThan(areas[1] * 1.45)
+      }
+      for (const [i, f] of page.frames.entries()) {
+        expect(f.crop).toEqual({ x: 0, y: 0, width: 1, height: 1 })
+        expect(f.width).toBeCloseTo(f.height)
+        expect(f.x >= 10 && f.y >= 10 && f.x + f.width <= 190 && f.y + f.height <= 190).toBe(true)
+        for (const g of page.frames.slice(i + 1)) {
+          expect(Math.max(g.x - f.x - f.width, f.x - g.x - g.width, g.y - f.y - f.height, f.y - g.y - g.height))
+            .toBeGreaterThanOrEqual(4.99)
+        }
+      }
+    }
+    expect((await layoutPhotoBook(book, read)).pages).toEqual(plan.pages)
+    book.edits = { stories: [{ id: 'winter', layout: 'grid' }] }
+    const pinned = (await layoutPhotoBook(book, read)).pages.slice(2, -1)
+    expect(pinned.map(p => p.frames.length)).toEqual([4, 4, 2])
+    expect(pinned.slice(0, 2).every(p => p.template === 'grid')).toBe(true)
+  }
+})
+
+test('automatic trios follow orientation and keep a manual page break and scale', async () => {
+  const book = structuredClone(forest)
+  book.chapters[0].stories[0].text = null
+  for (const [width, height, direction] of [[1200, 1800, 'left'], [1800, 1200, 'top']] as const) {
+    const bytes = await photo(width, height)
+    const plan = await layoutPhotoBook(book, async () => bytes)
+    const page = plan.pages[2]
+    expect(page.template).toBe('focus-' + direction)
+    expect(page.frames).toHaveLength(3)
+    for (const f of page.frames) expect(f.width / f.height).toBeCloseTo(width / height)
+    expect(page.lines.every(line => line.baseline > Math.max(...page.frames.map(f => f.y + f.height)))).toBe(true)
+  }
+  book.edits = { photos: [{ id: 'second', breakBefore: true, scale: .65 }] }
+  const pages = (await layoutPhotoBook(book, read)).pages.slice(2, -1)
+  expect(pages.map(page => page.frames.map(f => f.photoId))).toEqual([['first'], ['second', 'third']])
+  expect(pages[1].frames[0].width).toBeLessThan(pages[1].frames[1].width)
+})
+
 test('effective ppi uses cropped pixels and the actual frame, with inclusive thresholds', async () => {
   const book = structuredClone(forest)
   book.edits = { photos: [{ id: 'first', scale: 25.4 / 169, crop: { x: .5, y: 0, width: .5, height: 1 } }] }

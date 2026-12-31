@@ -56,6 +56,7 @@ export function planPages(content: PhotoBookContent, groups: ReturnType<typeof s
   textPages(opening, undefined, undefined, true)
 
   let offset = 0
+  let lastFocus: string | undefined
   for (const story of groups) {
     const group = all.slice(offset, offset + story.photos.length)
     offset += group.length
@@ -80,7 +81,10 @@ export function planPages(content: PhotoBookContent, groups: ReturnType<typeof s
       const part = takeRows(rows, available)
       const gap = part.length && chunk.length ? 7 : 0
       const photoBox = { ...box, height: box.height - textHeight(part) - gap }
-      const [template, frames] = compose(chunk, photoBox, style.gap, spread, pages[page.number - 1]?.template)
+      const previous = pages[page.number - 1]?.template
+      const [template, frames] = compose(chunk, photoBox, style.gap, spread,
+        chunk.length === 3 && story.layout === 'auto' ? lastFocus : previous, story.layout === 'auto')
+      if (template.startsWith('focus-')) lastFocus = template
       page.template = template
       page.frames = frames
       const bottom = page.frames.length ? Math.max(...page.frames.map(f => f.y + f.height)) : box.y
