@@ -56,7 +56,7 @@ export function stageInputs(stages, entries) {
     const exclude=independent.get(name) ?? []
     return hash(rows.filter(row=>{
       const path=row.slice(row.indexOf('\t')+1)
-      return !row.startsWith('100644 blob ') || !exclude.some(dir=>path.startsWith(dir))
+      return catalogs.includes(path) || !row.startsWith('100644 blob ') || !exclude.some(dir=>path.startsWith(dir))
     }).join('\0'))
   })
 }

@@ -54,6 +54,10 @@ test('a reviewed source fix only invalidates stages whose inputs changed', () =>
   attempt('lock change',files('c','d'))
   expect(calls).toHaveLength(3)
   expect(()=>stageInputs(stages,'malformed')).toThrow()
+  for (const path of catalogs) {
+    const publisher=[['TEST publisher tests']]
+    expect(stageInputs(publisher,row(path,'a'))).not.toEqual(stageInputs(publisher,row(path,'b')))
+  }
 })
 
 test('a repeated TEST build ignores mtimes and creation order but binds every byte', () => {
