@@ -278,23 +278,27 @@ export function MemoryCardPresentation({
           ? <span aria-hidden="true" className="author-avatar publication-channel-avatar"><ChildAvatar avatarCrop={childAvatarCrop ?? null} avatarUrl={childAvatarUrl ?? null} name={childName ?? ''} size="feed-author" status={childAvatarStatus} /></span>
           : <FeedAuthorAvatar userId={authorUserId} avatarPath={authorAvatarPath} avatarCrop={authorAvatarCrop} className="author-avatar" name={authorName} fallback={<span aria-hidden="true" className="author-avatar"><Typography as="span" className="author-initials" variant="memoryMeta">{authorInitials}</Typography></span>} />}
         <div className="author-meta">
-          {date ? <Typography as="h2" className="date-heading" data-slot="date-heading" variant="memoryDate">{date}</Typography> : null}
           <Typography as="div" className="author-name" variant="memoryMeta">{authorName}</Typography>
-          <Typography as="div" className="author-time" tone="muted" variant="memoryMeta">{occurredTime}</Typography>
+          {mode === 'delete-preview' ? <Typography as="div" className="author-time" tone="muted" variant="memoryMeta">{occurredTime}</Typography> : null}
         </div>
         <MemoryActions>{mode === 'delete-preview' ? null : actions}</MemoryActions>
       </header>
       {kind !== 'note' ? <MemorySlot className={kind === 'video' ? 'memory-media-slot video-wrap' : 'memory-media-slot'} contentRef={seenContentRef} slot={`memoly-${kind}-layout`}>{media}</MemorySlot> : null}
       {kind === 'note'
         ? <MemorySlot className="caption note-story-slot" contentRef={seenContentRef} ready={hasCaption} slot="memoly-note-layout">{hasCaption ? <NoteStoryPresentation body={body} interactive={interactive} onOpen={onOpen} /> : null}</MemorySlot>
-        : kind === 'video'
-          ? hasCaption ? <Typography className="caption" variant="memoryCaption">{body}</Typography> : null
-          : hasCaption ? <div className="caption"><MemoryOpenButton body={body} interactive={interactive} kind={kind} onOpen={onOpen} /></div> : null}
+        : null}
       <MemoryReactions onPick={canPick ? (point) => {
         onReactionFeedback?.('light')
         setPickerPoint(point)
         setPickerOpen(true)
       } : undefined} counts={reactionCounts ?? {}} current={currentUserReaction ?? null} interactive={interactive} onSelect={onReaction} onHaptic={onReactionFeedback} open={pickerOpen} point={pickerPoint} onOpenChange={setPickerOpen} returnFocusRef={articleRef} onComments={interactive ? onComments : undefined} commentCount={commentCount} />
+      {kind === 'note' || !hasCaption ? null : kind === 'video'
+        ? <Typography className="caption" variant="memoryCaption">{body}</Typography>
+        : <div className="caption"><MemoryOpenButton body={body} interactive={interactive} kind={kind} onOpen={onOpen} /></div>}
+      {mode === 'feed' ? <div className="memory-timestamp">
+        {date ? <Typography as="h2" className="date-heading" data-slot="date-heading" variant="memoryDate">{date}</Typography> : null}
+        <Typography as="div" className="author-time" tone="muted" variant="memoryMeta">{occurredTime}</Typography>
+      </div> : null}
     </article>
   )
 }

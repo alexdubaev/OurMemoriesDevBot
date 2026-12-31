@@ -20,7 +20,26 @@ test('Cinema starts each first post eight pixels below the child header', async 
     const card = page.locator('.memory-card').first()
     await expect(card).toHaveAttribute('data-memory-kind', kind)
     const header = (await page.locator('.astryx-feed-identity .ui-v2-child-header').boundingBox())!
-    expect((await card.boundingBox())!.y - header.y - header.height).toBeCloseTo(8, 0)
+    const author = card.locator('.memory-header')
+    const row = (await author.boundingBox())!
+    expect(row.y - header.y - header.height).toBeCloseTo(8, 0)
+    await expect(author.locator('.author-avatar')).toBeVisible()
+    await expect(author.locator('.author-name')).toBeVisible()
+    const content = (await card.locator('[data-seen-main]').boundingBox())!
+    const reactions = (await card.locator('.memory-reaction-footer').boundingBox())!
+    const date = (await card.locator('.memory-timestamp .date-heading').boundingBox())!
+    const time = (await card.locator('.memory-timestamp .author-time').boundingBox())!
+    expect(content.y).toBeGreaterThanOrEqual(row.y + row.height)
+    expect(reactions.y).toBeGreaterThanOrEqual(content.y + content.height)
+    expect(date.y).toBeGreaterThanOrEqual(reactions.y + reactions.height)
+    expect(time.x).toBeGreaterThan(date.x + date.width)
+    expect(time.y).toBeCloseTo(date.y, 0)
+    const caption = card.locator('.caption:not(.note-story-slot)')
+    if (await caption.count()) {
+      const text = (await caption.boundingBox())!
+      expect(text.y).toBeGreaterThanOrEqual(reactions.y + reactions.height)
+      expect(date.y).toBeGreaterThanOrEqual(text.y + text.height)
+    }
   }
 })
 
@@ -34,13 +53,13 @@ test('Cinema singles keep the entire MP4 frame below the header and through play
     await expect(video).toBeVisible()
     if (orientation === 'portrait') {
       // The leading video and the following photo share a calendar day.
-      const dates = page.locator('.memory-card .memory-header .date-heading')
+      const dates = page.locator('.memory-card .memory-timestamp .date-heading')
       await expect(dates).toHaveCount(await page.locator('.memory-card').count())
       await expect(dates.nth(1)).toHaveText(await dates.first().innerText())
       for (const card of [first, page.locator('.memory-card').nth(1)]) {
-        const avatar = await card.locator('.author-avatar').boundingBox()
+        const media = await card.locator('.memory-media-slot').boundingBox()
         const date = await card.locator('.date-heading').boundingBox()
-        expect(avatar!.x + avatar!.width).toBeLessThan(date!.x)
+        expect(date!.y).toBeGreaterThanOrEqual(media!.y + media!.height)
       }
     }
     const fade = () => video.evaluate(v => {
@@ -51,11 +70,16 @@ test('Cinema singles keep the entire MP4 frame below the header and through play
     const poster = first.locator('[data-slot="private-video-poster"] img')
     await expect.poll(() => poster.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight])).toEqual([width, height])
     const rect = await poster.boundingBox()
-    expect(rect?.x).toBe(0)
     const header = (await page.locator('.astryx-feed-identity .ui-v2-child-header').boundingBox())!
-    expect(rect!.y - header.y - header.height).toBeCloseTo(8, 0)
-    expect(rect?.width).toBe(390)
-    expect(rect?.height).toBeCloseTo(390 * height / width, 0)
+    const author = (await first.locator('.memory-header').boundingBox())!
+    expect(author.y - header.y - header.height).toBeCloseTo(8, 0)
+    expect(rect!.y).toBeCloseTo(author.y + author.height, 0)
+    const nav = (await page.locator('.astryx-nav:visible').boundingBox())!
+    const available = nav.y - rect!.y - 12
+    const expectedHeight = Math.min(390 * height / width, available)
+    expect(rect!.height).toBeCloseTo(expectedHeight, 0)
+    expect(rect!.width).toBeCloseTo(expectedHeight * width / height, 0)
+    expect(rect!.x + rect!.width / 2).toBeCloseTo(195, 0)
     await expect(video).not.toHaveAttribute('src', /.+/)
     await page.getByRole('button', { name: 'Меню memoLy' }).click({ trial: true })
     await page.getByRole('button', { name: /Редактировать профиль ребёнка/ }).click({ trial: true })
@@ -90,7 +114,9 @@ test('Cinema portrait stays visible above mobile navigation and inside desktop a
       const menu = (await nav.boundingBox())!
       const bottom = width < 768 ? menu.y : height
       const header = (await page.locator('.astryx-feed-identity .ui-v2-child-header').boundingBox())!
-      return Math.abs(frame.y - header.y - header.height - 8) < 1 && frame.y + frame.height <= bottom - 6 &&
+      const author = (await first.locator('.memory-header').boundingBox())!
+      return Math.abs(author.y - header.y - header.height - 8) < 1 &&
+        Math.abs(frame.y - author.y - author.height) < 1 && frame.y + frame.height <= bottom - 6 &&
         frame.height >= Math.min(width * 16 / 9, bottom - frame.y) - 24
     }).toBe(true)
     const frame = (await video.boundingBox())!

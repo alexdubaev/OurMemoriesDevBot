@@ -4,6 +4,7 @@ html[data-cinema] .memoly-app-root [data-memoly-feed] > .astryx-feed {
   --feed-end: max(var(--host-inset-right), var(--cinema-gutter), env(safe-area-inset-right));
   --feed-header-top: calc(max(env(safe-area-inset-top), var(--host-inset-top)) + 12px);
   --feed-post-gap: 8px;
+  --feed-author-height: 48px;
   width: min(100%, 720px);
   grid-template: auto / minmax(0, 1fr);
   grid-auto-rows: auto;
@@ -94,14 +95,13 @@ html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed {
     grid-template-columns: minmax(0, 1fr);
     align-items: center;
     padding: 0;
-    margin-bottom: 24px;
+    margin-bottom: 16px;
     border: 0;
     border-radius: 0;
     background: transparent;
   }
   .memory-card > :is(.memory-media-slot, .caption, .memory-reaction-footer) { grid-column: 1 / -1; }
   .feed-section .memory-card > .memory-media-slot {
-    grid-row: 1;
     border-radius: var(--cinema-cover-radius);
     background: var(--cinema-bg);
   }
@@ -126,27 +126,45 @@ html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed {
   }
   .feed-section .memory-card .memoly-mixed-dots > button::before { width: 6px; height: 6px; }
   .feed-section .memory-card .memoly-mixed-dots > button.active::before { width: 16px; }
-  .feed-section .memory-card .date-heading {
+  .feed-section .memory-card .memory-header {
+    min-height: var(--feed-author-height);
+    padding: 0 var(--feed-end) 0 var(--feed-start);
+  }
+  .memory-header .author-avatar { width: 32px; height: 32px; flex-basis: 32px; }
+  .memory-header .author-name {
+    font-size: var(--cinema-body);
+    font-weight: 700;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .memory-timestamp {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0 6px;
+    margin: 4px var(--feed-end) 0 var(--feed-start);
+  }
+  .feed-section .memory-card .memory-timestamp :is(.date-heading, .author-time) {
+    margin: 0;
     font-size: var(--cinema-caption);
     line-height: 1.4;
-    font-weight: 600;
+    font-weight: 400;
     color: var(--cinema-muted);
-    margin: 0;
   }
-  .date-heading::after { display: none; }
-  .memory-header {
-    min-height: 48px;
-    padding: 0 var(--feed-end) 0 var(--feed-start);
+  .memory-timestamp .date-heading::after { content: none; }
+  .memory-timestamp .date-heading + .author-time::before {
+    display: inline;
+    content: '·';
+    margin: 0 6px 0 0;
+    background: none;
   }
-  .author-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-  .author-name, .author-time { font-size: var(--cinema-caption); }
-  .author-name { font-weight: 700; overflow-wrap: anywhere; }
   .feed-section .memory-card .caption {
     padding: 0 var(--feed-end) 0 var(--feed-start);
-    font-size: var(--cinema-story);
-    font-weight: 800;
-    letter-spacing: -.02em;
-    line-height: 1.25;
+    font-size: var(--cinema-body);
+    font-weight: 500;
+    letter-spacing: normal;
+    line-height: 1.4;
     text-align: start;
   }
   .caption-open { text-align: start; }
@@ -158,7 +176,7 @@ html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed {
     border-radius: var(--cinema-cover-radius);
   }
   .feed-section .memory-reaction-footer {
-    margin: 8px var(--feed-end) 0 var(--feed-start);
+    margin: 0 var(--feed-end) 0 var(--feed-start);
     border: 0;
     justify-content: flex-start;
     gap: 16px;
@@ -218,6 +236,7 @@ html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed .feed-section
   }
   .memoly-mixed-viewport [data-media-kind='photo'] .ml-media-button:has(> img) {
     position: relative;
+    /* Cover fractional image edges without pulling the next row over the photo. */
     &::before, &::after {
       content: "";
       position: absolute;
@@ -228,19 +247,17 @@ html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed .feed-section
       pointer-events: none;
     }
     &::before {
-      top: 0;
+      top: -1px;
       height: min(18%, 64px);
       transform: scaleY(-1);
     }
-    &::after { bottom: 0; height: min(32%, 160px); }
+    &::after { bottom: -1px; height: min(32%, 160px); }
   }
   .memoly-mixed-viewport { position: relative; }
   .memory-card:has(.memoly-mixed-carousel):not(:has([data-media-kind='video'])) {
-    .memory-media-slot { margin-bottom: -32px; }
-    .memory-header { position: relative; z-index: 2; }
     .memoly-mixed-controls {
       position: absolute;
-      inset: auto 0 32px;
+      inset: auto 0 4px;
       background: transparent;
       z-index: 2;
       pointer-events: none;
@@ -248,7 +265,7 @@ html[data-cinema] .memoly-app-root [data-memoly-feed] .astryx-feed .feed-section
     .memoly-mixed-dots { pointer-events: auto; max-width: calc(100% - 112px); justify-content: safe center; }
     .memoly-mixed-dots > button::before { background: var(--cinema-on-photo); }
     .memoly-mixed-dots > button.active::before { background: var(--cinema-primary); }
-    .memoly-mixed-count { bottom: 42px; }
+    .memoly-mixed-count { bottom: 14px; }
   }
 
 }
