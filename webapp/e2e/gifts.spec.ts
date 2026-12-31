@@ -672,7 +672,10 @@ test('PROD public product keeps its URL through anonymous creation, and the arch
   expect(unexpected).toEqual([])
 })
 
-test('PROD restored MAX identity can open onboarding while an explicit family link requires its own confirmation', async ({ page, baseURL }) => {
+// The second navigation must stay on localOrigin's Vite fixture. A worker
+// registered on the first load can otherwise bypass page.route on navigation.
+const localInviteTest = test.extend({ serviceWorkers: 'block' })
+localInviteTest('PROD restored MAX identity can open onboarding while an explicit family link requires its own confirmation', async ({ page, baseURL }) => {
   const unexpected = await localOrigin(page, baseURL!, appOrigin)
   const id = '11111111-1111-4111-8111-111111111111'
   const token = 'D'.repeat(43)
