@@ -280,8 +280,9 @@ html[data-cinema] .memoly-app-root .book-dialog .book-editor .book-bar > button:
 .book-dialog .book-target[data-moving] { cursor: grabbing; outline: none; z-index: 3; }
 .book-dialog .book-frame[data-lift] {
   z-index: 2;
-  outline: 2px solid white;
-  box-shadow: 0 3px 7px rgb(15 9 6 / 35%), 0 14px 26px rgb(15 9 6 / 44%);
+  outline: 2px solid var(--cinema-on-photo);
+  box-shadow: 0 3px 7px color-mix(in srgb, var(--cinema-viewer) 35%, transparent),
+    0 14px 26px color-mix(in srgb, var(--cinema-viewer) 44%, transparent);
 }
 .book-dialog .book-frame[data-lift=drag] { opacity: .92; border-radius: 4px; }
 .book-draft[data-guide]::after {
