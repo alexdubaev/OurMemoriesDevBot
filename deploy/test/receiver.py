@@ -38,12 +38,21 @@ BOOKS = {
     'backend/prisma/migrations/20261230121500_photo_books/migration.sql': 'b308d75a43ea014c2458562ef4764a119bea7fa21c46da1ba3551aa1937185a5',
     'pdf.tar': '376bf2eac9bb4e6549417a3739b5bfc3ba2f74b39645de99e165f8ae3c4aa8e5',
 }
+AUDITED = {
+    'package.json': '673db6faf549098269920543e350746381f0ca55da6053c586873a1b0ff8dd2b',
+    'bun.lock': '173dae3d97410b35c2d713a5d6afeec769ccfda6ca0f6baa1c9dbe3377bb001f',
+    'backend/package.json': BOOKS['backend/package.json'],
+    'patch.tar': 'a05c14d91f688622209b9f3346b386795ee5f5adf0996a9ff8a6d4ba2ffe2170',
+    'pdf.tar': BOOKS['pdf.tar'],
+}
 PREVIOUS = {72:70, 73:72}
 WRITERS_73 = 'writers-73-unconfirmed'
 
 
 def approved_inputs(m):
     if m.get('dependencies'):
+        if m['schema']==73 and not m['migration']:
+            return AUDITED
         return BOOKS if m['schema']==73 else PATCH
     return UPGRADE if m['migration'] else {}
 
@@ -71,7 +80,7 @@ def validate(m, now):
     require(type(m['migration']) is bool and type(m['schema']) is int and m['schema'] in (70,72,73), 'schema')
     dependencies = m.get('dependencies',False)
     require(type(dependencies) is bool and (m['schema'],m['migration'],dependencies) in (
-        (70,False,False),(72,False,False),(72,True,False),(72,False,True),(73,True,True),(73,False,False)
+        (70,False,False),(72,False,False),(72,True,False),(72,False,True),(73,True,True),(73,False,False),(73,False,True)
     ), 'upgrade combination')
     require(not (m['migration'] or dependencies) or (m['backend'] and m['profile']=='full'), 'migration lane')
     for key in ('web', 'api', 'source', 'checked', 'tree'):

@@ -1,4 +1,5 @@
 import { test, expect } from 'bun:test'
+import { runStages } from './stages.mjs'
 import { readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
@@ -6,6 +7,31 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { transition, runtimeBundles, runtimeTarArgs, catalogs, classify, git, hash, matches, siteTarOptions, validateCopy } from './policy.mjs'
+
+test('a failed TEST stage never advances the checkpoint and resumes before the failed command', () => {
+  const stages = ['first','broken','last']
+  const calls = []
+  let previous
+  const options = {binding:['tree','base','runner','review'],stages,now:()=>1000,
+    save:record=>{previous=record},run:stage=>{calls.push(stage)}}
+  expect(()=>runStages({...options,run:stage=>{
+    calls.push(stage)
+    if(stage==='broken') throw Error('failed')
+  }})).toThrow('failed')
+  expect(previous.done).toBe(1)
+  expect(runStages({...options,previous,now:()=>2000})).toBe(1000)
+  expect(calls).toEqual(['first','broken','broken','last'])
+  expect(previous.done).toBe(3)
+  const valid=previous
+  for (const change of [{binding:['another']},{stages:['different','broken','last']},
+    {now:()=>1000+86400000},{now:()=>999},{previous:{...valid,purpose:'receipt'}}]) {
+    calls.length=0
+    runStages({...options,previous:valid,...change})
+    expect(calls).toHaveLength(3)
+  }
+  for (const done of [-1,1.5,4,'1']) expect(()=>runStages({...options,previous:{...valid,done}})).toThrow()
+  expect(()=>runStages({...options,stages:[]})).toThrow()
+})
 
 test('a repeated TEST build ignores mtimes and creation order but binds every byte', () => {
   const root=mkdtempSync(join(tmpdir(),'test-web-tar-'))
@@ -147,9 +173,14 @@ test('TEST accepts only exact forward transitions, including the cumulative #340
   expect(transition('wishlist','wishlist','books',all)).toEqual({schema:73,migration:true,dependencies:true})
   expect(transition('patched','patched','books',books)).toEqual({schema:73,migration:true,dependencies:true})
   expect(transition('books','books','books',[])).toEqual({schema:73,migration:false,dependencies:false})
+  expect(transition('books','books','audited',patch)).toEqual({schema:73,migration:false,dependencies:true})
+  expect(transition('audited','audited','audited',[])).toEqual({schema:73,migration:false,dependencies:false})
+  expect(runtimeBundles(73,true)[0].digest).not.toEqual(runtimeBundles(73)[0].digest)
   expect(runtimeBundles(73)).toHaveLength(2)
   expect(runtimeBundles(72)).toHaveLength(1)
   for(const [a,w,target,paths] of [
+    ['books','books','audited',[]],['books','books','audited',all],['audited','audited','books',patch],
+    ['books','audited','audited',patch],['patched','patched','audited',patch],
     ['wishlist','patched','books',all],['patched','wishlist','books',all],
     ['initial','initial','books',all],['books','books','patched',books],['wishlist','wishlist','books',books],
     ['patched','patched','books',all],['wishlist','wishlist','books',[...all,'webapp/package.json']],
