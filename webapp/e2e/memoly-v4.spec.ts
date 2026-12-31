@@ -536,6 +536,38 @@ test('production entry blocks page pinch zoom while preserving ordinary input an
   })
 })
 
+test('ordinary launch opens the feed and only a long absence resets navigation', async ({ page }) => {
+  const feed = page.locator('[data-navigation-surface="feed"]')
+  const nav = page.getByRole('navigation', { name: 'Основная навигация' })
+  const button = (name: string) => nav.getByRole('button', { name, exact: true })
+  await page.goto('/e2e/selected-family-app.harness.html?savedTab=family&albums=8')
+  await expect(feed).toBeVisible()
+  await button('Альбомы').click()
+  const albums = page.locator('[data-navigation-surface="albums"]')
+  await expect(albums).toBeVisible()
+  const away = (seconds: number) => page.evaluate(duration => {
+    const now = Date.now
+    try {
+      Date.now = () => now() - duration * 1000
+      window.dispatchEvent(new Event('pagehide'))
+    } finally { Date.now = now }
+    window.dispatchEvent(new Event('pageshow'))
+  }, seconds)
+  await away(10)
+  await expect(albums).toBeVisible()
+  await away(300)
+  await expect(feed).toBeVisible()
+  await button('Семья').click()
+  await page.locator('[data-navigation-surface="family"]').getByRole('button', { name: 'Настройки', exact: true }).click()
+  const settings = page.getByRole('dialog', { name: 'Настройки' })
+  await expect(settings).toBeVisible()
+  await away(301)
+  await expect(settings).toBeHidden()
+  await expect(feed).toBeVisible()
+  await page.goto('/e2e/selected-family-app.harness.html?savedTab=gifts')
+  await expect(feed).toBeVisible()
+})
+
 test('production App confirms a cold hub family before loading and keeps its avatar on first selection', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.emulateMedia({ reducedMotion: 'reduce' })

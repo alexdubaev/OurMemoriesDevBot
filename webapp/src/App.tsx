@@ -291,13 +291,15 @@ function FamilyController({ confirmInvite, maxIntro, currentUserId, hostBridge, 
   const [invites, setInvites] = useState<FamilyInviteDto[]>([])
   const [childEditor, setChildEditor] = useState<{ kind: 'add' } | { kind: 'edit'; childId: string } | null>(null)
   const [familySettingsRequest, setFamilySettingsRequest] = useState(0)
-  const [screen, setScreen] = useState<'hub' | 'family' | 'feed' | 'albums' | 'gifts'>(() => savedPresentation?.screen ?? 'hub')
+  // Restore the selected family, never a previous tab (including legacy caches).
+  const [screen, setScreen] = useState<'hub' | 'family' | 'feed' | 'albums' | 'gifts'>(() =>
+    familyResponse?.child ? 'feed' : familyResponse ? 'family' : 'hub')
   useEffect(() => attachControlActivity({
     transport, hostBridge, userId: currentUserId,
     familyId: homeAccessConfirmed ? familyResponse?.family.id ?? null : null,
   }), [currentUserId, familyResponse?.family.id, homeAccessConfirmed, hostBridge, screen, transport])
   const [visitedSurfaces, setVisitedSurfaces] = useState<Set<'family' | 'feed' | 'albums' | 'gifts'>>(() => new Set(
-    savedPresentation?.screen === 'feed' ? ['feed'] : savedPresentation?.screen === 'family' ? ['family'] : savedPresentation?.screen === 'gifts' ? ['gifts'] : [],
+    screen === 'hub' ? [] : [screen],
   ))
   const surfaceScroll = useRef({ feed: 0, family: 0, albums: 0, gifts: 0 })
   const [globalComposer, setGlobalComposer] = useState<{ scope: string; editing: boolean } | null>(null)
@@ -364,7 +366,7 @@ function FamilyController({ confirmInvite, maxIntro, currentUserId, hostBridge, 
       home,
       family: familyResponse,
       members,
-      screen: screen === 'albums' ? 'feed' : screen,
+      screen: screen === 'hub' ? 'hub' : familyResponse?.child ? 'feed' : 'family',
       selectedFamilyId: selectedFamilyIdRef.current,
       membershipEpoch: selectedMembershipEpoch,
       filter,
@@ -444,6 +446,35 @@ function FamilyController({ confirmInvite, maxIntro, currentUserId, hostBridge, 
       if (seenQueueRef.current === queue) seenQueueRef.current = null
     }
   }, [currentUserId, refreshHome, transport])
+
+  const resumeOnFeed = useEffectEvent(() => {
+    if (!familyResponse?.child || screen === 'hub' || screen === 'feed' || childEditor || globalComposerOpen ||
+        dialogue || invitePending || busy || document.querySelector('dialog[open].book-dialog')) return
+    setFamilySettingsRequest(0)
+    setOpenAddFromFamily(false)
+    surfaceScroll.current.feed = 0
+    switchSurface('feed')
+  })
+  useEffect(() => {
+    // Both events can fire for the same absence. Keep the earliest timestamp.
+    let leftAt: number | undefined
+    const leave = () => { leftAt ??= Date.now() }
+    const enter = () => {
+      if (document.visibilityState !== 'visible' || leftAt === undefined) return
+      const elapsed = Date.now() - leftAt
+      leftAt = undefined
+      if (elapsed >= 5 * 60_000) resumeOnFeed()
+    }
+    const visibility = () => document.visibilityState === 'hidden' ? leave() : enter()
+    document.addEventListener('visibilitychange', visibility)
+    window.addEventListener('pagehide', leave)
+    window.addEventListener('pageshow', enter)
+    return () => {
+      document.removeEventListener('visibilitychange', visibility)
+      window.removeEventListener('pagehide', leave)
+      window.removeEventListener('pageshow', enter)
+    }
+  }, [])
 
   useEffect(() => {
     const resume = () => {
