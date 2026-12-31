@@ -111,7 +111,7 @@ function aligned(photos: Photo[], box: Box, gap: number, horizontal: boolean, la
   if (length <= gutters) return
   const depth = (length - gutters) / sum
   const large = length * ratio
-  const start = (box[size] - large - gap - depth) / 2
+  const start = Math.max(0, (box[size] - large - gap - depth) / 2)
   let cursor = (box[span] - length) / 2
   function slot(photo: Photo, offset: number, width: number, height: number) {
     return fit(photo, horizontal
@@ -234,6 +234,9 @@ export function compose(photos: Photo[], box: Box, gap: number, spread: boolean,
 
   // Favour a clear focal point over a regular grid, but avoid tiny secondary
   // pictures or a mostly empty page when the aspect ratios are incompatible.
+  // Three equal details span the main side at roughly 1/3 scale, so a
+  // 1+3 composition naturally needs about nine times a detail's area.
+  const limit = photos.length === 4 ? 12 : 5
   let bestScore = score(best[1]) * repeat(best[0]) * (photos.length === 3 ? .75 : .89)
   for (const horizontal of [false, true]) {
     for (const last of [false, true]) {
@@ -242,7 +245,7 @@ export function compose(photos: Photo[], box: Box, gap: number, spread: boolean,
         const frames = accent(photos, box, gap, horizontal, last, share)
         const hero = frames[last ? frames.length - 1 : 0]
         const sizes = frames.filter(f => f !== hero).map(area)
-        if (area(hero) < 1.45 * Math.max(...sizes) || area(hero) > 5 * Math.min(...sizes)) continue
+        if (area(hero) < 1.45 * Math.max(...sizes) || area(hero) > limit * Math.min(...sizes)) continue
         const ratio = area(hero) / Math.max(...sizes)
         const hierarchy = ratio >= 1.9 && ratio <= 3 ? 1.1 : 1
         const value = score(frames) * repeat(name) * hierarchy

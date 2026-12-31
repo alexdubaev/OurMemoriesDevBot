@@ -175,6 +175,22 @@ test('automatic trios follow orientation and keep a manual page break and scale'
   expect(pages[1].frames[1]).toEqual(original.frames[1])
 })
 
+test('automatic 1+3 fits three portrait or landscape details on a shared edge', async () => {
+  for (const horizontal of [false, true]) {
+    const book = structuredClone(forest)
+    book.settings.age = book.settings.dates = false
+    book.chapters[0].stories = [{ id: 'walk', photos: ['a', 'b', 'c', 'd'].map(id => ({ id })) }]
+    const image = horizontal ? await photo(1800, 1200) : await photo(1200, 1800)
+    const page = (await layoutPhotoBook(book, async () => image)).pages[2]
+    expect(page.template).toBe(horizontal ? 'focus-top' : 'focus-left')
+    const [main, first, , last] = page.frames
+    const axis = horizontal ? 'x' : 'y'
+    const span = horizontal ? 'width' : 'height'
+    expect(main[axis]).toBeCloseTo(first[axis], 7)
+    expect(main[axis] + main[span]).toBeCloseTo(last[axis] + last[span], 7)
+  }
+})
+
 test('a featured photo spans two or three neighbors including all gutters on every side', async () => {
   for (const count of [3, 4]) {
     for (const horizontal of [false, true]) {
