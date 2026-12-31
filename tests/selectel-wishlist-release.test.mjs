@@ -43,12 +43,10 @@ ${verify}
 test('book recovery binds the accepted runtime to the reviewed installer and executable inputs', { timeout: 60_000 }, () => {
   const script = `
 APP_ROOT=$(cd "$(dirname '${controller}')/../.." && pwd)
-dir=$(mktemp -d)
-trap 'rm -f -- "$dir/index"; rmdir "$dir"' EXIT
-export GIT_INDEX_FILE="$dir/index"
-git -C "$APP_ROOT" read-tree "$PHOTO_BOOK_RECOVERY_SHA"
-git -C "$APP_ROOT" update-index --add --cacheinfo 100755,"$PHOTO_BOOK_RELEASE_INSTALLER_BLOB",deploy/selectel/ci-release.sh
-fixture=$(git -C "$APP_ROOT" write-tree)
+# Verify the actual release tree that introduced this pin, including its real installer.
+# The separate rollback target is the immutable schema-73 pair, not the new executable.
+fixture=$(git -C "$APP_ROOT" log -1 --format=%H -S"PHOTO_BOOK_EXECUTABLE_FINGERPRINT=$PHOTO_BOOK_EXECUTABLE_FINGERPRINT" HEAD -- deploy/selectel/redeploy.sh)
+test -n "$fixture"
 compose() { [[ "$*" == *PRIVATE_STORAGE_DRIVER* ]] && [ "$FAULT" != storage ]; }
 case "$FAULT" in
   runtime) PHOTO_BOOK_RECOVERY_RUNTIME_FINGERPRINT=wrong ;;
