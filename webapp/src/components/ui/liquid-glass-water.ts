@@ -27,6 +27,7 @@ const PAD = 14
 const VERT = `attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`
 const FRAG = `precision highp float;
 uniform vec2 uRes;uniform float uDpr;uniform float uTime;uniform vec4 uPill;
+uniform vec3 uAccent;
 uniform vec4 uBlob[6];uniform float uSy[6];uniform vec4 uRip[6];uniform vec3 uMouse;uniform float uDark;uniform float uAmb;
 float sdRB(vec2 p,vec2 b,float r){vec2 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}
 float sdCap(vec2 p,vec4 B,float sy){p-=B.xy;p.y/=sy;p.x=max(abs(p.x)-B.z,0.);return(length(p)-B.w)*min(1.,sy);}
@@ -56,12 +57,12 @@ void main(){
  c=mix(vec3(1.),irid,.5*fres)*pa+c*(1.-pa);a=pa+a*(1.-pa);
  float th=lens(dd,11.);
  float cs=caus((p+n.xy*th*18.)*.085,uTime*.9);
- vec3 tint=mix(vec3(.80,.95,1.),vec3(.55,.82,1.),uDark);
+ vec3 tint=mix(vec3(1.),uAccent,.62+.18*uDark);
  float rim=dm*(1.-smoothstep(0.,8.,-dd));
  float cres=dm*smoothstep(.12,.55,dot(n.xy,normalize(vec2(.55,.85))))*smoothstep(0.,3.,-dd);
  float body=.5+.5*clamp(-n.y*3.,-1.,1.);
  float da=dm*(.26+.14*body)*(1.-.35*uDark);vec3 dc=mix(tint,vec3(1.),body*.6);
- float la=rim*.22;vec3 lc=mix(vec3(0.,.42,.78),vec3(.1,.55,.95),uDark);dc=lc*la+dc*da*(1.-la);da=la+da*(1.-la);
+ float la=rim*.22;vec3 lc=uAccent*(.78+.12*uDark);dc=lc*la+dc*da*(1.-la);da=la+da*(1.-la);
  la=clamp(cres*.7+smoothstep(.6,1.,cs)*.28*th*dm,0.,1.);dc=vec3(1.)*la+dc*(1.-la);da=la+da*(1.-la);
  la=clamp(dm*(spec*1.2+spec2*.5),0.,1.);dc=vec3(1.)*la+dc*(1.-la);da=la+da*(1.-la);
  la=dm*smoothstep(-2.,0.,dd)*.4;dc=mix(vec3(1.),irid,.35)*la+dc*(1.-la);da=la+da*(1.-la);
@@ -69,7 +70,7 @@ void main(){
  gl_FragColor=vec4(c,a);
 }`
 
-const uniforms = ['uRes', 'uDpr', 'uTime', 'uPill', 'uBlob', 'uSy', 'uRip', 'uMouse', 'uDark', 'uAmb'] as const
+const uniforms = ['uRes', 'uDpr', 'uTime', 'uPill', 'uBlob', 'uSy', 'uRip', 'uMouse', 'uDark', 'uAmb', 'uAccent'] as const
 
 function initGL(canvas: HTMLCanvasElement) {
   const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false })
@@ -125,6 +126,7 @@ export function createLiquidWater(nav: HTMLElement, canvas: HTMLCanvasElement, d
   const blobs = new Float32Array(24)
   const scales = new Float32Array(6).fill(1)
   const ripples = new Float32Array(24)
+  const accent = new Float32Array(3)
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   let satellites: Satellite[] = []
   let waves: Ripple[] = []
@@ -148,6 +150,13 @@ export function createLiquidWater(nav: HTMLElement, canvas: HTMLCanvasElement, d
   let time = 0
   let last = 0
   let raf = 0
+
+  // Read the same resolved colour as the CSS fallback, only when the theme changes.
+  function readAccent() {
+    const rgb = getComputedStyle(drop).color.match(/^rgb\((\d+), (\d+), (\d+)\)$/)
+    if (rgb) accent.set(rgb.slice(1).map(channel => Number(channel) / 255))
+    else accent.fill(1)
+  }
 
   function draw() {
     const head = bodies[lead]
@@ -178,6 +187,7 @@ export function createLiquidWater(nav: HTMLElement, canvas: HTMLCanvasElement, d
     g.uniform4fv(u.uRip, ripples)
     g.uniform3f(u.uMouse, mouse.x, mouse.y, mouse.s)
     g.uniform1f(u.uDark, dark)
+    g.uniform3fv(u.uAccent, accent)
     g.uniform1f(u.uAmb, motion.matches ? 0 : 1)
     g.clearColor(0, 0, 0, 0)
     g.clear(g.COLOR_BUFFER_BIT)
@@ -377,6 +387,9 @@ export function createLiquidWater(nav: HTMLElement, canvas: HTMLCanvasElement, d
     else stop()
   })
   const resize = new ResizeObserver(measure)
+  const theme = new MutationObserver(() => { readAccent(); draw() })
+  readAccent()
+  theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-cinema-accent', 'data-cinema'] })
   intersection.observe(nav)
   resize.observe(nav)
   nav.addEventListener('pointerdown', pointerDown)
@@ -402,6 +415,7 @@ export function createLiquidWater(nav: HTMLElement, canvas: HTMLCanvasElement, d
     dispose() {
       stop()
       resize.disconnect()
+      theme.disconnect()
       intersection.disconnect()
       nav.removeEventListener('pointerdown', pointerDown)
       nav.removeEventListener('pointermove', pointerMove)
