@@ -34,12 +34,44 @@ export function sheetMotion(stage: HTMLElement, id: string) {
     const scale = Math.min(source.offsetWidth / next.offsetWidth, source.offsetHeight / next.offsetHeight)
     position(next, next.getBoundingClientRect(), 'translate(' + x + 'px,' + y + 'px) scale(' + scale + ')')
   }
+  const paper = source?.parentElement
+  function guide(active: boolean, scale: number) {
+    if (!paper || !source) return
+    if (!active) {
+      paper.removeAttribute('data-guide')
+      for (const prop of ['left', 'top', 'width', 'height']) paper.style.removeProperty('--guide-' + prop)
+      return
+    }
+    if (paper.hasAttribute('data-guide')) return
+    const width = source.offsetWidth / scale
+    const height = source.offsetHeight / scale
+    const left = source.offsetLeft + (source.offsetWidth - width) / 2
+    const top = source.offsetTop + (source.offsetHeight - height) / 2
+    const neighbors = frames.filter(f => f !== source)
+    const x = Math.min(...neighbors.map(f => f.offsetLeft))
+    const y = Math.min(...neighbors.map(f => f.offsetTop))
+    const right = Math.max(...neighbors.map(f => f.offsetLeft + f.offsetWidth))
+    const bottom = Math.max(...neighbors.map(f => f.offsetTop + f.offsetHeight))
+    const vertical = Math.abs(left - x) < 2 && Math.abs(left + width - right) < 2
+    const horizontal = Math.abs(top - y) < 2 && Math.abs(top + height - bottom) < 2
+    paper.dataset.guide = horizontal ? 'row' : vertical ? 'column' : 'slot'
+    const bounds = {
+      left: horizontal ? Math.min(x, left) : left, top: vertical ? Math.min(y, top) : top,
+      width: horizontal ? Math.max(right, left + width) - Math.min(x, left) : width,
+      height: vertical ? Math.max(bottom, top + height) - Math.min(y, top) : height,
+    }
+    for (const [prop, value] of Object.entries(bounds)) paper.style.setProperty('--guide-' + prop, value + 'px')
+  }
   return {
+    guide,
+    lift() {
+      if (!source) return
+      for (const animation of source.getAnimations()) if (animation.id === 'book-shift') animation.cancel()
+      source.dataset.lift = 'press'
+      if (!reduced) source.style.transform = 'translateY(-7px) scale(1.09)'
+    },
     move(transform: string, pinch: boolean, to?: string) {
       if (!source) return
-      if (!source.hasAttribute('data-lift')) {
-        for (const animation of source.getAnimations()) if (animation.id === 'book-shift') animation.cancel()
-      }
       source.dataset.lift = pinch ? 'pinch' : 'drag'
       source.style.transform = transform
       hover(frames.find(frame => frame.dataset.frame === to))
@@ -47,6 +79,7 @@ export function sheetMotion(stage: HTMLElement, id: string) {
     finish(apply?: () => void) {
       if (!source?.hasAttribute('data-lift')) { apply?.(); return }
       const before = frames.map(frame => frame.getBoundingClientRect())
+      guide(false, 1)
       source.removeAttribute('data-lift')
       for (const frame of frames) frame.style.removeProperty('transform')
       apply?.()

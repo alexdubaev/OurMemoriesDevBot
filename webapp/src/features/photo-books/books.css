@@ -278,14 +278,28 @@ html[data-cinema] .memoly-app-root .book-dialog .book-editor .book-bar > button:
 .book-editor .book-turn { width: min(100%, 14rem); font-variant-numeric: tabular-nums; color: var(--cinema-muted); }
 .book-dialog .book-target[data-photo] { cursor: grab; }
 .book-dialog .book-target[data-moving] { cursor: grabbing; outline: none; z-index: 3; }
-.book-dialog .book-frame[data-lift] { z-index: 2; }
-.book-dialog .book-frame[data-lift=drag] {
-  opacity: .84;
-  border-radius: 5px;
-  box-shadow: var(--astryx-shadow);
+.book-dialog .book-frame[data-lift] {
+  z-index: 2;
+  outline: 2px solid white;
+  box-shadow: 0 3px 7px rgb(15 9 6 / 35%), 0 14px 26px rgb(15 9 6 / 44%);
 }
+.book-dialog .book-frame[data-lift=drag] { opacity: .92; border-radius: 4px; }
+.book-draft[data-guide]::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: 3;
+  left: var(--guide-left);
+  top: var(--guide-top);
+  width: var(--guide-width);
+  height: var(--guide-height);
+  border: 2px solid var(--cinema-primary);
+}
+.book-draft[data-guide=row]::after { border-inline: 0; }
+.book-draft[data-guide=column]::after { border-block: 0; }
 @media (prefers-reduced-motion: no-preference) {
-  .book-editor .book-frame { transition: opacity 140ms, box-shadow 180ms, border-radius 160ms; }
+  .book-editor .book-frame { transition: opacity 120ms, box-shadow 140ms, border-radius 120ms; }
+  .book-editor .book-frame[data-lift=press] { transition: transform 140ms ease-out, box-shadow 140ms; }
 }
 .book-dialog .book-editor .book-bar > button:disabled { background: transparent; opacity: .4; }
 .book-dialog .book-target[data-drop] { outline: 1px dashed var(--cinema-primary); background: color-mix(in srgb, var(--cinema-primary) 6%, transparent); }

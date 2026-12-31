@@ -175,6 +175,41 @@ test('automatic trios follow orientation and keep a manual page break and scale'
   expect(pages[1].frames[1]).toEqual(original.frames[1])
 })
 
+test('a featured photo spans two or three neighbors including all gutters on every side', async () => {
+  for (const count of [3, 4]) {
+    for (const horizontal of [false, true]) {
+      const portrait = (w: number, h: number) => horizontal ? photo(h, w) : photo(w, h)
+      const main = await portrait(1200, 1800)
+      const detail = await portrait(900, 1200)
+      for (const last of [false, true]) {
+        const book = structuredClone(forest)
+        book.theme = 'minimal'
+        const story = book.chapters[0].stories[0]
+        story.text = null
+        if (count === 4) story.photos.push({ id: 'fourth' })
+        const id = story.photos[last ? count - 1 : 0].id
+        book.edits = { photos: [{ id, featured: true, scale: 1 }] }
+        const plan = await layoutPhotoBook(book, async key => key === id ? main : detail)
+        const page = plan.pages[2]
+        expect(page.template).toBe('focus-' + (horizontal ? last ? 'bottom' : 'top' : last ? 'right' : 'left'))
+        const hero = page.frames.find(f => f.photoId === id)!
+        const small = page.frames.filter(f => f !== hero)
+        const axis = horizontal ? 'x' : 'y'
+        const span = horizontal ? 'width' : 'height'
+        const depth = horizontal ? 'height' : 'width'
+        expect(small).toHaveLength(count - 1)
+        expect(hero[axis]).toBeCloseTo(small[0][axis], 7)
+        expect(hero[axis] + hero[span]).toBeCloseTo(small.at(-1)![axis] + small.at(-1)![span], 7)
+        expect(hero[span] / hero[depth]).toBeCloseTo(1.5)
+        for (const [i, frame] of small.entries()) {
+          expect(frame[depth]).toBeCloseTo(small[0][depth], 7)
+          if (i) expect(frame[axis] - small[i - 1][axis] - small[i - 1][span]).toBeCloseTo(7, 7)
+        }
+      }
+    }
+  }
+})
+
 test('effective ppi uses cropped pixels and the actual frame, with inclusive thresholds', async () => {
   const book = structuredClone(forest)
   book.edits = { photos: [{ id: 'first', scale: 25.4 / 169, crop: { x: .5, y: 0, width: .5, height: 1 } }] }

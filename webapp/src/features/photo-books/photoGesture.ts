@@ -18,7 +18,7 @@ type Point = { x: number; y: number }
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 type Interaction = {
   id: string; start: Point; points: Map<number, Point>; source: HTMLElement; motion: ReturnType<typeof sheetMotion>
-  targets: HTMLElement[]; over?: HTMLElement; span?: number; scale: number; action?: PhotoAction
+  targets: HTMLElement[]; over?: HTMLElement; snapped?: boolean; span?: number; scale: number; action?: PhotoAction
 }
 
 // Keep motion local to the sheet. Only a completed gesture enters undo history.
@@ -62,11 +62,13 @@ export function usePhotoGesture(index: number, edits?: PhotoBookEdits, commit?: 
     const id = source?.dataset.photo
     if (!id || !source) return
     source.setPointerCapture(event.pointerId)
+    const motion = sheetMotion(event.currentTarget, id)
+    motion.lift()
     active.current = {
       id, source, start: point, points: new Map([[event.pointerId, point]]),
       scale: edits.photos?.find(p => p.id === id)?.scale ?? 1,
       targets: Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[data-photo]')),
-      motion: sheetMotion(event.currentTarget, id),
+      motion,
     }
   }
 
@@ -82,8 +84,12 @@ export function usePhotoGesture(index: number, edits?: PhotoBookEdits, commit?: 
     if (span) {
       const points = Array.from(current.points.values())
       const factor = distance(points[0]!, points[1]!) / span
-      const next = Math.max(.1, Math.min(1, Math.round(scale * factor * 100) / 100))
-      const promote = scale * factor > 1.12 && targets.length > 1 && !edits?.photos?.find(p => p.id === id)?.featured
+      // A slightly wider release threshold prevents jitter at the grid edge.
+      const raw = scale * factor
+      current.snapped = targets.length >= 3 && raw >= (current.snapped ? .90 : .95)
+      const next = current.snapped ? 1 : Math.max(.1, Math.min(1, Math.round(raw * 100) / 100))
+      const promote = raw > 1.12 && targets.length > 1 && !edits?.photos?.find(p => p.id === id)?.featured
+      motion.guide(current.snapped && !promote, scale)
       current.action = next === scale && !promote ? undefined : { id, scale: next, promote }
       transform = 'scale(' + (promote ? 1.12 / scale : next / scale) + ')'
     } else {
@@ -97,7 +103,7 @@ export function usePhotoGesture(index: number, edits?: PhotoBookEdits, commit?: 
       over?.setAttribute('data-drop', '')
       current.over = over
       current.action = over ? { id, to: over.dataset.photo! } : undefined
-      transform = 'translate(' + (point.x - start.x) + 'px,' + (point.y - start.y) + 'px) scale(1.035)'
+      transform = 'translate(' + (point.x - start.x) + 'px,' + (point.y - start.y) + 'px) translateY(-7px) scale(1.09)'
     }
     source.setAttribute('data-moving', '')
     source.style.transform = transform
