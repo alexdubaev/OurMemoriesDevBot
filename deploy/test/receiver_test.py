@@ -71,13 +71,25 @@ class ReceiverTests(unittest.TestCase):
                'backend':True,'split':3,'profile':'full'}
             r.validate(m,m['issued'])
             for changes in (dict(profile='standard'),dict(schema=70),dict(schema=74),
-                            dict(migration=version!=73),dict(dependencies=1),dict(backend=False,split=7)):
+                            dict(migration=1),dict(dependencies=1),dict(backend=False,split=7)):
                 with self.assertRaises(ValueError):
                     r.validate({**m,**changes},m['issued'])
             if version==73:
                 with self.assertRaises(ValueError):
                     r.validate({**m,'dependencies':False},m['issued'])
                 r.validate({**record(),'schema':73},m['issued'])
+                audit={**m,'migration':False}
+                r.validate(audit,m['issued'])
+                self.assertEqual(r.approved_inputs(audit),r.AUDITED)
+                self.assertEqual(set(r.AUDITED),{'package.json','bun.lock','backend/package.json','patch.tar','pdf.tar'})
+                for field in ('package.json','bun.lock','patch.tar'):
+                    self.assertNotEqual(r.AUDITED[field],r.BOOKS[field])
+                for changes in (dict(profile='standard'),dict(backend=False,split=7)):
+                    with self.assertRaises(ValueError):
+                        r.validate({**audit,**changes},m['issued'])
+            else:
+                with self.assertRaises(ValueError):
+                    r.validate({**m,'migration':True},m['issued'])
 
     def test_dependency_bundle_is_rejected_before_unpack_and_markers_are_target_specific(self):
         m={**record(),'schema':73,'migration':True,'dependencies':True}

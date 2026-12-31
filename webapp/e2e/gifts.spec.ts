@@ -15,7 +15,9 @@ async function localOrigin(page: Page, baseURL: string, origin: string) {
   if (!['127.0.0.1', 'localhost', '[::1]'].includes(local.hostname)) throw new Error('Expected local Vite')
   const unexpected: string[] = []
   await page.routeWebSocket('**/*', socket => socket.close())
-  await page.route('**/*', async route => {
+  // Navigation after the first page can be handled by the app's service worker.
+  // Route its requests to the same local build, keeping the page-specific API fixtures.
+  await page.context().route('**/*', async route => {
     const url = new URL(route.request().url())
     // WebKit also intercepts local object URLs, which must be resolved by the browser.
     if (url.protocol === 'blob:' && url.origin === origin) return route.continue()
