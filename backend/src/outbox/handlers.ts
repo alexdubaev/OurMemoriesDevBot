@@ -33,6 +33,21 @@ export const taskHandlers = {
       return cleanupTask(context, runtime)
     },
   },
+  'max:little-question': {
+    maxAttempts: 4, deadlineMs: 45_000, retryDelayMs: providerRetryDelay,
+    run: async ({ payload, now, signal }, runtime) => {
+      const { MAX_ENABLED, MAX_BOT_TOKEN, MAX_BOT_EXPECTED_USERNAME, WEBAPP_ORIGIN } = runtime.env
+      if (!MAX_ENABLED || !MAX_BOT_TOKEN || !MAX_BOT_EXPECTED_USERNAME || WEBAPP_ORIGIN !== 'https://app.memoly.ru') return 'skipped'
+      const { createMaxApi, deliverQuestion } = await import('../modules/max')
+      return deliverQuestion(runtime.prisma, createMaxApi(MAX_BOT_TOKEN), MAX_BOT_EXPECTED_USERNAME, payload, now, signal)
+    },
+  },
+  'max:question-timeout': {
+    run: async ({ payload, now }, runtime) => {
+      const { expireQuestion } = await import('../modules/max')
+      return expireQuestion(runtime.prisma, payload, now)
+    },
+  },
   'max:notify-pilot': {
     maxAttempts: 5,
     deadlineMs: 45_000,

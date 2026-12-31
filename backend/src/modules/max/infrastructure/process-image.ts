@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
+import { finishAnswer, questionDraft } from './question-replies'
 import type { BackendRuntime } from '../../../runtime'
 import type { DbClient } from '../../../db'
 import type { PrismaTransactionClient } from '../../../idempotency'
@@ -94,9 +95,11 @@ export function createMaxImageProcessor(options: {
         }
       }
       await publisher.publish(scope, { id: source.plannedMemoryId, kind: policy.kind === 'mixed-media' ? 'media' : 'photo', body: policy.body,
+        ...(questionDraft(source) ? { childIds: [admission.childId] } : {}),
         occurredAt: new Date(input.event.occurredAt), sourcePublishedAt: new Date(input.event.occurredAt), mediaIds,
         ...(policy.kind === 'mixed-media' ? { mediaPositions, externalVideoPositions: videoReferences.map(({ position }) => position) } : {}),
       }, async (tx, memoryId) => {
+        await finishAnswer(tx, source)
         const family = await familyForMaxPublication(tx, admission.familyId, input.event, input.verifiedChannelId)
         await assertSourcePublicationTransition(tx, source.id)
         await tx.maxSource.update({ where: { id: source.id }, data: { status: 'published', memoryId,

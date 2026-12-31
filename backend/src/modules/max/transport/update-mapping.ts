@@ -266,8 +266,21 @@ function normalizeMessage(input: Record<string, unknown>, occurredAt: string, ra
   }
   return {
     kind: 'message_created', senderId: sender ? String(sender.user_id) : '0', recipientId: isChannel ? channelChatId! : String(message.recipient.user_id),
-    messageId, occurredAt, text, attachments, ...(isChannel ? { isChannel: true } : {}),
+    messageId, occurredAt, text, attachments, ...(isChannel ? { isChannel: true } : quotedQuestion(message.link ?? body.link)),
   }
+}
+
+function quotedQuestion(link: unknown) {
+  if (!isRecord(link) || link.type !== 'reply' || !isRecord(link.message) || !Array.isArray(link.message.attachments)) return {}
+  for (const part of link.message.attachments) {
+    if (!isRecord(part) || part.type !== 'inline_keyboard' || !isRecord(part.payload) || !Array.isArray(part.payload.buttons)) continue
+    for (const button of part.payload.buttons.flat()) {
+      if (!isRecord(button) || typeof button.payload !== 'string') continue
+      const turn = /^mq:(?:reply|close):([a-f0-9-]{36})$/.exec(button.payload)?.[1]
+      if (turn) return { questionTurn: turn }
+    }
+  }
+  return {}
 }
 
 function normalizeAttachment(value: unknown, envelope = false) {

@@ -30,13 +30,19 @@ const books = new Map([...patched,
   ['backend/prisma/schema.prisma','a108d84fe19c3250c899088577db61a5e9d5956f2ef4885f231bfd803d5bc2c6'],
   ['bun.lock','a73823a2fbcb87aeeac99d2f5c36a9f65132a3eb5859227539969b8251d93ca7'],
 ])
-const states = {initial:new Map(),wishlist,patched,books}
+const audited = new Map([...books,
+  ['package.json','673db6faf549098269920543e350746381f0ca55da6053c586873a1b0ff8dd2b'],
+  ['bun.lock','173dae3d97410b35c2d713a5d6afeec769ccfda6ca0f6baa1c9dbe3377bb001f'],
+])
+const states = {initial:new Map(),wishlist,patched,books,audited}
 const patchBundle = {file:'patch.tar',digest:'9c2fd6c9a6fa8f138c351abcd96b75993f446b4f44c4524f51d06583f758b7ba',
   packages:['@isaacs/nonrecursive-glob-match','balanced-match','brace-expansion','minimatch']}
 const pdfBundle = {file:'pdf.tar',digest:'376bf2eac9bb4e6549417a3739b5bfc3ba2f74b39645de99e165f8ae3c4aa8e5',
   packages:['@pdf-lib/fontkit','@pdf-lib/standard-fonts','@pdf-lib/upng','dejavu-fonts-ttf','fflate','pako','pdf-lib']}
-export const runtimeBundles = schema => schema===73 ? [patchBundle,pdfBundle] : [patchBundle]
+const auditedBundle = {...patchBundle,digest:'a05c14d91f688622209b9f3346b386795ee5f5adf0996a9ff8a6d4ba2ffe2170'}
+export const runtimeBundles = (schema,migration=false) => schema===73 ? [migration ? patchBundle : auditedBundle,pdfBundle] : [patchBundle]
 export function rolloutFiles({schema,migration,dependencies}) {
+  if (schema===73 && dependencies && !migration) return ['package.json','bun.lock','backend/package.json']
   if (schema===73 && migration) return [...books.keys()].filter(path=>patched.get(path)!==books.get(path)).concat('package.json')
   if (migration) return [...wishlist.keys()].filter(path=>path.startsWith('backend/prisma/'))
   return dependencies ? ['package.json','bun.lock'] : []
@@ -100,24 +106,22 @@ function inputState(ref) {
   for (const [name,pins] of Object.entries(states)) {
     if (diff.length!==pins.size || diff.some(({path,mode})=>!pins.has(path) ||
         mode!==(path.endsWith('.sql')?'000000 100644':'100644 100644'))) continue
-    for (const [path,checksum] of pins) {
-      if (hash(execFileSync('git',['--no-replace-objects','cat-file','blob',ref+':'+path]))!==checksum)
-        throw Error('Unapproved TEST input: '+path)
-    }
-    return name
+    // Both schema-73 sets have identical paths. Match one complete set of bytes.
+    if ([...pins].every(([path,checksum]) =>
+      hash(execFileSync('git',['--no-replace-objects','cat-file','blob',ref+':'+path]))===checksum)) return name
   }
   throw Error('Unexpected TEST schema or dependencies at '+ref)
 }
 
 export function transition(api,web,target,special) {
   if (api!==web || !Object.hasOwn(states,api) || !Object.hasOwn(states,target) ||
-      (api!==target && !['initial:wishlist','wishlist:patched','wishlist:books','patched:books'].includes(api+':'+target)))
+      (api!==target && !['initial:wishlist','wishlist:patched','wishlist:books','patched:books','books:audited'].includes(api+':'+target)))
     throw Error('Unsupported or mixed TEST inputs')
   const expected=[...states[target]].filter(([path,sum])=>states[api].get(path)!==sum).map(([path])=>path).sort()
   if (JSON.stringify(special)!==JSON.stringify(expected))
     throw Error('Dedicated migration, configuration or dependency rollout required: '+special.join(', '))
-  const schema=target==='books'?73:target==='initial'?70:72
-  return {schema,migration:api!==target && target!=='patched',dependencies:api!==target && ['patched','books'].includes(target)}
+  const schema=['books','audited'].includes(target)?73:target==='initial'?70:72
+  return {schema,migration:api!==target && ['wishlist','books'].includes(target),dependencies:api!==target && ['patched','books','audited'].includes(target)}
 }
 
 export function schemaPlan(source,api,web,special) {
@@ -163,7 +167,7 @@ export function plan({ api, web }, content = false) {
 
 export function matches(proof, now) {
   if (!proof || !['content','fast','standard','full'].includes(proof.profile)) return false
-  return ['tree','api','web','profile','backend','policy','instance','migration','schema','dependencies'].every(k => proof[k] === now[k]) &&
+  return ['tree','api','web','profile','backend','policy','instance','migration','schema','dependencies','productionBases'].every(k => proof[k] === now[k]) &&
     JSON.stringify(proof.paths) === JSON.stringify(now.paths) &&
     ((proof.source === now.source && proof.main === now.main) ||
       (now.source === now.main && git('show','-s','--format=%P',now.source) === proof.main &&

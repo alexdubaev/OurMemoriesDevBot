@@ -19,6 +19,8 @@ export type MaxSubscriptionInput = {
 export type MaxSubscriptionResult = { success: boolean }
 
 export type MaxSendMessageInput = {
+  /** Public illustrated card key from the fixed question catalogue. */
+  questionCard?: string
   userId: string
   text: string
   buttons?: Array<
@@ -57,6 +59,7 @@ export type MaxApiPort = {
   createSubscription(input: MaxSubscriptionInput, signal?: AbortSignal): Promise<MaxSubscriptionResult>
   deleteSubscription(url: string, signal?: AbortSignal): Promise<MaxSubscriptionResult>
   sendMessage(input: MaxSendMessageInput, signal?: AbortSignal): Promise<void>
+  notifyCallback?(callbackId: string, text: string, signal?: AbortSignal): Promise<void>
   answerCallback?(callbackId: string, text: string, signal?: AbortSignal): Promise<void>
   createVideoUpload(signal?: AbortSignal): Promise<MaxVideoUploadCapability>
   sendVideoMessage(input: MaxSendVideoMessageInput, signal?: AbortSignal): Promise<{ messageId: string }>
@@ -116,6 +119,7 @@ export type MaxInboundEvent =
       recipientId: string
       /** Present only for posts addressed to a MAX channel; recipientId is its signed chat_id. */
       isChannel?: true
+      questionTurn?: string
       /** Forwarded identity verified server-side; channel copies use their bound outer envelope. */
       forwardedFrom?: { messageId: string; timestamp?: number; attachments?: MaxInboundAttachment[] }
       messageId: string

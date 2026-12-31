@@ -253,7 +253,7 @@ export function createApp({
       trustedProxyClientIpPosition: env.TRUSTED_PROXY_CLIENT_IP_POSITION,
     })
     app.route('/api/v1/free-wishlist', freeWishlistRoutes(prisma, productOrigin, giftMetadataProvider ?? createGiftMetadataProvider(), clientKey))
-    app.route('/api/v1', questionRoutes(prisma, families.access, auth.requireAuth))
+    app.route('/api/v1', questionRoutes(prisma, families.access, auth.requireAuth, !!liveApp))
     app.route('/api/v1', introductionRoutes(prisma, families.access, auth.requireAuth, auth.requireAdmin, productOrigin, storage.storage, clientKey))
   }
   app.route('/api/v1', albums.routes)

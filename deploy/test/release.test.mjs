@@ -1,4 +1,6 @@
 import { test, expect } from 'bun:test'
+import { fullStages, runStages, stageInputs } from './stages.mjs'
+import { executePlan } from '../../scripts/verify-local.mjs'
 import { readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
@@ -6,6 +8,70 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { transition, runtimeBundles, runtimeTarArgs, catalogs, classify, git, hash, matches, siteTarOptions, validateCopy } from './policy.mjs'
+
+test('TEST receiver accepts only a successful nonempty Python unittest run', () => {
+  const stages = fullStages({profile:'full',main:'HEAD',paths:[]}, [])
+  const receiver = stages.find(([, [bin,args]]) => bin==='python3' && args.includes('deploy/test/receiver_test.py'))
+  expect(receiver[0]).toBe('TEST receiver')
+  const check = (stderr, status=0) => executePlan([receiver], () => ({stderr,stdout:'',status}))[0].status
+  const ok='Ran 12 tests in 0.123s\n\nOK\n'
+  expect(check(ok)).toBe(0)
+  expect(check(ok,1)).not.toBe(0)
+  for (const bad of ['',ok.replace('12','0'),ok.replace('OK','OK (skipped=1)'),ok.replace('OK','FAILED'),
+    ' 12 pass\n 0 fail\nRan 12 tests across 1 file.']) expect(check(bad)).not.toBe(0)
+})
+
+test('a failed TEST stage never advances the checkpoint and resumes before the failed command', () => {
+  const stages = ['first','broken','last']
+  const calls = []
+  let previous
+  const options = {binding:['base','runner','review'],source:'first',tree:'tree',inputs:['a','b','c'],stages,now:()=>1000,
+    save:record=>{previous=record},run:stage=>{calls.push(stage)}}
+  expect(()=>runStages({...options,run:stage=>{
+    calls.push(stage)
+    if(stage==='broken') throw Error('failed')
+  }})).toThrow('failed')
+  expect(previous.passed.filter(Boolean)).toHaveLength(1)
+  expect(runStages({...options,previous,now:()=>2000})).toBe(1000)
+  expect(calls).toEqual(['first','broken','broken','last'])
+  expect(previous.passed.filter(Boolean)).toHaveLength(3)
+  const valid=previous
+  for (const change of [{binding:['another']},{stages:['different','broken','last']},
+    {now:()=>1000+86400000},{now:()=>999},{previous:{...valid,purpose:'receipt'}}]) {
+    calls.length=0
+    runStages({...options,previous:valid,...change})
+    expect(calls).toHaveLength(3)
+  }
+  for (const passed of [null,[],[1],'1']) expect(()=>runStages({...options,previous:{...valid,passed}})).toThrow()
+  expect(()=>runStages({...options,stages:[]})).toThrow()
+})
+
+test('a reviewed source fix only invalidates stages whose inputs changed', () => {
+  const stages=[['Backend typecheck'],['Web app lint'],['Unknown guard']]
+  const row=(name,byte)=>'100644 blob '+byte.repeat(40)+'\t'+name+'\0'
+  const files=(byte,lock='f')=>row('bun.lock',lock)+row('backend/src/app.ts','a')+row('webapp/src/button.tsx',byte)
+  const calls=[]
+  let previous
+  function attempt(source,entries,fail=false) {
+    return runStages({binding:['same bases and full review'],stages,source,tree:hash(entries),
+      inputs:stageInputs(stages,entries),previous,save:item=>{previous=item},run:([name])=>{
+        calls.push(name)
+        if(fail && name==='Web app lint') throw Error('bad lint')
+      }})
+  }
+  expect(()=>attempt('original',files('b'),true)).toThrow('bad lint')
+  attempt('fixed',files('c'))
+  expect(calls).toEqual(['Backend typecheck','Web app lint','Web app lint','Unknown guard'])
+  expect(previous.passed.map(p=>p.source)).toEqual(['original','fixed','fixed'])
+  calls.length=0
+  attempt('lock change',files('c','d'))
+  expect(calls).toHaveLength(3)
+  expect(()=>stageInputs(stages,'malformed')).toThrow()
+  for (const path of catalogs) {
+    const publisher=[['TEST publisher tests']]
+    expect(stageInputs(publisher,row(path,'a'))).not.toEqual(stageInputs(publisher,row(path,'b')))
+  }
+})
 
 test('a repeated TEST build ignores mtimes and creation order but binds every byte', () => {
   const root=mkdtempSync(join(tmpdir(),'test-web-tar-'))
@@ -147,9 +213,14 @@ test('TEST accepts only exact forward transitions, including the cumulative #340
   expect(transition('wishlist','wishlist','books',all)).toEqual({schema:73,migration:true,dependencies:true})
   expect(transition('patched','patched','books',books)).toEqual({schema:73,migration:true,dependencies:true})
   expect(transition('books','books','books',[])).toEqual({schema:73,migration:false,dependencies:false})
+  expect(transition('books','books','audited',patch)).toEqual({schema:73,migration:false,dependencies:true})
+  expect(transition('audited','audited','audited',[])).toEqual({schema:73,migration:false,dependencies:false})
+  expect(runtimeBundles(73,true)[0].digest).not.toEqual(runtimeBundles(73)[0].digest)
   expect(runtimeBundles(73)).toHaveLength(2)
   expect(runtimeBundles(72)).toHaveLength(1)
   for(const [a,w,target,paths] of [
+    ['books','books','audited',[]],['books','books','audited',all],['audited','audited','books',patch],
+    ['books','audited','audited',patch],['patched','patched','audited',patch],
     ['wishlist','patched','books',all],['patched','wishlist','books',all],
     ['initial','initial','books',all],['books','books','patched',books],['wishlist','wishlist','books',books],
     ['patched','patched','books',all],['wishlist','wishlist','books',[...all,'webapp/package.json']],

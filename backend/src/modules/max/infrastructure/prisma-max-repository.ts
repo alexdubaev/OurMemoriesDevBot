@@ -1,3 +1,5 @@
+import { beginAnswer, captureQuestion } from './question-replies'
+import { choiceWindowMs } from '../../../bot-family-target'
 import { randomUUID } from 'node:crypto'
 
 import type { DbClient } from '../../../db'
@@ -59,7 +61,13 @@ export class PrismaMaxRepository implements MaxAcceptRepository {
         return { inboxId, duplicate: false }
       }
 
+      if (input.event.kind === 'family_choice' && input.event.payload.startsWith('mq:reply:')) {
+        await beginAnswer(tx, input.botId, input.event, inboxId, input.now)
+      }
+      const draft = input.event.kind === 'message_created'
+        ? await captureQuestion(tx, input.botId, input.event, input.now) : null
       if (input.event.kind === 'message_created') {
+        const expires = new Date(input.now.getTime() + choiceWindowMs)
         const source = await tx.maxSource.create({
           data: {
             id: randomUUID(),
@@ -69,9 +77,11 @@ export class PrismaMaxRepository implements MaxAcceptRepository {
             recipientId: BigInt(input.event.recipientId),
             messageId: input.event.messageId,
             plannedMemoryId: randomUUID(),
+            ...(draft ? { choiceCandidates: draft, choiceExpiresAt: expires } : {}),
             createdAt: input.now,
           },
         })
+        if (draft) await queue(tx, 'max:question-timeout', 'expire:' + source.id, { sourceId: source.id }, expires)
         const attachments = attachmentsOf(input.event)
         // The legacy single-video reference does not reserve a private media asset.
         const stagedAttachments = attachments.filter((attachment) => attachment.kind === 'image' || attachment.kind === 'file' ||
@@ -91,7 +101,7 @@ export class PrismaMaxRepository implements MaxAcceptRepository {
       }
 
       await queue(tx, 'max:process', `max-process:${inboxId}`, { inboxId }, input.now)
-      if (input.response) {
+      if (input.response && !draft) {
         const responseId = randomUUID()
         await tx.maxOutgoingResponse.create({
           data: {
