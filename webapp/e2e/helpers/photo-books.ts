@@ -529,6 +529,66 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       expect(await sources()).not.toEqual(original)
     })
 
+    test('touch separates hold, swap and pinch without transferring the chosen scale', async ({ page }) => {
+      await openFeed(page, '&fourFrames', 1)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(page, 'Осенняя прогулка').click()
+      await button(page, 'Изменить').click()
+      for (let i = 0; i < 2; i++) await button(page, 'Следующая страница').click()
+      const a = button(page, 'Изменить фото 1')
+      const b = button(page, 'Изменить фото 2')
+      const center = async (target: typeof a) => {
+        const rect = (await target.boundingBox())!
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, id: 1 }
+      }
+      const cdp = await page.context().newCDPSession(page)
+      await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 })
+      const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...touchPoints: { x: number; y: number; id: number }[]) =>
+        cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+      const first = await a.getAttribute('data-photo')
+      const second = await b.getAttribute('data-photo')
+      const full = (await a.boundingBox())!.width
+      const ratio = async (target: typeof a) => (await target.boundingBox())!.width / full
+      const pinch = async (target: typeof a, from: number, to: number) => {
+        const { x, y } = await center(target)
+        const pair = (r: number) => [{ x: x - r, y, id: 1 }, { x: x + r, y, id: 2 }]
+        await touch('touchStart', ...pair(from))
+        await touch('touchMove', ...pair(to))
+        await expect(page.locator('[data-lift=pinch]')).toHaveAttribute('data-frame', (await target.getAttribute('data-photo'))!)
+        await touch('touchEnd')
+        await expect(target).toHaveAttribute('aria-pressed', 'true')
+      }
+      await touch('touchStart', await center(a))
+      await touch('touchMove', await center(b))
+      await touch('touchEnd')
+      await expect(a).toHaveAttribute('data-photo', first!)
+      await pinch(a, 12, 24)
+      await expect(button(page, 'Отменить правку')).toHaveCount(0)
+      await pinch(a, 12, 36)
+      await expect.poll(() => ratio(a)).toBeGreaterThan(1.1)
+      await expect(a).toHaveAttribute('data-photo', first!)
+      await button(page, 'Отменить правку').click()
+      await expect.poll(() => ratio(a)).toBeCloseTo(1, 1)
+      await pinch(a, 16, 8)
+      await expect.poll(() => ratio(a)).toBeCloseTo(.5, 1)
+      await pinch(a, 8, 12)
+      await expect.poll(() => ratio(a)).toBeCloseTo(.75, 1)
+      await touch('touchStart', await center(a))
+      await expect(page.locator('[data-lift=press]')).toHaveCount(1)
+      await touch('touchMove', await center(b))
+      await expect(b).toHaveAttribute('data-drop', '')
+      await touch('touchEnd')
+      await expect(b).toHaveAttribute('data-photo', first!)
+      await expect(a).toHaveAttribute('data-photo', second!)
+      await expect(b).toHaveAttribute('aria-pressed', 'true')
+      await expect.poll(() => ratio(b)).toBeCloseTo(.75, 1)
+      await pinch(a, 16, 8)
+      await expect(b).toHaveAttribute('aria-pressed', 'false')
+      await expect.poll(() => ratio(b)).toBeCloseTo(.75, 1)
+      await expect.poll(() => ratio(a)).toBeCloseTo(.5, 1)
+    })
+
     test('touch edits survive slow revision changes and Back saves the latest gesture', async ({ page }) => {
       await openFeed(page, '&slowRevision', 1)
       await button(page, 'Альбомы').click()

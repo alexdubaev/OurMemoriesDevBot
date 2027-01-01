@@ -93,13 +93,13 @@ export function positions<T extends { id: string }>(items: T[], order?: string[]
 export function swapPhotos(edits: PhotoBookEdits, story: PhotoBookStory, a: string, b: string): PhotoBookEdits {
   const order = positions(story.photos, edits.stories?.find(s => s.id === story.id)?.photoOrder)
   const photoOrder = order.map(id => id === a ? b : id === b ? a : id)
-  // Keep the page break and relative size at their original positions.
-  // Captions and crops belong to the photograph itself.
+  // Keep the page break and layout at their original positions.
+  // Manual scale, captions and crops belong to the photograph itself.
   const slot = (id: string, source: string) => {
     const item = edits.photos?.find(p => p.id === source)
-    return { id, breakBefore: item?.breakBefore, featured: item?.featured, placement: item?.placement, scale: item?.scale }
+    return { id, breakBefore: item?.breakBefore, featured: item?.featured, placement: item?.placement }
   }
-  const photos = edits.photos?.some(p => (p.id === a || p.id === b) && (p.scale || p.featured || p.breakBefore))
+  const photos = edits.photos?.some(p => (p.id === a || p.id === b) && (p.featured || p.breakBefore))
     ? update(update(edits.photos, slot(a, b)), slot(b, a)) : edits.photos
   return { ...edits, photos, stories: update(edits.stories, { id: story.id, photoOrder }) }
 }

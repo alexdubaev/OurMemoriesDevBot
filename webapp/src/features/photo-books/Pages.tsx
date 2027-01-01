@@ -49,7 +49,7 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
   toggle: () => void; select?: (value: Target) => void; unavailable: () => void
   preview?: PhotoBookPlan | null; measure?: (id: string, size: Size) => void
 }) {
-  const { touch, trial } = usePhotoGesture(index, edits, changePhoto, previewPlacement)
+  const { touch, trial, picked } = usePhotoGesture(index, edits, changePhoto, previewPlacement)
   const Image = select ? DraftImage : BookImage
   const [zoom, setZoom] = useState(false)
   const [readerRatio, setReaderRatio] = useState(1)
@@ -118,7 +118,7 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
               <DraftPage book={book} page={trial ?? page} unavailable={unavailable} measure={measure} /> :
               <Image path={artifact(book.id, book.pages[position]!)} alt={text && label !== text ? label + '. ' + text : label} onUnavailable={unavailable}
                 onSize={trim ? undefined : size => setReaderRatio(size.width / size.height)} />}
-            {select && page ? <PageTargets tools={!!toolsOpen} page={page} select={select} selected={selected} /> : null}
+            {select && page ? <PageTargets tools={!!toolsOpen} page={page} select={select} selected={toolsOpen ? selected : picked} /> : null}
           </div>
         })}
       </div>

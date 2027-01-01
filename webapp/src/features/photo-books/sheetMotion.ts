@@ -99,11 +99,11 @@ export function sheetMotion(stage: HTMLElement, id: string) {
       if (before) position(source, before, slot ? fitInto(source, slot, .87) : 'translateY(-7px) scale(1.09)')
       else if (first) source.style.transform = 'translateY(-7px) scale(1.09)'
     },
-    reflow(show: () => void) {
+    reflow(show: () => void, mode: 'drag' | 'pinch' = 'drag') {
       if (!source) return
       const before = frames.map(frame => frame.getBoundingClientRect())
       neighbor = docked = undefined
-      source.dataset.lift = 'drag'
+      source.dataset.lift = mode
       source.style.removeProperty('translate')
       for (const frame of frames) frame.style.removeProperty('transform')
       show()

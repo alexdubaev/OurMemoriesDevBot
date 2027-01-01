@@ -4,21 +4,23 @@ import { flushSync } from 'react-dom'
 import { sheetMotion } from './sheetMotion'
 import { update } from './selection'
 
-export function emphasize(edits: PhotoBookEdits, frames: string[], id: string, featured: boolean, placement?: PhotoBookPlacement) {
+export function emphasize(edits: PhotoBookEdits, frames: string[], id: string, featured: boolean, placement?: PhotoBookPlacement, scale = 1) {
   let photos = edits.photos
   for (const other of frames) {
-    if (other === id) photos = update(photos, { id, featured, scale: 1, placement })
+    if (other === id) photos = update(photos, { id, featured, scale, placement })
     else if (photos?.some(p => p.id === other && p.featured)) photos = update(photos, { id: other, featured: false, placement: undefined })
   }
   return photos
 }
 
-export type Placement = { id: string; placement: PhotoBookPlacement }
-export type PhotoAction = Placement | { id: string; to: string } | { id: string; scale: number; promote: boolean }
+export type Placement = { id: string; placement: PhotoBookPlacement; scale?: number }
+export type PhotoAction = Placement | { id: string; to: string } | { id: string; scale: number }
 type Point = { x: number; y: number }
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 type Interaction = {
-  id: string; start: Point; points: Map<number, Point>; source: HTMLElement; motion: ReturnType<typeof sheetMotion>
+  id: string; start: Point; source: HTMLElement; motion: ReturnType<typeof sheetMotion>
+  expanded?: boolean; larger?: { page: PhotoBookPage; choice: Placement } | null
+  hold?: number; ready?: boolean; dragging?: boolean
   edge?: string; targets: HTMLElement[]; over?: HTMLElement; snapped?: boolean; span?: number; scale: number; action?: PhotoAction
 }
 
@@ -42,31 +44,53 @@ function edgeDrop(current: Interaction, point: Point, edits?: PhotoBookEdits) {
   return { side, action: { id: typeof placement === 'string' ? id : hero.dataset.photo!, placement } }
 }
 
+// Stretching past a full cell can grow the print on its current side.
+function largerSlot(current: Interaction, preview: (choice: Placement) => PhotoBookPage | undefined) {
+  const { source, targets, scale, id } = current
+  const paper = source.parentElement!
+  const x = (source.offsetLeft + source.offsetWidth / 2) / paper.offsetWidth - .5
+  const y = (source.offsetTop + source.offsetHeight / 2) / paper.offsetHeight - .5
+  const placement = Math.abs(x) > Math.abs(y) ? (x < 0 ? 'left' : 'right') : (y < 0 ? 'top' : 'bottom')
+  const choice: Placement = { id, placement, scale: 1 }
+  const page = preview(choice)
+  const frame = page?.frames[targets.indexOf(source)]
+  if (!page || !frame || frame.photoId !== id) return null
+  const width = frame.width * paper.offsetWidth / page.width
+  const height = frame.height * paper.offsetHeight / page.height
+  if (width * height <= 1.15 * source.offsetWidth * source.offsetHeight / (scale * scale)) return null
+  return { page, choice }
+}
+
 // Keep motion local to the sheet. Only a completed gesture enters undo history.
 export function usePhotoGesture(index: number, edits?: PhotoBookEdits, commit?: (action: PhotoAction) => void,
   preview?: (choice: Placement) => PhotoBookPage | undefined) {
   const [trial, setTrial] = useState<PhotoBookPage>()
+  const [picked, pick] = useState<string>()
+  const fingers = useRef(new Map<number, Point>())
   const active = useRef<Interaction | null>(null)
+  const releasing = useRef(false)
   const moved = useRef(false)
   const finish = useCallback((apply?: () => void, cleanup = false) => {
     const current = active.current
     if (!current) return
+    clearTimeout(current.hold)
     current.over?.removeAttribute('data-drop')
     current.source.removeAttribute('data-moving')
     active.current = null
     const update = () => {
-      if (current.edge) setTrial(undefined)
+      if (current.edge || current.expanded) setTrial(undefined)
       apply?.()
     }
     // Restore the sheet before measuring the return trip on cancel.
     current.motion.finish(() => cleanup ? update() : flushSync(update))
   }, [])
-  const clear = useCallback(() => finish(), [finish])
+  const clear = useCallback(() => { fingers.current.clear(); finish() }, [finish])
   const enabled = !!commit
   useLayoutEffect(() => {
     if (!enabled) return
+    const held = fingers.current
     window.addEventListener('blur', clear)
-    return () => { window.removeEventListener('blur', clear); finish(undefined, true) }
+    return () => { window.removeEventListener('blur', clear); held.clear(); finish(undefined, true) }
   }, [index, enabled, clear, finish])
 
   function arrange(current: Interaction, page?: PhotoBookPage, side?: string) {
@@ -77,55 +101,112 @@ export function usePhotoGesture(index: number, edits?: PhotoBookEdits, commit?: 
   function down(event: PointerEvent<HTMLDivElement>) {
     if (event.button !== 0 || !edits) return
     const point = { x: event.clientX, y: event.clientY }
+    const stage = event.currentTarget
+    const points = fingers.current
+    if (!points.size) releasing.current = false
+    points.set(event.pointerId, point)
+    if (releasing.current) return
     const current = active.current
-    if (current) {
-      if (current.points.size !== 1) { clear(); return }
-      event.currentTarget.setPointerCapture(event.pointerId)
-      current.span = Math.max(1, distance(Array.from(current.points.values())[0]!, point))
-      current.points.set(event.pointerId, point)
-      current.action = undefined
-      if (current.edge) arrange(current)
-      current.over?.removeAttribute('data-drop')
-      current.over = undefined
+    // A drag and a pinch cannot turn into one another mid-flight.
+    if (points.size > 2 || current?.dragging) { releasing.current = true; finish(); return }
+    const targets = Array.from(stage.querySelectorAll<HTMLElement>('[data-photo]'))
+    if (points.size === 2) {
+      stage.setPointerCapture(event.pointerId)
+      const first = Array.from(points.values())[0]!
+      const x = (first.x + point.x) / 2
+      const y = (first.y + point.y) / 2
+      // Even a small print can be pinched by straddling its edges.
+      const middle = targets.find(node => {
+        const rect = node.getBoundingClientRect()
+        return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
+      })
+      const source = current?.source ?? middle ?? (event.target as HTMLElement).closest<HTMLElement>('[data-photo]')
+      const id = source?.dataset.photo
+      if (!id || !source) return
+      clearTimeout(current?.hold)
+      const motion = current?.motion ?? sheetMotion(stage, id)
+      active.current = {
+        id, source, start: first, targets, motion, span: Math.max(1, distance(first, point)),
+        scale: edits.photos?.find(p => p.id === id)?.scale ?? 1,
+      }
       moved.current = true
+      pick(id)
+      source.setAttribute('data-moving', '')
+      motion.pinch('scale(1)')
       return
     }
     moved.current = false
     const source = (event.target as HTMLElement).closest<HTMLElement>('[data-photo]')
     const id = source?.dataset.photo
-    if (!id || !source) return
-    source.setPointerCapture(event.pointerId)
-    const motion = sheetMotion(event.currentTarget, id)
-    motion.lift()
-    active.current = {
-      id, source, start: point, points: new Map([[event.pointerId, point]]),
-      scale: edits.photos?.find(p => p.id === id)?.scale ?? 1,
-      targets: Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[data-photo]')),
-      motion,
+    pick(id)
+    if (!id || !source) {
+      if (event.pointerType !== 'touch') points.delete(event.pointerId)
+      return
     }
+    source.setPointerCapture(event.pointerId)
+    const next: Interaction = {
+      id, source, start: point, targets, motion: sheetMotion(stage, id),
+      scale: edits.photos?.find(p => p.id === id)?.scale ?? 1,
+    }
+    active.current = next
+    if (targets.length < 2) return
+    const lift = () => {
+      if (active.current !== next || points.size !== 1) return
+      next.ready = true
+      next.motion.lift()
+      source.setAttribute('data-moving', '')
+    }
+    if (event.pointerType === 'touch') next.hold = window.setTimeout(lift, 300)
+    else lift()
   }
 
   function move(event: PointerEvent<HTMLDivElement>) {
     const current = active.current
-    if (!current?.points.has(event.pointerId)) return
+    if (!fingers.current.has(event.pointerId)) return
     const point = { x: event.clientX, y: event.clientY }
-    current.points.set(event.pointerId, point)
-    if (!moved.current && distance(point, current.start) < 6) return
+    fingers.current.set(event.pointerId, point)
+    if (!current) return
+    if (!current.span && !current.ready) {
+      if (distance(point, current.start) > 10) {
+        clearTimeout(current.hold)
+        moved.current = true
+      }
+      return
+    }
+    if (!current.span && !current.dragging && distance(point, current.start) < 8) return
     moved.current = true
     const { source, motion, start, id, targets, span, scale } = current
     if (span) {
-      const points = Array.from(current.points.values())
-      const factor = distance(points[0]!, points[1]!) / span
-      // A slightly wider release threshold prevents jitter at the grid edge.
+      const points = Array.from(fingers.current.values())
+      const width = distance(points[0]!, points[1]!)
+      const factor = width / span
       const raw = scale * factor
+      // Snap to the current grid first. Crossing both thresholds takes a
+      // deliberate extra stretch. Reverse it before release to keep the grid.
+      const extra = width - span / scale
+      if (current.expanded) {
+        if (raw > 1.17 && extra > 14) return
+        current.expanded = false
+        motion.reflow(() => flushSync(() => setTrial(undefined)), 'pinch')
+      } else if (preview && targets.length > 1 && raw > 1.35 && extra > 32 &&
+        !edits?.photos?.some(p => p.id === id && p.featured)) {
+        if (current.larger === undefined) current.larger = largerSlot(current, preview)
+        if (current.larger) {
+          const { page, choice } = current.larger
+          current.action = choice
+          current.expanded = true
+          motion.guide(false, scale)
+          motion.reflow(() => flushSync(() => setTrial(page)), 'pinch')
+          return
+        }
+      }
       current.snapped = targets.length >= 3 && raw >= (current.snapped ? .90 : .95)
-      const next = current.snapped ? 1 : Math.max(.1, Math.min(1, Math.round(raw * 100) / 100))
-      const promote = raw > 1.12 && targets.length > 1 && !edits?.photos?.find(p => p.id === id)?.featured
-      motion.guide(current.snapped && !promote, scale)
-      current.action = next === scale && !promote ? undefined : { id, scale: next, promote }
-      motion.pinch('scale(' + (promote ? 1.12 / scale : next / scale) + ')')
+      const next = Math.abs(width - span) < 2 ? scale : current.snapped ? 1 : Math.max(.1, Math.min(1, Math.round(raw * 100) / 100))
+      motion.guide(current.snapped, scale)
+      current.action = next === scale ? undefined : { id, scale: next }
+      motion.pinch('scale(' + next / scale + ')')
     } else {
-      if (targets.length < 2) return
+      current.dragging = true
       const over = targets.find(target => {
         if (target === source) return false
         const rect = target.getBoundingClientRect()
@@ -155,13 +236,16 @@ export function usePhotoGesture(index: number, edits?: PhotoBookEdits, commit?: 
 
   function up(event: PointerEvent<HTMLDivElement>) {
     const current = active.current
-    if (!current?.points.has(event.pointerId)) return
-    if (!current.span && moved.current) move(event)
+    if (!fingers.current.has(event.pointerId)) return
+    if (current?.dragging) move(event)
+    fingers.current.delete(event.pointerId)
+    if (!current) return
+    releasing.current = true
     const action = current.action
     finish(action ? () => commit?.(action) : undefined)
   }
   function cancel(event: PointerEvent<HTMLDivElement>) {
-    if (active.current?.points.has(event.pointerId)) clear()
+    if (fingers.current.delete(event.pointerId)) { releasing.current = true; finish() }
   }
   const touch = commit ? {
     onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: cancel, onLostPointerCapture: cancel,
@@ -169,5 +253,5 @@ export function usePhotoGesture(index: number, edits?: PhotoBookEdits, commit?: 
       if (moved.current && event.detail) { event.preventDefault(); event.stopPropagation() }
     },
   } : {}
-  return { touch, trial }
+  return { touch, trial, picked }
 }
