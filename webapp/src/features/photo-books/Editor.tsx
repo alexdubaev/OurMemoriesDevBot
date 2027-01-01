@@ -106,8 +106,7 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
       if (!story?.photos.some(p => p.id === action.to) || !frames.includes(action.to)) return
       apply({ edits: swapPhotos(draft.edits, story, id, action.to) })
     } else {
-      const photos = action.promote ? emphasize(draft.edits, frames, id, true)
-        : update(draft.edits.photos, { id, scale: action.scale })
+      const photos = update(draft.edits.photos, { id, scale: action.scale })
       apply({ edits: { ...draft.edits, photos } })
     }
     if (tools) { setTarget({ type: 'photo', id }); setSection('photos') }

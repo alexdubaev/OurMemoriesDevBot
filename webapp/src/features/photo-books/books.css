@@ -230,7 +230,7 @@ html[data-cinema] .memoly-app-root .book-dialog .book-editor .book-bar > button:
 .book-toggle, .book-target { position: absolute; inset: 0; }
 .book-dialog .book-target { min-height: 0; min-width: 0; padding: 0; border: 0; background: transparent; }
 .book-target:focus-visible { outline: 2px solid var(--cinema-focus); outline-offset: 2px; }
-.book-target[aria-pressed=true] { outline: 3px solid var(--cinema-primary); outline-offset: 1px; }
+.book-target[aria-pressed=true] { outline: 2px solid var(--cinema-primary); outline-offset: 1px; }
 .book-options input[aria-label="Размер фото"] { min-height: 36px; touch-action: pan-y; }
 .book-draft { position: absolute; inset: 0; container-type: inline-size; overflow: hidden; }
 .book-draft > span { position: absolute; white-space: pre; font-weight: 400; line-height: 1.33; }
@@ -283,6 +283,10 @@ html[data-cinema] .memoly-app-root .book-dialog .book-editor .book-bar > button:
   outline: 2px solid var(--cinema-on-photo);
   box-shadow: 0 3px 7px color-mix(in srgb, var(--cinema-viewer) 35%, transparent),
     0 14px 26px color-mix(in srgb, var(--cinema-viewer) 44%, transparent);
+}
+.book-dialog .book-frame[data-lift=pinch] {
+  outline-color: var(--cinema-primary);
+  box-shadow: none;
 }
 .book-dialog .book-frame[data-lift=drag] { opacity: .92; border-radius: 4px; }
 .book-draft[data-guide]::after {
