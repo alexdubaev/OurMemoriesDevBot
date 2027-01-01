@@ -8,7 +8,7 @@ import { BookImage } from './BookImage'
 import { usePhotoGesture, type PhotoAction, type Placement, type Fold } from './photoGesture'
 import { DraftImage } from './DraftImage'
 import { DraftPage } from './DraftPage'
-import { turnPaper } from './paper'
+import { stopTurn, turnPaper } from './paper'
 import { useCorners } from './corner'
 import { Filmstrip } from './Filmstrip'
 import { useSheetTurn, leaves, previous } from './useSheetTurn'
@@ -70,7 +70,7 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
   const pair = spread && left + 1 < last
   const visible = pair ? [left, left + 1] : [left]
   const { spread: spreadRef, positions, cursor, change, cancel, failed } = useSheetTurn(carousel, left, last, turn,
-    (root, from, to) => { if (plan) turnPaper(root, plan.pages, from, to) })
+    (root, from, to) => { if (plan) turnPaper(root, plan.pages, from, to) }, stopTurn)
   const paired = carousel || (landscape && !zoom && !select)
   const before = paired ? previous(cursor, last) : Math.max(0, cursor - 1)
   const after = Math.min(last, cursor + (paired ? leaves(cursor, last).length : 1))

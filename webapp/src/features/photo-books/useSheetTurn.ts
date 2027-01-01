@@ -21,7 +21,7 @@ export function previous(index: number, last: number) {
 }
 
 export function useSheetTurn(enabled: boolean, index: number, last: number, turn: (next: number) => void,
-  animate: (root: HTMLElement, from: number, to: number) => void) {
+  animate: (root: HTMLElement, from: number, to: number) => void, stop: (root: HTMLElement) => void) {
   const spread = useRef<HTMLDivElement>(null)
   const [recent, setRecent] = useState<number[]>([])
   const [request, setRequest] = useState<{ from: number; to: number }>()
@@ -47,6 +47,8 @@ export function useSheetTurn(enabled: boolean, index: number, last: number, turn
   function change(next: number, animated = true) {
     setFailed(undefined)
     const root = spread.current
+    // A cold request also supersedes a settling corner, before its done callback.
+    if (root) stop(root)
     if (!enabled || next === index || !root || status(root, next) === 'ready') {
       show(next, animated)
       return

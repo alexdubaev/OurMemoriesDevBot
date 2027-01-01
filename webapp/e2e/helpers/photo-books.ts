@@ -457,7 +457,16 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       const url = await first.getAttribute('src')
       const waiting = page.locator('[data-sheet="4"][hidden]')
       await expect(waiting.locator('img')).toHaveCount(1)
-      await next.click()
+      // Reverse a settling corner into a cold spread. The older animation
+      // must not finish later and overwrite the pending request.
+      const box = (await page.locator('.book-spread').boundingBox())!
+      await page.mouse.move(box.x + 12, box.y + box.height - 12)
+      await page.mouse.down()
+      await page.mouse.move(box.x + box.width * .68, box.y + box.height * .45, { steps: 4 })
+      await expect(page.locator('.book-curl')).toBeVisible()
+      await page.mouse.up()
+      await next.evaluate(node => (node as HTMLButtonElement).click())
+      await expect(page.locator('.book-curl')).toHaveCount(0)
       await expect(page.locator('.book-turn [aria-busy=true]')).toBeVisible()
       await expect(first).toBeVisible()
       await expect(page.locator('.book-page .book-image[aria-busy=true]')).toHaveCount(0)
