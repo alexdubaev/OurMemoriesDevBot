@@ -29,6 +29,15 @@ export function bookFixture(params: URLSearchParams) {
     content.edits = { format: 'portrait', photos: [{ id: 'forest-4', featured: true }] }
   }
   const books = new Map<string, PhotoBookAuthor>()
+  if (params.has('turnSheets')) {
+    const chapter = content.chapters[0]!
+    const story = chapter.stories[0]!
+    chapter.stories = Array.from({ length: 6 }, (_, index) => {
+      const id = 'walk-' + index
+      return { ...story, id, text: null, photos: [1, 2].map(n => ({ id: id + '-' + n })) }
+    })
+    content.coverId = 'walk-0-1'
+  }
   if (params.has('editTargets')) {
     content.chapters[0]!.title = 'Первый месяц'
     content.chapters[0]!.stories[0]!.photos[0]!.caption = 'В шапочке'
@@ -38,6 +47,11 @@ export function bookFixture(params: URLSearchParams) {
   const base: PhotoBookAuthor = {
     id: crypto.randomUUID(), role: 'author', title: content.title, source, revision: 1, content, sharedEditionId: null,
     pages, plan: null, editions: [], lastPage: 0, job: null,
+  }
+  if (params.has('turnSheets')) {
+    base.plan = previewPlan(content, null, new Map())!
+    while (pages.length < base.plan.pages.length) pages.push(crypto.randomUUID())
+    base.pages = pages.slice(0, base.plan.pages.length)
   }
   if (params.has('symbol')) {
     content.chapters[0]!.stories[0]!.text += ' 🦄'
@@ -158,6 +172,11 @@ export function bookFixture(params: URLSearchParams) {
     },
     async raw(path: string) {
       const id = path.split('?')[0]!.split('/').at(-1)!
+      if (params.has('turnSheets') && id.startsWith('walk-')) {
+        events.push({ method: 'photo', path })
+        if (id === 'walk-1-2') await new Promise<void>(resolve => window.addEventListener('release-photos', () => resolve(), { once: true }))
+        return fetch(memolyV4ReferenceImages['park-autumn'].dataUrl)
+      }
       const file = id === pdf ? 'forest.pdf' : id === print ? 'forest.zip' :
         pages.includes(id) ? 'page-' + pages.indexOf(id) + '.jpg' :
           ids.includes(id) || id === 'forest-4' || /^other-[12]$/.test(id) ? id + '.png' : ''

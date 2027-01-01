@@ -275,6 +275,9 @@ html[data-cinema] .memoly-app-root .book-dialog .book-editor .book-bar > button:
 .book-editor .book-bar > button:first-child { transform: rotate(180deg); }
 .book-workspace { display: contents; }
 .book-editor .book-stage { touch-action: none; overflow: hidden; }
+.book-editor .book-page { animation: none; }
+.book-editor .book-page .book-image[aria-busy="true"] { background: transparent; }
+.book-editor .book-turn [aria-busy="true"] { opacity: .65; }
 .book-editor .book-turn { width: min(100%, 14rem); font-variant-numeric: tabular-nums; color: var(--cinema-muted); }
 .book-dialog .book-target[data-photo] { cursor: grab; }
 .book-dialog .book-target[data-moving] { cursor: grabbing; outline: none; z-index: 3; }

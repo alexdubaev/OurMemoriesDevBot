@@ -438,6 +438,53 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await expect(button(page, 'Осенняя прогулка')).toHaveCount(0)
     })
 
+    test('editor turns keep complete sheets through slow loading and immediate backtracking', async ({ page }) => {
+      await openFeed(page, '&turnSheets', 1)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(page, 'Осенняя прогулка').click()
+      const next = button(page, 'Следующая страница')
+      const back = button(page, 'Предыдущая страница')
+      await next.click()
+      await next.click()
+      await button(page, 'Изменить').click()
+      const first = page.locator('[data-frame="walk-0-1"] img')
+      await expect(first).toBeVisible()
+      const url = await first.getAttribute('src')
+      const waiting = page.locator('[data-sheet="3"][hidden]')
+      await expect(waiting.locator('img')).toHaveCount(1)
+      await next.click()
+      await expect(page.locator('.book-turn [aria-busy=true]')).toBeVisible()
+      await expect(first).toBeVisible()
+      await expect(page.locator('.book-page .book-image[aria-busy=true]')).toHaveCount(0)
+      await back.click()
+      await page.evaluate(() => window.dispatchEvent(new Event('release-photos')))
+      await expect(waiting.locator('img')).toHaveCount(2)
+      await expect(first).toBeVisible()
+      for (let i = 1; i <= 3; i++) {
+        await next.click()
+        await expect(page.locator(`[data-frame="walk-${i}-1"] img`)).toBeVisible()
+        await expect(page.locator('.book-frame img')).toHaveCount(2)
+      }
+      for (let i = 2; i >= 0; i--) {
+        await back.click()
+        expect(await page.locator('.book-page').getAttribute('data-sheet')).toBe(String(i + 2))
+        expect(await page.locator('.book-frame img').evaluateAll(nodes => nodes.filter(node =>
+          (node as HTMLImageElement).complete && (node as HTMLImageElement).naturalWidth).length)).toBe(2)
+      }
+      expect(await first.getAttribute('src')).toBe(url)
+      expect(await page.evaluate(() => (window as unknown as {
+        __bookEvents: { method: string; path: string }[]
+      }).__bookEvents.filter(event => event.method === 'photo' && event.path.includes('/walk-0-1?')).length)).toBe(1)
+      expect(await page.locator('[data-sheet]').count()).toBeLessThanOrEqual(5)
+      const urls = await page.locator('[data-sheet] img').evaluateAll(nodes => nodes.map(n => (n as HTMLImageElement).src))
+      await button(page, 'Назад').click()
+      await expect(button(page, 'Изменить')).toBeVisible()
+      await expect.poll(() => page.evaluate(values => values.some((window as unknown as {
+        __selectedFamilyIsBlobLive: (value: string) => boolean
+      }).__selectedFamilyIsBlobLive), urls)).toBe(false)
+    })
+
     test('a large photo fits the smaller destination before release', async ({ page }) => {
       await openFeed(page, '&fourFrames', 1)
       await button(page, 'Альбомы').click()
@@ -594,8 +641,11 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await button(page, 'Альбомы').click()
       await page.getByRole('tab', { name: 'Фотокниги' }).click()
       await button(page, 'Осенняя прогулка').click()
-      await button(page, 'Изменить').click()
+      // Enter this sheet directly so the first thumbnails are still pending
+      // when the gesture starts, even with adjacent sheets prepared in advance.
       for (let i = 0; i < 3; i++) await button(page, 'Следующая страница').click()
+      await button(page, 'Изменить').click()
+      await expect(page.locator('.book-frame .book-image[aria-busy=true]')).toHaveCount(2)
       const photo = button(page, 'Изменить фото 1')
       const second = button(page, 'Изменить фото 2')
       await expect(page.locator('.book-draft > span').first()).toHaveCSS('user-select', 'none')
