@@ -52,9 +52,6 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
     setRestored(old => new Map(old).set(id, size))
   }
   const sheet = pages?.[index]
-  // The main canvas needs movable frames. In settings show the renderer's
-  // exact typesetting as soon as the print preview is ready.
-  const interactive = !tools && sheet?.kind === 'story' && sheet.frames.length > 0
   function turnSheet(next: number) {
     turn(next)
     if (target) { setTarget(undefined); setTools(false) }
@@ -161,7 +158,7 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
     {pollFailed ? <div role="alert"><Typography as="span" variant="memoryBodyMedium">Не удалось открыть книгу </Typography><Button size="sm" variant="link" onClick={retryPoll}>Повторить</Button></div> : null}
     <div className="book-workspace" inert={!!exit}>
       {count ? <Pages book={book} edits={draft.edits} changePhoto={changePhoto} previewPlacement={previewPlacement}
-        preview={preview ?? (interactive ? book.plan : null)} measure={measure} index={index} turn={turnSheet} hidden={false} toolsOpen={tools} toggle={collapse}
+        preview={preview} measure={measure} index={index} turn={turnSheet} hidden={false} toolsOpen={tools} toggle={collapse}
         selected={target?.type === 'photo' || target?.type === 'swap' ? target.id : undefined} select={select} unavailable={unavailable} /> :
         <div className="book-wait" role="status"><Typography as="span" variant="memoryBodyMedium">{book.job?.state === 'failed' ? 'Проверьте правки' : 'Собираем книгу…'}</Typography></div>}
       {tools ? <div className="book-modes">
