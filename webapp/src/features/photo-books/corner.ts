@@ -24,8 +24,9 @@ export function useCorners(root: RefObject<HTMLDivElement | null>, pages: PhotoB
     }
   }, [enabled, root])
 
-  const layout = pages?.slice(index, index + 2).map(p => p.frames.map(f =>
-    [f.photoId, f.x, f.y, f.width, f.height].join(':')).join('|')).join('/')
+  // Server font metrics and rounding can shift the same composition slightly.
+  const layout = JSON.stringify(pages?.slice(index, index + 2).map(p =>
+    [p.number, p.width, p.height, p.template, p.frames.map(f => f.photoId)]))
   // Keep the composed spread on top only until its new frame elements have
   // decoded. It is an in-place transition, never a source for another page.
   useLayoutEffect(() => {
