@@ -4,14 +4,16 @@ import { Button } from '@/components/ui/button'
 import { useLibrary } from './scope'
 
 // A rendered page has its own access check. Discard its bytes on unmount or a change of identity.
-export function BookImage({ path, alt = '', onUnavailable, lazy = false, onSize }: {
+export function BookImage({ path, alt = '', onUnavailable, lazy = false, onSize, onFailure }: {
   path: string; alt?: string; lazy?: boolean; onUnavailable?: () => void
+  onFailure?: () => void
   onSize?: (size: { width: number; height: number }) => void
 }) {
   const { api } = useLibrary()
   const ref = useRef<HTMLSpanElement>(null)
   const [image, setImage] = useState<{ path: string; url: string }>()
   const [retry, setRetry] = useState(0)
+  const failed = useEffectEvent(() => onFailure?.())
   const unavailable = useEffectEvent(() => onUnavailable?.())
   useEffect(() => {
     const controller = new AbortController()
@@ -26,6 +28,7 @@ export function BookImage({ path, alt = '', onUnavailable, lazy = false, onSize 
         if (controller.signal.aborted) return
         setImage({ path, url: '' })
         if (reason instanceof ApiRequestError && [401, 403, 404, 409].includes(reason.status)) unavailable()
+        else failed()
       }
     }
     const observer = lazy && typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(entries => {
@@ -37,7 +40,7 @@ export function BookImage({ path, alt = '', onUnavailable, lazy = false, onSize 
   }, [api, lazy, path, retry])
   const src = image?.path === path ? image.url : undefined
   return <span className="book-image" ref={ref} aria-busy={src === undefined}>
-    {src ? <img alt={alt} draggable="false" src={src} onLoad={event => {
+    {src ? <img alt={alt} draggable="false" src={src} onError={onFailure} onLoad={event => {
       const { naturalWidth: width, naturalHeight: height } = event.currentTarget
       if (width && height) onSize?.({ width, height })
     }} /> : src === '' && alt ?

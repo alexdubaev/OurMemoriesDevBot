@@ -20,6 +20,41 @@ export function previous(index: number, last: number) {
   return page >= 2 && page < last ? page - page % 2 : page
 }
 
+// Prepare the whole short book before revealing it.
+// Do not restart the opening screen on autosave or while returning from tools.
+export function useOpening(spread: React.RefObject<HTMLElement | null>, enabled: boolean) {
+  const [opening, setOpening] = useState(enabled)
+  const [ready, setReady] = useState(0)
+  const [incomplete, setIncomplete] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const waiting = enabled && opening
+  useLayoutEffect(() => {
+    const node = spread.current
+    if (!node || !waiting) return
+    const inspect = () => {
+      const states = Array.from(node.querySelectorAll('[data-sheet]'), sheetState)
+      const done = states.filter(s => s === 'ready').length
+      setReady(done)
+      if (done === states.length) setOpening(false)
+      if (states.includes('failed')) setIncomplete(true)
+    }
+    const observer = new MutationObserver(inspect)
+    observer.observe(node, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy'] })
+    node.addEventListener('load', inspect, true)
+    node.addEventListener('error', inspect, true)
+    const timeout = window.setTimeout(() => setIncomplete(true), 20000)
+    inspect()
+    return () => {
+      observer.disconnect()
+      node.removeEventListener('load', inspect, true)
+      node.removeEventListener('error', inspect, true)
+      clearTimeout(timeout)
+    }
+  }, [waiting, attempt, spread])
+  return { waiting, ready, incomplete, attempt,
+    retry: () => { setIncomplete(false); setAttempt(n => n + 1) } }
+}
+
 export function useSheetTurn(enabled: boolean, index: number, last: number, turn: (next: number) => void,
   animate: (root: HTMLElement, from: number, to: number) => void, stop: (root: HTMLElement) => void) {
   const spread = useRef<HTMLDivElement>(null)
@@ -30,8 +65,14 @@ export function useSheetTurn(enabled: boolean, index: number, last: number, turn
   if (request && pending === undefined) setRequest(undefined)
   if (failed !== undefined && (!enabled || failed > last || failed === index)) setFailed(undefined)
   const cursor = pending ?? index
-  const positions = [...new Set([index, cursor, cursor + leaves(cursor, last).length, previous(cursor, last), ...recent])]
+  const windowPages = [...new Set([index, cursor, cursor + leaves(cursor, last).length, previous(cursor, last), ...recent])]
     .filter(n => n >= 0 && n <= last && n !== failed).slice(0, 4).flatMap(n => leaves(n, last))
+  // Keep short books mounted from opening to close. Larger volumes use a
+  // bounded neighbourhood, with the current and requested sheets first.
+  const positions = enabled && last <= 8
+    ? [...windowPages, ...Array.from({ length: last + 1 }, (_, n) => n).filter(n =>
+      failed === undefined || !leaves(failed, last).includes(n))]
+    : windowPages
   function status(root: Element, next: number) {
     const states = leaves(next, last).map(n => sheetState(root.querySelector('[data-sheet="' + n + '"]')))
     return states.includes('failed') ? 'failed' : states.includes('loading') ? 'loading' : 'ready'
@@ -53,8 +94,7 @@ export function useSheetTurn(enabled: boolean, index: number, last: number, turn
       show(next, animated)
       return
     }
-    // A cold turn leaves the current sheet and its counter together. Another
-    // arrow press can skip ahead or cancel without waiting for a slow response.
+    // A slow turn keeps the current sheet and its counter together.
     setRequest({ from: index, to: next })
   }
 

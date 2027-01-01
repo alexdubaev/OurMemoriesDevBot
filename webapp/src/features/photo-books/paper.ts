@@ -69,20 +69,19 @@ export function turnPaper(root: HTMLElement, pages: PhotoBookPage[], from: numbe
   corner?: { top: boolean; done: (animate: boolean) => void }) {
   stopTurn(root)
   const last = pages.length - 1
-  const current = leaves(from, last)
   const next = leaves(to, last)
   const right = to > from
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   if (reduced && !corner) return
   const rect = root.getBoundingClientRect()
-  const w = Math.min(512, Math.ceil(root.clientWidth * Math.min(devicePixelRatio, 2) / current.length))
+  const w = Math.min(512, Math.ceil(root.clientWidth * Math.min(devicePixelRatio, 2) / 2))
   if (!w || !rect.height) return
   const top = corner?.top ?? false
   let point = { x: 0, y: 0 }
   function track(clientX: number, clientY: number) {
-    const x = (right ? rect.right - clientX : clientX - rect.left) * current.length / rect.width
+    const x = (right ? rect.right - clientX : clientX - rect.left) * 2 / rect.width
     const y = (top ? clientY - rect.top : rect.bottom - clientY) / rect.height
-    const reach = Math.max(1, Math.hypot(x - 1, y * rect.height * current.length / rect.width))
+    const reach = Math.max(1, Math.hypot(x - 1, y * rect.height * 2 / rect.width))
     point = { x: 1 + (x - 1) / reach, y: Math.max(0, Math.min(1, y / reach)) }
   }
   const commitDrag = () => point.x > .42 || point.y > .47
@@ -100,16 +99,26 @@ export function turnPaper(root: HTMLElement, pages: PhotoBookPage[], from: numbe
       },
     }
   }
-  const front = texture(root, pages[right ? current.at(-1)! : from]!, w)
+  // Every studio view occupies two fixed slots. The facing endpaper is a
+  // visual surface only and never acquires a page number or a print target.
+  function side(index: number, rightSide: boolean) {
+    const pair = leaves(index, last)
+    if (pair.length === 2 || rightSide === (index <= 1)) {
+      return texture(root, pages[rightSide ? pair.at(-1)! : index]!, w)
+    }
+    const page = pages[index]!
+    return texture(root, { ...page, frames: [], lines: [] }, w, true)
+  }
+  const front = side(from, right)
   if (!front) return
-  const reverse = texture(root, pages[right ? to : next.at(-1)!]!, w)
-  const underneath = next.length === 2 ? texture(root, pages[right ? next[1]! : to]!, w) : undefined
-  const fixed = current.length === 2 ? texture(root, pages[right ? from : current[1]!]!, w) : undefined
+  const reverse = side(to, !right)
+  const underneath = side(to, right)
+  const fixed = side(from, !right)
   const h = front.height
   const canvas = document.createElement('canvas')
   canvas.className = 'book-curl'
   canvas.ariaHidden = 'true'
-  canvas.width = current.length * w
+  canvas.width = 2 * w
   canvas.height = h
   const ctx = canvas.getContext('2d')
   let frame = 0
@@ -122,7 +131,7 @@ export function turnPaper(root: HTMLElement, pages: PhotoBookPage[], from: numbe
     canvas.remove()
     ;[canvas, front, reverse, underneath, fixed].forEach(release)
   }
-  if (!ctx || !reverse || (next.length === 2 && !underneath) || (current.length === 2 && !fixed)) { dispose(); return }
+  if (!ctx || !reverse || !underneath || !fixed) { dispose(); return }
   turns.set(root, dispose)
   root.appendChild(canvas)
   const origin = right ? canvas.width : 0
@@ -140,8 +149,8 @@ export function turnPaper(root: HTMLElement, pages: PhotoBookPage[], from: numbe
       else { ctx.fillStyle = pages[to]!.background; ctx.fillRect(0, 0, w, h) }
       ctx.restore()
     }
-    image(underneath ?? reverse, 0)
-    if (fixed) image(fixed, w)
+    image(underneath, 0)
+    image(fixed, w)
     const d = Math.max(.001, Math.hypot(x, y))
     const a = Math.atan2(y, x)
     const radius = Math.max(w, h) * 3
@@ -162,7 +171,7 @@ export function turnPaper(root: HTMLElement, pages: PhotoBookPage[], from: numbe
     if (shade < .2) {
       // At full extension the shadow vanishes, but the reverse still covers
       // the old stationary page until the editor takes over.
-      if (x > w && fixed) image(reverse, w)
+      if (x > w) image(reverse, w)
       return
     }
     ctx.save()

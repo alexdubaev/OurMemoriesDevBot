@@ -368,6 +368,18 @@ html[data-cinema] .memoly-app-root .book-dialog .book-trim button[aria-pressed=t
 }
 .book-leaf-icon { display: none; }
 .book-editor[data-studio-open=true] .book-spread { transform: perspective(1600px) rotateX(7deg); }
+.book-spread[data-preparing] { visibility: hidden; }
+.book-preparing {
+  position: absolute;
+  inset: 45% 0 auto;
+  display: grid;
+  justify-items: center;
+  color: var(--cinema-muted);
+}
+.book-endpaper { flex: 1; min-width: 0; background: var(--paper); }
+@media (orientation: portrait) {
+  .book-editor[data-studio-open=true] :is(.book-fold-space, .book-fold-tools) { flex: none; height: 44px; }
+}
 .book-editor[data-studio-open=true] .book-fold-tools { font-size: .8125rem; min-height: 42px; }
 .book-editor[data-studio-open=true] .book-fold-tools > span { font-size: inherit; }
 .book-editor[data-studio-open=true] .book-turn { width: min(100%, 12rem); }
