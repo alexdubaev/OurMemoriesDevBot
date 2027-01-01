@@ -118,10 +118,12 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
           const interactive = carousel && page?.kind === 'story' && page.frames.length > 0
           const label = position === 0 ? book.title : `Страница ${position}`
           const text = book.role === 'reader' ? book.pageText[position] : page?.lines.map(line => line.text).join('\n')
+          // A printed cover title can wrap across several lines.
+          const sameTitle = label.replace(/\s+/gu, ' ').trim() === text?.replace(/\s+/gu, ' ').trim()
           return <div key={position} data-sheet={position} hidden={!active} className={active ? 'book-page' : undefined} style={{ aspectRatio: ratio }}>
             {(preview || interactive) && page && book.role === 'author' ?
               <DraftPage active={active} book={book} page={active && trial ? trial : page} unavailable={unavailable} measure={measure} /> :
-              <Image path={artifact(book.id, book.pages[position]!)} alt={text && label !== text ? label + '. ' + text : label} onUnavailable={unavailable}
+              <Image path={artifact(book.id, book.pages[position]!)} alt={text && !sameTitle ? label + '. ' + text : label} onUnavailable={unavailable}
                 onSize={trim ? undefined : size => setReaderRatio(size.width / size.height)} />}
             {active && select && page ? <PageTargets tools={!!toolsOpen} page={page} select={select} selected={toolsOpen ? selected : picked} /> : null}
           </div>
