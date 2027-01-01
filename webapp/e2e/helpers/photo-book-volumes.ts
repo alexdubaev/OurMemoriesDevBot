@@ -23,6 +23,7 @@ export function registerVolumeRegression() {
     await expect(page.getByText('Том 2 · 1 фото')).toBeVisible()
     expect(await posts()).toHaveLength(2)
     await button('Собрать книги').click()
+    await button('PDF для печати').click()
     await expect(button('Скачать PDF')).toBeVisible()
     const requests = await posts()
     expect(requests.map(body => body?.selectedIds)).toEqual([['forest-1', 'forest-2'], ['forest-3'], ['forest-3']])

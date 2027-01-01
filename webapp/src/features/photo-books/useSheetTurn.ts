@@ -1,7 +1,7 @@
 import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 
 // Only the first image in each frame is painted during a draft revision change.
-function state(sheet: Element | null) {
+export function sheetState(sheet: Element | null) {
   if (!sheet) return 'loading'
   for (const slot of sheet.querySelectorAll('.book-image:first-child')) {
     if (slot.getAttribute('aria-busy') === 'true') return 'loading'
@@ -21,7 +21,7 @@ export function previous(index: number, last: number) {
 }
 
 export function useSheetTurn(enabled: boolean, index: number, last: number, turn: (next: number) => void,
-  animate: (root: HTMLElement, from: number, to: number) => void) {
+  animate: (root: HTMLElement, from: number, to: number) => void, stop: (root: HTMLElement) => void) {
   const spread = useRef<HTMLDivElement>(null)
   const [recent, setRecent] = useState<number[]>([])
   const [request, setRequest] = useState<{ from: number; to: number }>()
@@ -33,22 +33,24 @@ export function useSheetTurn(enabled: boolean, index: number, last: number, turn
   const positions = [...new Set([index, cursor, cursor + leaves(cursor, last).length, previous(cursor, last), ...recent])]
     .filter(n => n >= 0 && n <= last && n !== failed).slice(0, 4).flatMap(n => leaves(n, last))
   function status(root: Element, next: number) {
-    const states = leaves(next, last).map(n => state(root.querySelector('[data-sheet="' + n + '"]')))
+    const states = leaves(next, last).map(n => sheetState(root.querySelector('[data-sheet="' + n + '"]')))
     return states.includes('failed') ? 'failed' : states.includes('loading') ? 'loading' : 'ready'
   }
 
-  function show(next: number) {
+  function show(next: number, animated = true) {
     setRequest(undefined)
     if (next === index) return
     if (enabled) setRecent(old => [index, ...old.filter(n => n !== index && n !== next)].slice(0, 3))
-    if (enabled && spread.current) animate(spread.current, index, next)
+    if (enabled && animated && spread.current) animate(spread.current, index, next)
     turn(next)
   }
-  function change(next: number) {
+  function change(next: number, animated = true) {
     setFailed(undefined)
     const root = spread.current
+    // A cold request also supersedes a settling corner, before its done callback.
+    if (root) stop(root)
     if (!enabled || next === index || !root || status(root, next) === 'ready') {
-      show(next)
+      show(next, animated)
       return
     }
     // A cold turn leaves the current sheet and its counter together. Another

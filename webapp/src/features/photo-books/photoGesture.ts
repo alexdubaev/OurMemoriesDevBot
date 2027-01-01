@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 import type { PhotoBookEdits, PhotoBookPage, PhotoBookPlacement } from '@web-app-demo/contracts'
 import { flushSync } from 'react-dom'
-import { previewPaper } from './paper'
+import { clearProof, previewPaper } from './paper'
 import { sheetMotion } from './sheetMotion'
 import { update } from './selection'
 
@@ -85,7 +85,7 @@ export function usePhotoGesture(index: number, edits?: PhotoBookEdits, commit?: 
     clearTimeout(current.hold)
     clearTimeout(current.dwell)
     current.spread?.removeAttribute('data-fold')
-    current.spread?.querySelector('.book-fold-proof')?.remove()
+    clearProof(current.spread)
     current.over?.removeAttribute('data-drop')
     current.source.removeAttribute('data-moving')
     active.current = null
@@ -255,7 +255,7 @@ export function usePhotoGesture(index: number, edits?: PhotoBookEdits, commit?: 
         clearTimeout(current.dwell)
         current.dwell = undefined
         spread.removeAttribute('data-fold')
-        spread.querySelector('.book-fold-proof')?.remove()
+        clearProof(spread)
         if (source.hasAttribute('data-wide') && inside && point.x >= rect.left && point.x <= rect.right) {
           current.action = { id, mode: 'page', side: point.x < fold ? 'left' : 'right' }
           motion.drag(point.x - start.x, point.y - start.y)

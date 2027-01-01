@@ -337,8 +337,7 @@ html[data-cinema] .memoly-app-root .book-dialog .book-trim button[aria-pressed=t
 .book-spread[data-pair=true] [data-side=right] .book-target[data-wide][aria-pressed=true]:not([data-moving]) { border-left: 0; }
 .book-page:has([data-lift]) { z-index: 3; }
 .book-draft:has([data-lift=drag]):not([data-guide]) { overflow: visible; }
-.book-curl { position: absolute; inset: -50% 0; width: 100%; height: 200%; pointer-events: none; z-index: 5; }
-.book-curl.book-cover-turn { inset: 0; height: 100%; width: auto; margin: auto; transform-origin: left center; }
+.book-curl { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
 .book-fold-proof { position: absolute; inset: 0; z-index: 5; display: flex; pointer-events: none; }
 .book-fold-proof canvas { width: 50%; height: 100%; }
 .book-spread[data-pair=false] .book-fold-proof { top: 25%; bottom: 25%; box-shadow: 0 0 0 100vmax var(--cinema-viewer); }

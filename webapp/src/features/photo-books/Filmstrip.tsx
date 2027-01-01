@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import type { PhotoBookPage } from '@web-app-demo/contracts'
-import { texture } from './paper'
+import { release, texture } from './paper'
 import { leaves } from './useSheetTurn'
 
 export function Filmstrip({ root, pages, positions, index, change }: {
@@ -19,6 +19,7 @@ export function Filmstrip({ root, pages, positions, index, change }: {
         const context = canvas.getContext('2d')
         context?.clearRect(0, 0, canvas.width, canvas.height)
         if (thumb) context?.drawImage(thumb, 0, 0)
+        release(thumb)
       }
     }
     draw()

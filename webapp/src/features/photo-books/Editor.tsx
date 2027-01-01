@@ -24,7 +24,7 @@ const sections = { photos: 'Фото', theme: 'Оформление', captions: 
 export function Editor({ initial, back, done, unavailable, startPage, initialTarget }: {
   initialTarget?: Target
   initial: PhotoBookAuthor; back: RefCallback<() => void>; unavailable: () => void; startPage: number
-  done: (value: PhotoBookAuthor, page: number, destination: 'check' | 'reader' | 'print') => void
+  done: (value: PhotoBookAuthor, page: number, destination: 'reader' | 'check' | 'print' | 'proof' | 'menu') => void
 }) {
   const [section, setSection] = useState<Section>(initialTarget?.type === 'cover' ? 'theme' : initialTarget?.type === 'comments' ? 'captions' : 'photos')
   const [target, setTarget] = useState<Target | undefined>(initialTarget)
@@ -32,7 +32,7 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
   const { book, draft, changed, discard, apply, undo, redo, save, failed, dirty, saving, conflict, resolve, pollFailed, retryPoll } = useDraft(initial, currentPage, unavailable)
   const [overview, setOverview] = useState(false)
   const [tools, setTools] = useState(!!initialTarget)
-  const [exit, setExit] = useState<'reader' | 'check' | 'print'>()
+  const [exit, setExit] = useState<'reader' | 'check' | 'print' | 'proof' | 'menu'>()
   const [confirm, setConfirm] = useState(false)
   const [compare, setCompare] = useState(false)
   const actions = useRef<HTMLDivElement>(null)
@@ -75,7 +75,7 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
   }
   function collapse() { setOverview(false); setTools(false); setTarget(undefined) }
   const warnings = preview?.warnings ?? book.warnings ?? book.plan?.warnings ?? []
-  function finish(destination: 'check' | 'reader' | 'print' = 'reader') {
+  function finish(destination: 'reader' | 'check' | 'print' | 'proof' | 'menu' = 'reader') {
     if (conflict) { setCompare(true); return }
     if (failed) void save()
     setExit(destination)
@@ -87,7 +87,7 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
     const timer = setTimeout(() => {
       if (failed || conflict) setExit(undefined)
       else if (dirty) void save()
-      else if (exit === 'print' && !book.pages.length) {
+      else if ((exit === 'print' || exit === 'proof' || exit === 'menu') && !book.pages.length) {
         if (pollFailed || !book.job || !['queued', 'running'].includes(book.job.state)) setExit(undefined)
       } else done(book, index, exit)
     }, 0)
@@ -243,6 +243,10 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
             'На этой странице лучше поместится другая композиция' : 'При печати фото может получиться размытым'}</Typography>
           {w.photoId && !target ? <Button variant="link" onClick={() => select({ type: 'photo', id: w.photoId })}>Изменить фото</Button> : null}
         </div>)}
+        <div className="book-row">
+          <Button size="sm" variant="ghost" onClick={() => finish('proof')}>Просмотр</Button>
+          <Button size="sm" variant="ghost" onClick={() => finish('menu')}>Меню книги</Button>
+        </div>
         <EditControls panorama={sheet?.template.startsWith('panorama-') ? sheet.frames[0]?.photoId : undefined}
           compact={id => changePhoto({ id, mode: 'page', side: index % 2 ? 'right' : 'left' })} book={book} draft={draft} frames={sheet?.frames.map(f => f.photoId) ?? []} apply={next => {
           if (section === 'theme') {

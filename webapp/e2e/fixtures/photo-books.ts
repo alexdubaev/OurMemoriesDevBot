@@ -191,7 +191,8 @@ export function bookFixture(params: URLSearchParams) {
       const file = id === pdf ? 'forest.pdf' : id === print ? 'forest.zip' :
         pages.includes(id) ? 'page-' + pages.indexOf(id) + '.jpg' :
           ids.includes(id) || id === 'forest-4' || /^other-[12]$/.test(id) ? id + '.png' : ''
-      if (params.has('holdPhotos') && path.includes('/photos/') && !path.endsWith('?revision=1')) {
+      if (path.includes('/photos/') && ((params.has('holdPhotos') && !path.endsWith('?revision=1')) ||
+        (params.has('holdFold') && document.querySelector('.book-page [data-wide]')))) {
         Object.assign(window, { heldRevision: Number(path.split('?revision=')[1]) })
         await new Promise<void>(resolve => window.addEventListener('release-photos', () => resolve(), { once: true }))
       }

@@ -8,7 +8,8 @@ import { BookImage } from './BookImage'
 import { usePhotoGesture, type PhotoAction, type Placement, type Fold } from './photoGesture'
 import { DraftImage } from './DraftImage'
 import { DraftPage } from './DraftPage'
-import { turnPaper } from './paper'
+import { stopTurn, turnPaper } from './paper'
+import { useCorners } from './corner'
 import { Filmstrip } from './Filmstrip'
 import { useSheetTurn, leaves, previous } from './useSheetTurn'
 import { coordinates, type Size } from './preview'
@@ -53,7 +54,6 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
   toggle: () => void; select?: (value: Target) => void; unavailable: () => void
   preview?: PhotoBookPlan | null; measure?: (id: string, size: Size) => void
 }) {
-  const { touch, trial, picked, dragging } = usePhotoGesture(index, edits, changePhoto, previewPlacement, previewFold)
   const Image = select ? DraftImage : BookImage
   const [zoom, setZoom] = useState(false)
   const [readerRatio, setReaderRatio] = useState(1)
@@ -70,10 +70,12 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
   const pair = spread && left + 1 < last
   const visible = pair ? [left, left + 1] : [left]
   const { spread: spreadRef, positions, cursor, change, cancel, failed } = useSheetTurn(carousel, left, last, turn,
-    (root, from, to) => { if (plan) turnPaper(root, plan.pages, from, to) })
+    (root, from, to) => { if (plan) turnPaper(root, plan.pages, from, to) }, stopTurn)
   const paired = carousel || (landscape && !zoom && !select)
   const before = paired ? previous(cursor, last) : Math.max(0, cursor - 1)
   const after = Math.min(last, cursor + (paired ? leaves(cursor, last).length : 1))
+  const corners = useCorners(spreadRef, carousel ? plan?.pages : undefined, left, before, after, change, changePhoto, previewFold)
+  const { touch, trial, picked, dragging } = usePhotoGesture(index, edits, corners.apply, previewPlacement, previewFold)
   const chosen = visible.map(n => plan?.pages[n]).find(page => page?.kind === 'story' && page.frames.some(f => f.photoId === picked))
   const wide = chosen?.template.startsWith('panorama-') && chosen.frames[0]?.photoId === picked
   const counter = useRef<number | undefined>(undefined)
@@ -101,14 +103,15 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
     return () => document.removeEventListener('keydown', key)
   })
   return <>
-    <div className="book-stage" {...touch} data-zoom={zoom} data-spread={pair} onPointerDownCapture={event => { cancel(); event.currentTarget.querySelector('.book-curl')?.remove() }}
+    <div className="book-stage" {...touch} data-zoom={zoom} data-spread={pair} {...corners.handlers}
+      onPointerDownCapture={event => { cancel(); corners.handlers.onPointerDownCapture(event) }}
       onContextMenu={event => event.preventDefault()}
       onClick={event => { if (select && !(event.target as HTMLElement).closest('button')) toggle() }}
       onTouchStart={event => {
         const finger = event.touches[0]!
-        gesture.current = !zoom && event.touches.length === 1 ? { x: finger.clientX, y: finger.clientY } : null
+        gesture.current = !corners.held() && !zoom && event.touches.length === 1 ? { x: finger.clientX, y: finger.clientY } : null
       }}
-      onTouchMove={event => { if (event.touches.length > 1 || dragging()) gesture.current = null }}
+      onTouchMove={event => { if (event.touches.length > 1 || dragging() || corners.held()) gesture.current = null }}
       onTouchCancel={() => { gesture.current = null }}
       onTouchEnd={event => {
         const start = gesture.current
@@ -144,7 +147,7 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
         {chosen && picked ? wide ? (['left', 'right'] as const).map(side =>
           <Button key={side} variant="ghost" size="sm" data-leaf={side} aria-label={side === 'left' ? 'На левую' : 'На правую'} onClick={() => changePhoto?.({ id: picked, mode: 'page', side })}>
             <span className="book-leaf-icon" aria-hidden /><Typography as="span" variant="memoryBodyMedium">{side === 'left' ? 'На левую' : 'На правую'}</Typography>
-          </Button>) : <Button variant="ghost" size="sm" data-leaf="both" aria-label="На разворот" onClick={() => changePhoto?.({
+          </Button>) : <Button variant="ghost" size="sm" data-leaf="both" aria-label="На разворот" onClick={() => corners.apply?.({
             id: picked, mode: 'wide', side: chosen.number === left ? 'left' : 'right',
           })}><span className="book-leaf-icon" aria-hidden /><Typography as="span" variant="memoryBodyMedium">На разворот</Typography></Button> :
           <Typography as="span" variant="memoryBodyMedium">Удерживайте фото у сгиба для панорамы</Typography>}
