@@ -1,8 +1,8 @@
 // Move the existing photo nodes, including when a swap changes the layout.
 // The transparent hit targets stay anchored to the sheet during the gesture.
-export function sheetMotion(stage: HTMLElement, id: string) {
+export function sheetMotion(stage: HTMLElement, id: string, target: HTMLElement) {
   const frames = Array.from(stage.querySelectorAll<HTMLElement>('[data-frame]'))
-  const source = frames.find(node => node.dataset.frame === id)
+  const source = frames.find(node => node.dataset.frame === id && target.parentElement?.contains(node))
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   let neighbor: HTMLElement | undefined
   let docked: HTMLElement | undefined
@@ -26,7 +26,7 @@ export function sheetMotion(stage: HTMLElement, id: string) {
     })
   }
   function fitInto(frame: HTMLElement, slot: HTMLElement, inset = 1) {
-    const x = slot.offsetLeft - frame.offsetLeft + (slot.offsetWidth - frame.offsetWidth) / 2
+    const x = (slot.closest<HTMLElement>('[data-sheet]')!.offsetLeft - frame.closest<HTMLElement>('[data-sheet]')!.offsetLeft) + slot.offsetLeft - frame.offsetLeft + (slot.offsetWidth - frame.offsetWidth) / 2
     const y = slot.offsetTop - frame.offsetTop + (slot.offsetHeight - frame.offsetHeight) / 2
     const scale = inset * Math.min(slot.offsetWidth / frame.offsetWidth, slot.offsetHeight / frame.offsetHeight)
     return 'translate(' + x + 'px,' + y + 'px) scale(' + scale + ')'
@@ -51,7 +51,7 @@ export function sheetMotion(stage: HTMLElement, id: string) {
     const height = source.offsetHeight / scale
     const left = source.offsetLeft + (source.offsetWidth - width) / 2
     const top = source.offsetTop + (source.offsetHeight - height) / 2
-    const neighbors = frames.filter(f => f !== source)
+    const neighbors = frames.filter(f => f !== source && f.parentElement === paper)
     const x = Math.min(...neighbors.map(f => f.offsetLeft))
     const y = Math.min(...neighbors.map(f => f.offsetTop))
     const right = Math.max(...neighbors.map(f => f.offsetLeft + f.offsetWidth))

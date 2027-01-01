@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { photoBookSelectionSchema } from '@web-app-demo/contracts'
-import { affectedPages, retainedEdits } from '../src/features/photo-books/selection'
+import { affectedPages, retainedEdits, reanchor } from '../src/features/photo-books/selection'
 
 const selection = photoBookSelectionSchema.parse({
   selectionId: '606492a3-2978-429e-8ee2-c04983cbcae9', timezone: 'UTC', expiresAt: '2027-01-01T00:00:00Z',
@@ -9,6 +9,18 @@ const selection = photoBookSelectionSchema.parse({
   chapters: [{ id: 'one', stories: [
     { id: 'forest', photos: [{ id: 'a' }, { id: 'b' }] }, { id: 'walk', photos: [{ id: 'c' }] },
   ] }],
+})
+
+test('move, replacement and removal keep the hero and never consume the next group', () => {
+  const spread = { mode: 'wide' as const, side: 'left' as const, count: 3, focus: 1 }
+  const photos = [{ id: 'a', spread }, { id: 'd', spread: { ...spread, count: 1, focus: 0 } }]
+  const before = ['a', 'b', 'c', 'd']
+  const recipe = (order: string[], replace = false) => reanchor(photos, before, order, replace)
+    ?.filter(p => p.spread).sort((a, b) => a.id.localeCompare(b.id))
+  expect(recipe(['b', 'a', 'c', 'd'])).toEqual([{ id: 'b', spread: { ...spread, focus: 0 } }, photos[1]])
+  expect(recipe(['b', 'c', 'd'])).toEqual([{ id: 'b', spread: { ...spread, count: 2, focus: 0 } }, photos[1]])
+  expect(recipe(['a', 'c', 'd'])).toEqual([photos[1]])
+  expect(recipe(['c', 'b', 'a', 'd'], true)).toEqual([{ id: 'c', spread }, photos[1]])
 })
 
 test('a volume keeps its own edits and explicitly reselected photos become visible', () => {

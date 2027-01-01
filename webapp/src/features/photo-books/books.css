@@ -276,6 +276,108 @@ html[data-cinema] .memoly-app-root .book-dialog .book-editor .book-bar > button:
 .book-workspace { display: contents; }
 .book-editor .book-stage { touch-action: none; overflow: hidden; }
 .book-editor .book-page { animation: none; }
+.book-trim, .book-fold-tools, .book-film {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  gap: 6px;
+  color: var(--cinema-muted);
+}
+.book-trim { margin-top: 8px; }
+html[data-cinema] .memoly-app-root .book-dialog .book-trim button[aria-pressed=true] {
+  outline: 1px solid var(--cinema-primary);
+  background: color-mix(in srgb, var(--cinema-primary) 12%, transparent);
+}
+.book-trim [data-format] { border: 1.5px solid currentColor; width: 14px; height: 14px; border-radius: 2px; }
+.book-trim [data-format=portrait] { width: 11px; }
+.book-trim [data-format=landscape] { height: 11px; }
+.book-film { max-width: 100%; padding: 8px 4px; gap: 10px; }
+.book-dialog .book-film button {
+  display: flex;
+  padding: 0;
+  min-width: 0;
+  min-height: 0;
+  border: none;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--cinema-surface);
+  opacity: .7;
+}
+.book-film button[aria-current=true] { outline: 2px solid var(--cinema-primary); outline-offset: 3px; opacity: 1; }
+.book-film canvas { height: min(9vw, 46px); width: auto; min-width: 0; }
+.book-spread[data-studio=true] {
+  position: relative;
+  transform: perspective(1200px) rotateX(9deg);
+  --paper: var(--cinema-on-photo);
+  --ink: var(--cinema-viewer);
+  box-shadow: 0 1px color-mix(in srgb, var(--paper) 72%, var(--ink)), 0 2px var(--paper),
+    0 3px color-mix(in srgb, var(--paper) 60%, var(--ink)), 0 4px var(--paper),
+    0 6px 0 1px color-mix(in srgb, var(--ink) 85%, var(--paper)),
+    0 20px 30px -8px color-mix(in srgb, var(--ink) 60%, transparent);
+}
+.book-spread[data-studio=true] .book-page::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ink) 26%, transparent),
+    color-mix(in srgb, var(--paper) 13%, transparent) 2%, color-mix(in srgb, var(--ink) 5%, transparent) 4%, transparent 9%);
+}
+.book-spread[data-studio=true][data-pair=true] .book-page::after {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ink) 41%, transparent),
+    color-mix(in srgb, var(--ink) 19%, transparent) 2%, color-mix(in srgb, var(--ink) 6%, transparent) 7%, transparent 14%);
+}
+.book-spread[data-pair=true] .book-page[data-side=left]::after { transform: scaleX(-1); }
+.book-spread[data-pair=true] .book-target[data-wide][aria-pressed=true]:not([data-moving]) {
+  outline: none;
+  border: 2px solid var(--cinema-primary);
+}
+.book-spread[data-pair=true] [data-side=left] .book-target[data-wide][aria-pressed=true]:not([data-moving]) { border-right: 0; }
+.book-spread[data-pair=true] [data-side=right] .book-target[data-wide][aria-pressed=true]:not([data-moving]) { border-left: 0; }
+.book-page:has([data-lift]) { z-index: 3; }
+.book-draft:has([data-lift=drag]):not([data-guide]) { overflow: visible; }
+.book-curl { position: absolute; inset: -50% 0; width: 100%; height: 200%; pointer-events: none; z-index: 5; }
+.book-curl.book-cover-turn { inset: 0; height: 100%; width: auto; margin: auto; transform-origin: left center; }
+.book-fold-proof { position: absolute; inset: 0; z-index: 5; display: flex; pointer-events: none; }
+.book-fold-proof canvas { width: 50%; height: 100%; }
+.book-spread[data-pair=false] .book-fold-proof { top: 25%; bottom: 25%; box-shadow: 0 0 0 100vmax var(--cinema-viewer); }
+.book-spread[data-fold]::after {
+  content: "На разворот";
+  position: absolute;
+  bottom: 104%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  border-radius: 12px;
+  background: var(--cinema-surface);
+  color: var(--cinema-primary);
+  pointer-events: none;
+  z-index: 6;
+}
+.book-spread[data-fold=wide] { outline: 2px solid var(--cinema-primary); outline-offset: 4px; }
+.book-spread[data-fold=wide]::after { content: "Отпустите фото"; }
+@media (max-width: 370px) {
+  .book-trim button { padding-inline: 5px; }
+  .book-fold-tools { text-align: center; }
+}
+.book-editor[data-studio-open=true] {
+  --studio-width: calc(100cqw - 14px);
+  --studio-height: calc(96cqh - 12px);
+  padding: 2px 3px 4px;
+  gap: 0;
+}
+.book-leaf-icon { display: none; }
+.book-editor[data-studio-open=true] .book-spread { transform: perspective(1600px) rotateX(7deg); }
+.book-editor[data-studio-open=true] .book-fold-tools { font-size: .8125rem; min-height: 42px; }
+.book-editor[data-studio-open=true] .book-fold-tools > span { font-size: inherit; }
+.book-editor[data-studio-open=true] .book-turn { width: min(100%, 12rem); }
+html[data-cinema] .memoly-app-root .book-editor[data-studio-open=true] .book-bar > button {
+  min-width: 42px;
+  padding-inline: 5px;
+  font-size: .8125rem;
+}
+.book-editor[data-studio-open=true] .book-bar > button svg { width: 18px; height: 18px; }
 .book-editor .book-page .book-image[aria-busy="true"] { background: transparent; }
 .book-editor .book-turn [aria-busy="true"] { opacity: .65; }
 .book-editor .book-turn { width: min(100%, 14rem); font-variant-numeric: tabular-nums; color: var(--cinema-muted); }
@@ -329,4 +431,85 @@ html[data-cinema] .memoly-app-root .book-dialog .book-editor .book-bar > button:
   .book-editor .book-modes { grid-column: 2; }
   .book-workspace:has(.book-options) { grid-template-rows: auto auto minmax(0, 1fr); }
   .book-workspace:has(.book-options) .book-stage { grid-row: 1 / 4; }
+}
+/* With the tool drawer closed, leave the full height to the paper.
+   Reserve two narrow touch rails outside the photographed area. */
+@media (orientation: landscape) {
+  .book-editor[data-studio-open=true] {
+    --studio-width: calc(100cqw - 92px);
+    --studio-height: calc(100cqh - 22px);
+    position: relative;
+    padding: 0;
+    overflow: hidden;
+  }
+  .book-editor[data-studio-open=true] .book-workspace { display: contents; }
+  .book-editor[data-studio-open=true] .book-stage { flex: 1 1 auto; height: 100%; }
+  .book-editor[data-studio-open=true] > .book-bar,
+  .book-editor[data-studio-open=true] .book-turn {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    padding: 0;
+    pointer-events: none;
+    z-index: 6;
+  }
+  .book-editor[data-studio-open=true] .book-turn > span,
+  .book-editor[data-studio-open=true] .book-fold-tools[data-picked=false] { display: none; }
+  .book-editor[data-studio-open=true] .book-turn button { pointer-events: auto; }
+  .book-editor[data-studio-open=true] .book-bar > button {
+    pointer-events: auto;
+    position: absolute;
+    width: 44px;
+    height: 44px;
+  }
+  .book-editor[data-studio-open=true] .book-bar > button:first-child { left: 0; top: 0; }
+  .book-editor[data-studio-open=true] .book-bar > button:last-child { right: 0; top: 0; }
+  .book-editor[data-studio-open=true] .book-bar .book-size { right: 0; top: 46px; }
+  .book-editor[data-studio-open=true] .book-bar .book-pdf { right: 0; bottom: 0; }
+  .book-editor[data-studio-open=true] .book-bar [aria-label="Отменить правку"] { left: 0; bottom: 0; }
+  .book-editor[data-studio-open=true] .book-bar [aria-label="Повторить правку"] { left: 0; bottom: 46px; }
+  .book-editor[data-studio-open=true] :is(.book-fold-tools,.book-trim,.book-film) {
+    position: absolute;
+    z-index: 7;
+    background: var(--cinema-viewer);
+    border-radius: var(--cinema-radius);
+    padding-inline: 6px;
+    margin: 0;
+  }
+  html[data-cinema] .memoly-app-root .book-editor[data-studio-open=true] .book-bar > button.book-size {
+    font-size: 12px;
+    padding-inline: 0;
+    white-space: nowrap;
+  }
+  .book-editor[data-studio-open=true] .book-fold-tools {
+    inset: 0;
+    padding: 0;
+    background: transparent;
+    pointer-events: none;
+  }
+  .book-fold-tools [data-leaf] {
+    pointer-events: auto;
+    position: absolute;
+    left: 0;
+    top: 46px;
+    width: 44px;
+    height: 44px;
+  }
+  .book-fold-tools [data-leaf=right] { left: auto; right: 0; top: auto; bottom: 46px; }
+  .book-fold-tools .book-leaf-icon + span { display: none; }
+  .book-fold-tools .book-leaf-icon {
+    display: block;
+    flex: none;
+    width: 21px;
+    height: 15px;
+    border: 1px solid currentColor;
+    border-radius: 2px;
+    background: color-mix(in srgb, currentColor 50%, transparent);
+  }
+  .book-fold-tools [data-leaf=left] .book-leaf-icon { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+  .book-fold-tools [data-leaf=right] .book-leaf-icon { background: linear-gradient(90deg, transparent 50%, currentColor 50%); }
+  .book-editor[data-studio-open=true] .book-trim { top: 4px; }
+  .book-editor[data-studio-open=true] .book-film { bottom: 4px; }
+  .book-editor[data-studio-open=true] .book-film canvas { height: 32px; }
 }

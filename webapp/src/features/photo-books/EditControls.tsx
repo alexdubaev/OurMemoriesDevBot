@@ -6,7 +6,7 @@ import { DraftImage } from './DraftImage'
 import { BookFormat } from './BookFormat'
 import { formatLabel } from './preview'
 import { original } from './api'
-import { toggleIds, photoIds, eventDate, update, positions } from './selection'
+import { toggleIds, photoIds, eventDate, update, positions, reanchor } from './selection'
 import type { Target } from './Pages'
 import { emphasize } from './photoGesture'
 import type { Draft } from './draft'
@@ -52,11 +52,12 @@ const labels: Record<keyof PhotoBookSettings, string> = {
 }
 const styles = { classic: 'Семейная классика', minimal: 'Минимализм' } as const
 type Controls = {
+  panorama?: string; compact: (id: string) => void
   frames: string[]
   book: PhotoBookAuthor; draft: Draft; apply: (next: Partial<Draft>) => void
   section: Section; target?: Target; select: (target?: Target) => void; refresh: () => void; unavailable: () => void
 }
-export function EditControls({ book, draft, apply, section, target, select, refresh, unavailable, frames }: Controls) {
+export function EditControls({ panorama, compact, book, draft, apply, section, target, select, refresh, unavailable, frames }: Controls) {
   const { settings, edits } = draft
   const [replace, setReplace] = useState(false)
   const { chapters } = book.content
@@ -114,7 +115,10 @@ export function EditControls({ book, draft, apply, section, target, select, refr
     const options = edits.photos?.find(p => p.id === id)
     const photoEdit = (next: Omit<NonNullable<PhotoBookEdits['photos']>[number], 'id'>) => edit({ photos: update(edits.photos, { id, ...next }) })
     const ids = positions(story.photos, edits.stories?.find(s => s.id === story.id)?.photoOrder)
-    const reorder = (photoOrder: string[]) => edit({ stories: update(edits.stories, { id: story.id, photoOrder }) })
+    const kept = ids.filter(value => !removed.has(value))
+    const reorder = (photoOrder: string[]) => edit({
+      photos: reanchor(edits.photos, kept, photoOrder.filter(value => !removed.has(value))),
+      stories: update(edits.stories, { id: story.id, photoOrder }) })
     const others = ids.filter(item => item !== id && !removed.has(item))
     const scale = Math.round((options?.scale ?? 1) * 100)
     const feature = () => edit({ photos: emphasize(edits, frames, id, !options?.featured) })
@@ -131,10 +135,11 @@ export function EditControls({ book, draft, apply, section, target, select, refr
         <Button size="sm" variant="link" onClick={() => select()}>Все фото</Button>
         {others.length && !removed.has(id) ? <Button size="sm" variant="secondary" onClick={() => select({ type: 'swap', id })}>Поменять местами</Button> : null}
       </div>
+      {panorama === id ? <Button variant="secondary" onClick={() => compact(id)}>На одну страницу</Button> :
       <label className="book-scale"><Typography as="span" variant="memoryBodyMedium">{scale}%</Typography>
         <input aria-label="Размер фото" type="range" min={10} max={100} value={scale} aria-valuetext={scale + '%'}
-          onChange={event => photoEdit({ scale: Number(event.target.value) / 100 })} /></label>
-      {frames.length > 1 && frames.includes(id) ? <Button variant="secondary" onClick={feature}>{featureLabel}</Button> : null}
+          onChange={event => photoEdit({ scale: Number(event.target.value) / 100 })} /></label>}
+      {!panorama && frames.length > 1 && frames.includes(id) ? <Button variant="secondary" onClick={feature}>{featureLabel}</Button> : null}
       <label><Typography as="span" variant="memoryBodyMedium">{options?.caption || photo.caption ? 'Подпись к фото' : 'Добавить подпись'}</Typography><textarea aria-label="Подпись к фото" maxLength={8000}
         value={options?.caption ?? photo.caption ?? ''} onChange={e => photoEdit({ caption: e.target.value, hidden: false })} /></label>
       <div className="book-row">
@@ -150,13 +155,15 @@ export function EditControls({ book, draft, apply, section, target, select, refr
           const order = ids.map(item => item === id ? other : item === other ? id : item)
           const next = new Set(removed)
           if (next.delete(other)) next.add(id)
-          edit({ stories: update(edits.stories, { id: story.id, photoOrder: order }), removedIds: [...next], coverId: edits.coverId === id ? other : edits.coverId })
+          edit({ photos: reanchor(edits.photos, kept, order.filter(value => !next.has(value)), true),
+            stories: update(edits.stories, { id: story.id, photoOrder: order }), removedIds: [...next], coverId: edits.coverId === id ? other : edits.coverId })
           setReplace(false); select({ type: 'photo', id: other })
         }}><>{thumbnail(other)}</></button>)}
         <Button variant="link" onClick={refresh}>Из отбора</Button>
       </div> : null}
       <Button variant="destructive" disabled={active.length === 1 && !removed.has(id)} onClick={() => {
-        edit({ removedIds: [...toggleIds(removed, [id], !removed.has(id))], coverId: edits.coverId === id ? null : edits.coverId })
+        const next = toggleIds(removed, [id], !removed.has(id))
+        edit({ photos: reanchor(edits.photos, kept, ids.filter(value => !next.has(value))), removedIds: [...next], coverId: edits.coverId === id ? null : edits.coverId })
         select()
       }}>{removed.has(id) ? 'Вернуть фото' : 'Убрать из книги'}</Button>
     </>
@@ -172,7 +179,10 @@ export function EditControls({ book, draft, apply, section, target, select, refr
       <Button variant="ghost" onClick={() => storyEdit({ text: null, hidden: false })}>Вернуть исходный текст</Button>
       <label><input type="checkbox" checked={!!options?.hidden} onChange={e => storyEdit({ hidden: e.target.checked })} /><Typography as="span" variant="memoryBodyMedium">Скрыть рассказ</Typography></label>
       <label><input type="checkbox" checked={!!options?.hideDate} onChange={e => storyEdit({ hideDate: e.target.checked })} /><Typography as="span" variant="memoryBodyMedium">Скрыть дату</Typography></label>
-      <label><Typography as="span" variant="memoryBodyMedium">Расположение фото</Typography><select value={options?.layout ?? 'auto'} onChange={e => storyEdit({ layout: e.target.value as NonNullable<typeof options>['layout'] })}>
+      <label><Typography as="span" variant="memoryBodyMedium">Расположение фото</Typography><select value={options?.layout ?? 'auto'} onChange={e => edit({
+        stories: update(edits.stories, { id: story.id, layout: e.target.value as NonNullable<typeof options>['layout'] }),
+        photos: edits.photos?.map(p => story.photos.some(item => item.id === p.id) ? { ...p, spread: undefined } : p),
+      })}>
         <option value="auto">Автоматически</option><option value="single">По одному</option><option value="pair">Пара</option>
         <option value="grid">Сетка</option><option value="spread">Разворот</option>
       </select></label>

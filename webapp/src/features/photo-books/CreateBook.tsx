@@ -219,10 +219,10 @@ export function CreateBook({ start, close, done, back, current, unavailable = cl
         const key = submissions.current.get(input) ?? crypto.randomUUID()
         submissions.current.set(input, key)
         const result = current && !split ? await api.update(current.id, {
-          choice, expectedRevision: current.revision, edits: retainedEdits(current.content.edits, selection, composition),
+          choice, expectedRevision: current.revision, edits: retainedEdits(current.content.edits, selection, composition, current.content.chapters),
         }, key) : await api.create(choice, key, current && choice.mode === 'explicit' ? {
           theme: current.content.theme, settings: current.content.settings,
-          edits: retainedEdits(current.content.edits, selection, choice.selectedIds),
+          edits: retainedEdits(current.content.edits, selection, choice.selectedIds, current.content.chapters),
         } : format === 'square' ? undefined : { edits: { format } })
         if (split && choice.mode === 'explicit') {
           const ids = [...choice.selectedIds]

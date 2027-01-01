@@ -5,10 +5,12 @@ import { Button } from '@/components/ui/button'
 import { WebpIcon } from '@/components/WebpIcon'
 import { artifact } from './api'
 import { BookImage } from './BookImage'
-import { usePhotoGesture, type PhotoAction, type Placement } from './photoGesture'
+import { usePhotoGesture, type PhotoAction, type Placement, type Fold } from './photoGesture'
 import { DraftImage } from './DraftImage'
 import { DraftPage } from './DraftPage'
-import { useSheetTurn } from './useSheetTurn'
+import { turnPaper } from './paper'
+import { Filmstrip } from './Filmstrip'
+import { useSheetTurn, leaves, previous } from './useSheetTurn'
 import { coordinates, type Size } from './preview'
 
 export type Target = { type: 'photo' | 'swap' | 'story' | 'chapter' | 'cover' | 'comments'; id?: string }
@@ -27,7 +29,7 @@ function PageTargets({ page, select, selected, tools }: { tools: boolean; page: 
   const { horizontal, vertical } = coordinates(page)
   if (page.kind !== 'story') return <button type="button" className="book-target" aria-label="Изменить обложку и название" onClick={event => { if (tools || !event.detail) select({ type: 'cover' }) }} />
   return <>
-    {page.frames.map((frame, i) => <button key={frame.photoId} data-photo={frame.photoId} className="book-target" aria-label={`Изменить фото ${i + 1}`}
+    {page.frames.map((frame, i) => <button key={frame.photoId} data-photo={frame.photoId} data-wide={i === 0 && page.template.startsWith('panorama-') ? '' : undefined} className="book-target" aria-label={`Изменить фото ${i + 1}`}
       style={{ left: horizontal(frame.x), top: vertical(frame.y), width: horizontal(frame.width), height: vertical(frame.height) }}
       aria-pressed={selected === frame.photoId} onClick={event => { if (tools || !event.detail) select({ type: 'photo', id: frame.photoId }) }} type="button" />)}
     {page.lines.map((line, i) => {
@@ -41,16 +43,17 @@ function PageTargets({ page, select, selected, tools }: { tools: boolean; page: 
   </>
 }
 
-export function Pages({ book, index, turn, hidden, toggle, select, selected, unavailable, preview, measure, edits, changePhoto, previewPlacement, toolsOpen }: {
+export function Pages({ book, index, turn, hidden, toggle, select, selected, unavailable, preview, measure, edits, changePhoto, previewPlacement, previewFold, toolsOpen, overview }: {
+  previewFold?: (choice: Fold) => PhotoBookPage[] | undefined
   previewPlacement?: (choice: Placement) => PhotoBookPage | undefined
-  toolsOpen?: boolean
+  toolsOpen?: boolean; overview?: boolean
   edits?: PhotoBookEdits; changePhoto?: (action: PhotoAction) => void
   selected?: string
   book: PhotoBook; index: number; turn: (value: number) => void; hidden: boolean
   toggle: () => void; select?: (value: Target) => void; unavailable: () => void
   preview?: PhotoBookPlan | null; measure?: (id: string, size: Size) => void
 }) {
-  const { touch, trial, picked } = usePhotoGesture(index, edits, changePhoto, previewPlacement)
+  const { touch, trial, picked, dragging } = usePhotoGesture(index, edits, changePhoto, previewPlacement, previewFold)
   const Image = select ? DraftImage : BookImage
   const [zoom, setZoom] = useState(false)
   const [readerRatio, setReaderRatio] = useState(1)
@@ -59,15 +62,20 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
   const [landscape, setLandscape] = useState(() => window.innerWidth > window.innerHeight)
   const [number, setNumber] = useState(false)
   const gesture = useRef<{ x: number; y: number } | null>(null)
-  const last = (preview?.pages.length ?? book.pages.length) - 1
-  const spread = landscape && !zoom && !select && index > 1 && index < last
+  const plan = book.role === 'author' ? preview ?? book.plan : undefined
+  const last = (plan?.pages.length ?? book.pages.length) - 1
+  const carousel = !!select && !toolsOpen
+  const spread = (carousel || (landscape && !zoom && !select)) && index > 1 && index < last
   const left = spread ? index - index % 2 : index
   const pair = spread && left + 1 < last
   const visible = pair ? [left, left + 1] : [left]
-  const carousel = !!select && !toolsOpen
-  const { spread: spreadRef, positions, cursor, change, cancel, failed } = useSheetTurn(carousel, left, last, turn)
-  const before = Math.max(0, cursor - 1)
-  const after = Math.min(last, cursor + (pair ? 2 : 1))
+  const { spread: spreadRef, positions, cursor, change, cancel, failed } = useSheetTurn(carousel, left, last, turn,
+    (root, from, to) => { if (plan) turnPaper(root, plan.pages, from, to) })
+  const paired = carousel || (landscape && !zoom && !select)
+  const before = paired ? previous(cursor, last) : Math.max(0, cursor - 1)
+  const after = Math.min(last, cursor + (paired ? leaves(cursor, last).length : 1))
+  const chosen = visible.map(n => plan?.pages[n]).find(page => page?.kind === 'story' && page.frames.some(f => f.photoId === picked))
+  const wide = chosen?.template.startsWith('panorama-') && chosen.frames[0]?.photoId === picked
   const counter = useRef<number | undefined>(undefined)
   function changePage(next: number) {
     if (next === cursor) return
@@ -93,14 +101,14 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
     return () => document.removeEventListener('keydown', key)
   })
   return <>
-    <div className="book-stage" {...touch} data-zoom={zoom} data-spread={pair} onPointerDownCapture={cancel}
+    <div className="book-stage" {...touch} data-zoom={zoom} data-spread={pair} onPointerDownCapture={event => { cancel(); event.currentTarget.querySelector('.book-curl')?.remove() }}
       onContextMenu={event => event.preventDefault()}
       onClick={event => { if (select && !(event.target as HTMLElement).closest('button')) toggle() }}
       onTouchStart={event => {
         const finger = event.touches[0]!
-        gesture.current = !zoom && !(select && event.currentTarget.querySelectorAll('[data-photo]').length > 1 && (event.target as HTMLElement).closest('[data-photo]')) && event.touches.length === 1 ? { x: finger.clientX, y: finger.clientY } : null
+        gesture.current = !zoom && event.touches.length === 1 ? { x: finger.clientX, y: finger.clientY } : null
       }}
-      onTouchMove={event => { if (event.touches.length > 1) gesture.current = null }}
+      onTouchMove={event => { if (event.touches.length > 1 || dragging()) gesture.current = null }}
       onTouchCancel={() => { gesture.current = null }}
       onTouchEnd={event => {
         const start = gesture.current
@@ -111,7 +119,7 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
         if (Math.abs(dx) > Math.max(45, Math.abs(finger.clientY - start.y))) changePage(dx > 0 ? before : after)
       }}>
       {!select ? <button className="book-toggle" type="button" aria-label={hidden ? 'Показать управление' : 'Скрыть управление'} onClick={toggle} /> : null}
-      <div ref={spreadRef} className="book-spread" style={{ width: zoom ? `max(150cqw, ${150 * ratio}cqh)` : `min(100cqw, ${100 * ratio * visible.length}cqh)` }}>
+      <div ref={spreadRef} data-studio={carousel} data-pair={pair} className="book-spread" style={{ width: zoom ? `max(150cqw, ${150 * ratio}cqh)` : carousel ? `min(var(--studio-width), calc(var(--studio-height) * ${ratio * visible.length}))` : `min(100cqw, ${100 * ratio * visible.length}cqh)` }}>
         {(carousel ? positions : visible).map(position => {
           const active = visible.includes(position)
           const page = book.role === 'author' ? (preview ?? book.plan)?.pages[position] : undefined
@@ -120,9 +128,10 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
           const text = book.role === 'reader' ? book.pageText[position] : page?.lines.map(line => line.text).join('\n')
           // A printed cover title can wrap across several lines.
           const sameTitle = label.replace(/\s+/gu, ' ').trim() === text?.replace(/\s+/gu, ' ').trim()
-          return <div key={position} data-sheet={position} hidden={!active} className={active ? 'book-page' : undefined} style={{ aspectRatio: ratio }}>
+          return <div key={position} data-sheet={position} data-story={page?.storyId} data-side={position === left ? 'left' : 'right'}
+            data-panorama={page?.template.startsWith('panorama-') ? '' : undefined} hidden={!active} className={active ? 'book-page' : undefined} style={{ aspectRatio: ratio }}>
             {(preview || interactive) && page && book.role === 'author' ?
-              <DraftPage active={active} book={book} page={active && trial ? trial : page} unavailable={unavailable} measure={measure} /> :
+              <DraftPage active={active} book={book} page={active && trial?.number === position ? trial : page} unavailable={unavailable} measure={measure} /> :
               <Image path={artifact(book.id, book.pages[position]!)} alt={text && !sameTitle ? label + '. ' + text : label} onUnavailable={unavailable}
                 onSize={trim ? undefined : size => setReaderRatio(size.width / size.height)} />}
             {active && select && page ? <PageTargets tools={!!toolsOpen} page={page} select={select} selected={toolsOpen ? selected : picked} /> : null}
@@ -130,14 +139,26 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
         })}
       </div>
     </div>
+    {carousel && !overview && visible.some(n => plan?.pages[n]?.frames.length && plan.pages[n]?.kind === 'story') ?
+      <div className="book-fold-tools" data-picked={!!chosen}>
+        {chosen && picked ? wide ? (['left', 'right'] as const).map(side =>
+          <Button key={side} variant="ghost" size="sm" data-leaf={side} aria-label={side === 'left' ? 'На левую' : 'На правую'} onClick={() => changePhoto?.({ id: picked, mode: 'page', side })}>
+            <span className="book-leaf-icon" aria-hidden /><Typography as="span" variant="memoryBodyMedium">{side === 'left' ? 'На левую' : 'На правую'}</Typography>
+          </Button>) : <Button variant="ghost" size="sm" data-leaf="both" aria-label="На разворот" onClick={() => changePhoto?.({
+            id: picked, mode: 'wide', side: chosen.number === left ? 'left' : 'right',
+          })}><span className="book-leaf-icon" aria-hidden /><Typography as="span" variant="memoryBodyMedium">На разворот</Typography></Button> :
+          <Typography as="span" variant="memoryBodyMedium">Удерживайте фото у сгиба для панорамы</Typography>}
+      </div> : null}
     {!hidden ? <div className="book-turn">
       <Button variant="ghost" size="icon" aria-label="Предыдущая страница" disabled={cursor === 0} onClick={() => changePage(before)}><WebpIcon name="chevron" size={20} decorative /></Button>
       {failed !== undefined ? <Button variant="link" onClick={() => change(failed)}>Повторить</Button> :
-      select ? <Typography as="span" aria-busy={cursor !== left} variant="memoryBodyMedium">{left + 1} / {last + 1}</Typography> :
+      select ? <Typography as="span" aria-busy={cursor !== left} variant="memoryBodyMedium">{carousel ? left === 0 ? 'Обложка' : left === last ? 'Задняя обложка' :
+          (pair ? left + ' — ' + (left + 1) : left) + ' / ' + (last - 1) : (left + 1) + ' / ' + (last + 1)}</Typography> :
       <Button variant="ghost" size="icon" aria-label={zoom ? 'Уменьшить страницу' : 'Увеличить страницу'} onClick={() => setZoom(value => !value)}>
         {number ? <span role="status"><Typography as="span" variant="memoryBodyMedium">{left + 1}</Typography></span> : <WebpIcon name="fullscreen" size={20} decorative />}
       </Button>}
       <Button variant="ghost" size="icon" aria-label="Следующая страница" disabled={cursor === last} onClick={() => changePage(after)}><WebpIcon name="chevron" size={20} decorative /></Button>
     </div> : null}
+    {carousel && overview && plan ? <Filmstrip root={spreadRef} pages={plan.pages} positions={positions} index={left} change={changePage} /> : null}
   </>
 }

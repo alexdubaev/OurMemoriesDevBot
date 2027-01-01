@@ -33,6 +33,7 @@ export function safeBox(theme: PhotoBookTheme, { number, width, height }: PhotoB
 }
 
 export type Photo = {
+  source?: { width: number; height: number }
   id: string
   width: number
   height: number

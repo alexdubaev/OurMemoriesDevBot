@@ -56,7 +56,14 @@ const placement = z.union([
   z.object({ single: z.enum(['left', 'right']), index: z.number().int().min(0).max(2) }).strict(),
 ])
 export type PhotoBookPlacement = z.infer<typeof placement>
+// Anchored to the first slot in story order. No references outside this story.
+const spreadEdit = z.object({
+  mode: z.enum(['wide', 'page']), side: z.enum(['left', 'right']),
+  count: z.number().int().min(1).max(4), focus: z.number().int().min(0).max(3),
+}).strict().refine(value => value.focus < value.count)
+export type PhotoBookSpread = z.infer<typeof spreadEdit>
 const photoEdit = z.object({
+  spread: spreadEdit.optional(),
   id, caption: text().nullable().optional(), hidden: z.boolean().optional(), crop: photoBookCropSchema.nullable().optional(),
   breakBefore: z.boolean().optional(), scale: unit.min(.1).optional(), featured: z.boolean().optional(), placement: placement.optional(),
 }).strict()

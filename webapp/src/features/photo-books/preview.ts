@@ -41,7 +41,7 @@ export function previewPlan(content: PhotoBookContent, previous: PhotoBookPlan |
   const photos = groups.flatMap(group => group.photos.map(({ id, crop = full, scale = 1 }) => {
     const source = dimensions.get(id) ?? { width: 720, height: 720 }
     const { width, height } = pixels(crop, source.width, source.height)
-    return { id, width, height, crop, scale }
+    return { id, width, height, crop, scale, source }
   }))
   if (!photos.length) return null
   return planPages(content, groups, photos, Infinity, browserMetrics())

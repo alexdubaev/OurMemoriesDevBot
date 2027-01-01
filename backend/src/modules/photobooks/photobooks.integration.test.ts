@@ -585,6 +585,39 @@ test('reopen preview, save a selected comment, print and revoke while an authori
   await f.request(url, token, 'DELETE')
 })
 
+test('panorama survives queue, storage, reopening, export and a second revision on schema 73', async () => {
+  const family = await setup()
+  const route = path(family)
+  const { token } = family.owner
+  const { assets } = await story(family, '2026-03-08T22:00:00Z', ['photo', 'photo', 'photo'])
+  for (const asset of assets) await storeOriginal(asset)
+  const { selectionId, chapters } = (await f.request(route + '/selections', token, 'POST', feed)).body
+  const [a, b] = chapters[0].stories[0].photos
+  const spread = { mode: 'wide', side: 'right', count: 3, focus: 1 }
+  const edits = { photos: [{ id: a.id, spread }, { id: b.id, caption: 'Бухта' }] }
+  const draft = (await f.request(route, token, 'POST', { selectionId, mode: 'all', edits }, randomUUID())).body
+  const url = route + '/' + draft.id
+  expect(draft.content.edits).toEqual(edits)
+  expect(draft.plan).toBeNull()
+  await drain()
+  const ready = (await f.request(url, token)).body
+  expect(ready.content.edits).toEqual(edits)
+  const plan = photoBookPlanSchema.parse(ready.plan)
+  expect(plan.pages.slice(2, 4).map(p => [p.template, p.frames[0].photoId])).toEqual([
+    ['panorama-left', b.id], ['panorama-right', b.id],
+  ])
+  const row = await db.photoBookRevision.findFirstOrThrow({ where: { bookId: draft.id } })
+  expect(row.edits).toEqual(edits)
+  expect(photoBookPlanSchema.parse(row.plan).pages[3].frames).toEqual(plan.pages[3].frames)
+  const job = (await f.request(url + '/jobs', token, 'POST', { revision: 1, kind: 'print' }, randomUUID())).body
+  await drain()
+  expect((await f.request(url + '/jobs/' + job.jobId, token)).body.state).toBe('ready')
+  const revised = (await f.request(url, token, 'PATCH', { expectedRevision: 1, theme: 'classic' })).body
+  expect(revised.content.edits).toEqual(edits)
+  await drain()
+  expect((await f.request(url, token)).body.plan.pages[2].template).toBe('panorama-left')
+}, 30000)
+
 test('missing original fails preview without substituting a rendition', async () => {
   const { token, url, asset } = await fixturePhoto()
   await storage.deleteObject(asset.originalKey)

@@ -17,7 +17,7 @@ async function source(id: string, read: ReadPhoto) {
 export async function inspect(id: string, read: ReadPhoto, crop = full, scale = 1): Promise<Photo> {
   const info = await source(id, read)
   const { width, height } = pixels(crop, info.width, info.height)
-  return { id, width, height, crop, scale }
+  return { id, width, height, crop, scale, source: { width: info.width, height: info.height } }
 }
 
 export async function jpeg(frame: Frame, read: ReadPhoto, ppi: number) {

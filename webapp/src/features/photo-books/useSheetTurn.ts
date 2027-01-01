@@ -12,7 +12,16 @@ function state(sheet: Element | null) {
   return 'ready'
 }
 
-export function useSheetTurn(enabled: boolean, index: number, last: number, turn: (next: number) => void) {
+export function leaves(index: number, last: number) {
+  return index >= 2 && index + 1 < last ? [index, index + 1] : [index]
+}
+export function previous(index: number, last: number) {
+  const page = Math.max(0, index - 1)
+  return page >= 2 && page < last ? page - page % 2 : page
+}
+
+export function useSheetTurn(enabled: boolean, index: number, last: number, turn: (next: number) => void,
+  animate: (root: HTMLElement, from: number, to: number) => void) {
   const spread = useRef<HTMLDivElement>(null)
   const [recent, setRecent] = useState<number[]>([])
   const [request, setRequest] = useState<{ from: number; to: number }>()
@@ -21,19 +30,24 @@ export function useSheetTurn(enabled: boolean, index: number, last: number, turn
   if (request && pending === undefined) setRequest(undefined)
   if (failed !== undefined && (!enabled || failed > last || failed === index)) setFailed(undefined)
   const cursor = pending ?? index
-  const positions = [...new Set([index, cursor, cursor + 1, cursor - 1, ...recent])]
-    .filter(n => n >= 0 && n <= last).slice(0, 5)
+  const positions = [...new Set([index, cursor, cursor + leaves(cursor, last).length, previous(cursor, last), ...recent])]
+    .filter(n => n >= 0 && n <= last && n !== failed).slice(0, 4).flatMap(n => leaves(n, last))
+  function status(root: Element, next: number) {
+    const states = leaves(next, last).map(n => state(root.querySelector('[data-sheet="' + n + '"]')))
+    return states.includes('failed') ? 'failed' : states.includes('loading') ? 'loading' : 'ready'
+  }
 
   function show(next: number) {
     setRequest(undefined)
     if (next === index) return
     if (enabled) setRecent(old => [index, ...old.filter(n => n !== index && n !== next)].slice(0, 3))
+    if (enabled && spread.current) animate(spread.current, index, next)
     turn(next)
   }
   function change(next: number) {
     setFailed(undefined)
     const root = spread.current
-    if (!enabled || next === index || !root || state(root.querySelector(`[data-sheet="${next}"]`)) === 'ready') {
+    if (!enabled || next === index || !root || status(root, next) === 'ready') {
       show(next)
       return
     }
@@ -43,30 +57,31 @@ export function useSheetTurn(enabled: boolean, index: number, last: number, turn
   }
 
   const complete = useEffectEvent(show)
+  const inspect = useEffectEvent(status)
   useLayoutEffect(() => {
     if (pending === undefined) return
-    const sheet = spread.current?.querySelector(`[data-sheet="${pending}"]`)
+    const sheet = spread.current
     if (!sheet) return
     const fail = () => { setFailed(pending); setRequest(undefined) }
     const check = () => {
-      const status = state(sheet)
-      if (status === 'ready') complete(pending)
-      if (status === 'failed') fail()
+      const result = inspect(sheet, pending)
+      if (result === 'ready') complete(pending)
+      if (result === 'failed') fail()
     }
     const observer = new MutationObserver(check)
     observer.observe(sheet, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy'] })
     sheet.addEventListener('load', check, true)
-    sheet.addEventListener('error', fail, true)
+    sheet.addEventListener('error', check, true)
     const timeout = window.setTimeout(fail, 15000)
     check()
     return () => {
       observer.disconnect()
       sheet.removeEventListener('load', check, true)
-      sheet.removeEventListener('error', fail, true)
+      sheet.removeEventListener('error', check, true)
       clearTimeout(timeout)
     }
-  }, [pending])
+  }, [pending, last])
 
-  return { spread, positions: positions.filter(n => n === index || n !== failed), cursor, change,
+  return { spread, positions: [...new Set(positions)], cursor, change,
     cancel: () => setRequest(undefined), failed: enabled ? failed : undefined }
 }

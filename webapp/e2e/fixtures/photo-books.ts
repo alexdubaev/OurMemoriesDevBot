@@ -148,8 +148,9 @@ export function bookFixture(params: URLSearchParams) {
           if (expectedRevision !== book.revision) throw new ApiRequestError(409, 'CONFLICT', 'Изменено')
           book.content = { ...book.content, edits: edits ?? {}, theme: theme ?? content.theme, settings: settings ?? content.settings }
           book.revision++
-          if (params.has('duplicateFrame')) {
+          if (params.has('duplicateFrame') || params.has('studio')) {
             book.plan = previewPlan(book.content, null, new Map())
+            book.pages = pages.slice(0, book.plan?.pages.length)
           } else if (params.has('slowRevision')) {
             saved()
             await new Promise(resolve => setTimeout(resolve, 750))
@@ -184,7 +185,7 @@ export function bookFixture(params: URLSearchParams) {
       }
       if (params.has('turnSheets') && id.startsWith('walk-')) {
         events.push({ method: 'photo', path })
-        if (id === 'walk-1-2') await new Promise<void>(resolve => window.addEventListener('release-photos', () => resolve(), { once: true }))
+        if (id === 'walk-2-2') await new Promise<void>(resolve => window.addEventListener('release-photos', () => resolve(), { once: true }))
         return fetch(memolyV4ReferenceImages['park-autumn'].dataUrl)
       }
       const file = id === pdf ? 'forest.pdf' : id === print ? 'forest.zip' :

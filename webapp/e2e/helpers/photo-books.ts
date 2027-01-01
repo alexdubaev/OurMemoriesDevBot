@@ -451,7 +451,7 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       const first = page.locator('[data-frame="walk-0-1"] img')
       await expect(first).toBeVisible()
       const url = await first.getAttribute('src')
-      const waiting = page.locator('[data-sheet="3"][hidden]')
+      const waiting = page.locator('[data-sheet="4"][hidden]')
       await expect(waiting.locator('img')).toHaveCount(1)
       await next.click()
       await expect(page.locator('.book-turn [aria-busy=true]')).toBeVisible()
@@ -461,22 +461,22 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await page.evaluate(() => window.dispatchEvent(new Event('release-photos')))
       await expect(waiting.locator('img')).toHaveCount(2)
       await expect(first).toBeVisible()
-      for (let i = 1; i <= 3; i++) {
+      for (let i = 2; i <= 4; i += 2) {
         await next.click()
         await expect(page.locator(`[data-frame="walk-${i}-1"] img`)).toBeVisible()
-        await expect(page.locator('.book-frame img')).toHaveCount(2)
+        await expect(page.locator('.book-frame img')).toHaveCount(4)
       }
-      for (let i = 2; i >= 0; i--) {
+      for (let i = 2; i >= 0; i -= 2) {
         await back.click()
-        expect(await page.locator('.book-page').getAttribute('data-sheet')).toBe(String(i + 2))
+        expect(await page.locator('.book-page').first().getAttribute('data-sheet')).toBe(String(i + 2))
         expect(await page.locator('.book-frame img').evaluateAll(nodes => nodes.filter(node =>
-          (node as HTMLImageElement).complete && (node as HTMLImageElement).naturalWidth).length)).toBe(2)
+          (node as HTMLImageElement).complete && (node as HTMLImageElement).naturalWidth).length)).toBe(4)
       }
       expect(await first.getAttribute('src')).toBe(url)
       expect(await page.evaluate(() => (window as unknown as {
         __bookEvents: { method: string; path: string }[]
       }).__bookEvents.filter(event => event.method === 'photo' && event.path.includes('/walk-0-1?')).length)).toBe(1)
-      expect(await page.locator('[data-sheet]').count()).toBeLessThanOrEqual(5)
+      expect(await page.locator('[data-sheet]').count()).toBeLessThanOrEqual(8)
       const urls = await page.locator('[data-sheet] img').evaluateAll(nodes => nodes.map(n => (n as HTMLImageElement).src))
       await button(page, 'Назад').click()
       await expect(button(page, 'Изменить')).toBeVisible()
@@ -589,16 +589,72 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       }
     })
 
+    test('holding at the fold creates one panorama, collapsing it saves one copy and opens print', async ({ page }) => {
+      await openFeed(page, '&studio', 1)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(page, 'Осенняя прогулка').click()
+      await button(page, 'Изменить').click()
+      for (let i = 0; i < 2; i++) await button(page, 'Следующая страница').click()
+      const spread = page.locator('.book-spread')
+      const photo = page.locator('[data-photo="forest-1"]').first()
+      const start = (await photo.boundingBox())!
+      const box = (await spread.boundingBox())!
+      await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 6 })
+      await expect(spread).toHaveAttribute('data-fold', 'wide')
+      await expect(spread.locator('.book-fold-proof canvas')).toHaveCount(2)
+      await page.mouse.up()
+      await expect(page.locator('[data-wide]')).toHaveCount(2)
+      await expect(page.locator('[data-frame="forest-1"] img:visible')).toHaveCount(2)
+      await expect(page.locator('[data-frame="forest-2"]')).toHaveCount(1)
+      await expect(page.locator('[data-frame="forest-3"]')).toHaveCount(1)
+      await button(page, 'Назад').click()
+      await button(page, 'Изменить').click()
+      await expect(page.locator('[data-wide]')).toHaveCount(2)
+      const viewport = page.viewportSize()!
+      await page.setViewportSize({ width: 844, height: 390 })
+      await expect.poll(async () => (await spread.boundingBox())!.height).toBeGreaterThan(350)
+      await expect(page.locator('.book-film, .book-trim')).toHaveCount(0)
+      await photo.click()
+      const paper = (await spread.boundingBox())!
+      for (const name of ['На левую', 'На правую', 'PDF для печати', 'Формат и страницы']) {
+        const tool = (await button(page, name).boundingBox())!
+        expect(tool.x >= paper.x + paper.width || tool.x + tool.width <= paper.x).toBe(true)
+      }
+      await page.setViewportSize(viewport)
+      await expect.poll(async () => (await spread.boundingBox())!.width).toBeGreaterThan(viewport.width * .9)
+      const cdp = await page.context().newCDPSession(page)
+      await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 })
+      const hero = (await photo.boundingBox())!
+      const fingers = (span: number) => [-1, 1].map((sign, i) => ({
+        x: hero.x + hero.width / 2 + sign * span, y: hero.y + hero.height / 2, id: i + 1,
+      }))
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(32) })
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(16) })
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await expect(page.locator('[data-wide]')).toHaveCount(0)
+      await expect(page.locator('.book-page')).toHaveCount(1)
+      await expect(page.locator('[data-frame]')).toHaveCount(3)
+      await button(page, 'Отменить правку').click()
+      await expect(page.locator('[data-wide]')).toHaveCount(2)
+      await button(page, 'Повторить правку').click()
+      await expect(page.locator('[data-frame]')).toHaveCount(3)
+      await button(page, 'PDF для печати').click()
+      await expect(button(page, 'Скачать комплект')).toBeVisible()
+    })
+
     test('a second swap never blanks displayed photos while the next revision loads', async ({ page }) => {
       await openFeed(page, '&holdPhotos', 1)
       await button(page, 'Альбомы').click()
       await page.getByRole('tab', { name: 'Фотокниги' }).click()
       await button(page, 'Осенняя прогулка').click()
       await button(page, 'Изменить').click()
-      for (let i = 0; i < 3; i++) await button(page, 'Следующая страница').click()
-      const first = button(page, 'Изменить фото 1')
-      const second = button(page, 'Изменить фото 2')
-      const visible = page.locator('.book-frame img:visible')
+      for (let i = 0; i < 2; i++) await button(page, 'Следующая страница').click()
+      const first = page.locator('[data-sheet="3"] [data-photo]').first()
+      const second = page.locator('[data-sheet="3"] [data-photo]').last()
+      const visible = page.locator('[data-sheet="3"] .book-frame img:visible')
       const sources = () => visible.evaluateAll(nodes => nodes.map(node => (node as HTMLImageElement).src).sort())
       await expect(visible).toHaveCount(2)
       const original = await sources()
@@ -608,12 +664,12 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
         await expect(first).toHaveAttribute('data-photo', next!)
       }
       await swap()
-      await expect(page.locator('.book-frame .book-image + .book-image[aria-busy=true]')).toHaveCount(2)
+      await expect(page.locator('.book-frame .book-image + .book-image[aria-busy=true]')).toHaveCount(3)
       await swap()
       await expect.poll(() => page.evaluate(() => (window as Window & { heldRevision?: number }).heldRevision)).toBe(3)
       expect(await sources()).toEqual(original)
       await page.evaluate(() => window.dispatchEvent(new Event('release-photos')))
-      await expect(page.locator('.book-frame .book-image')).toHaveCount(2)
+      await expect(page.locator('.book-frame .book-image')).toHaveCount(3)
       await expect(visible).toHaveCount(2)
       expect(await sources()).not.toEqual(original)
     })
@@ -687,9 +743,9 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       // when the gesture starts, even with adjacent sheets prepared in advance.
       for (let i = 0; i < 3; i++) await button(page, 'Следующая страница').click()
       await button(page, 'Изменить').click()
-      await expect(page.locator('.book-frame .book-image[aria-busy=true]')).toHaveCount(2)
-      const photo = button(page, 'Изменить фото 1')
-      const second = button(page, 'Изменить фото 2')
+      await expect(page.locator('.book-frame .book-image[aria-busy=true]')).toHaveCount(3)
+      const photo = page.locator('[data-sheet="3"] [data-photo]').first()
+      const second = page.locator('[data-sheet="3"] [data-photo]').last()
       await expect(page.locator('.book-draft > span').first()).toHaveCSS('user-select', 'none')
       expect(await photo.evaluate(node => node.dispatchEvent(new MouseEvent('contextmenu', {
         bubbles: true, cancelable: true,
@@ -770,13 +826,16 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await page.getByRole('menuitem', { name: 'Создать книгу' }).click()
       await button(page, 'Вертикальная, 20 × 25 см').click()
       await button(page, 'Собрать книгу').click()
+      await button(page, 'Следующая страница').click()
+      await button(page, 'Следующая страница').click()
+      await button(page, 'Следующая страница').click()
       await button(page, 'Изменить').click()
-      await button(page, 'Следующая страница').click()
-      await button(page, 'Следующая страница').click()
-      await button(page, 'Следующая страница').click()
       const ratio = async () => {
-        const box = (await page.locator('.book-page').boundingBox())!
-        return box.width / box.height
+        // Compare trim before the perspective projection of the desk.
+        return page.locator('.book-page').last().evaluate(node => {
+          const style = getComputedStyle(node)
+          return parseFloat(style.width) / parseFloat(style.height)
+        })
       }
       await expect.poll(ratio).toBeCloseTo(.8, 2)
       await button(page, 'Настройки книги').click()
