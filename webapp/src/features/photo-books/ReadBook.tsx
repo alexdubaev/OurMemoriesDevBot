@@ -198,7 +198,7 @@ export function ReadBook({ initial, fromShelf, confirmRemoval, back, close, revo
     initialTarget={editTarget} unavailable={unavailable}
     done={(value, position, destination) => {
       if (studio && destination === 'reader') { close(); return }
-      setEnterStudio(false)
+      if (destination === 'proof') setEnterStudio(false)
       setPage(position)
       setBook(value)
       show(destination === 'reader' || destination === 'proof' ? undefined : destination)
