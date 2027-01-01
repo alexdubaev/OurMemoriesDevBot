@@ -38,6 +38,10 @@ function edgeDrop(current: Interaction, point: Point, edits?: PhotoBookEdits) {
   const largest = targets.reduce((a, b) => area(a) > area(b) ? a : b)
   const featured = targets.find(t => edits?.photos?.some(p => p.id === t.dataset.photo && p.featured))
   const hero = featured ?? (area(largest) > area(source) * 1.4 ? largest : source)
+  if (hero !== source && targets.length === 4) {
+    const opposite = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' } as const
+    return { side, action: { id: hero.dataset.photo!, placement: opposite[side] } }
+  }
   const index = targets.filter(t => t !== hero).indexOf(source)
   const placement: PhotoBookPlacement = hero !== source && (side === 'left' || side === 'right')
     ? { single: side, index } : side

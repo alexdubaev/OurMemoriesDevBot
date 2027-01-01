@@ -512,7 +512,42 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await expect(large).toHaveAttribute('data-photo', 'forest-2')
     })
 
-    test('the sheet previews side columns before committing one undoable placement', async ({ page }) => {
+    test('a repeated frame is repaired and a swap keeps each distinct picture painted exactly once', async ({ page }) => {
+      await openFeed(page, '&fourFrames&duplicateFrame', 1)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(page, 'Осенняя прогулка').click()
+      await button(page, 'Изменить').click()
+      for (let i = 0; i < 2; i++) await button(page, 'Следующая страница').click()
+      const sheet = page.locator('.book-draft')
+      const painted = () => sheet.locator('img:visible').evaluateAll(nodes => nodes.map(node =>
+        [node.closest<HTMLElement>('[data-frame]')!.dataset.frame, (node as HTMLImageElement).naturalWidth]))
+      const pictures = [['forest-1', 111], ['forest-2', 240], ['forest-3', 291], ['forest-4', 672]]
+      await expect.poll(painted).toEqual(pictures)
+      const first = button(page, 'Изменить фото 1')
+      const last = button(page, 'Изменить фото 4')
+      await sheet.evaluate(root => {
+        const observer = new MutationObserver(records => {
+          if (records.some(r => r.removedNodes.length)) root.setAttribute('data-detached', '')
+        })
+        observer.observe(root, { childList: true })
+      })
+      await last.dragTo(first)
+      await expect(first).toHaveAttribute('data-photo', 'forest-4')
+      await expect(last).toHaveAttribute('data-photo', 'forest-1')
+      await expect.poll(painted).toEqual(pictures)
+      await expect.poll(() => page.evaluate(() => (window as unknown as {
+        __bookEvents: { method: string; body: { edits?: { stories?: { photoOrder: string[] }[] } } }[]
+      }).__bookEvents.find(e => e.method === 'PATCH' && e.body.edits)?.body.edits?.stories?.[0]?.photoOrder))
+        .toEqual(['forest-4', 'forest-2', 'forest-3', 'forest-1'])
+      await expect.poll(painted).toEqual(pictures)
+      await button(page, 'Отменить правку').click()
+      await expect(first).toHaveAttribute('data-photo', 'forest-1')
+      await expect.poll(painted).toEqual(pictures)
+      await expect(sheet).not.toHaveAttribute('data-detached', '')
+    })
+
+    test('four photos keep the details together at every edge through preview, save and undo', async ({ page }) => {
       await openFeed(page, '&fourFrames', 1)
       await button(page, 'Альбомы').click()
       await page.getByRole('tab', { name: 'Фотокниги' }).click()
@@ -520,15 +555,16 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await button(page, 'Изменить').click()
       for (let i = 0; i < 2; i++) await button(page, 'Следующая страница').click()
       const paper = (await page.locator('.book-page').boundingBox())!
-      const edge = async (n: number, x: number) => {
+      const edge = async (n: number, x: number, y = .5) => {
         const box = (await button(page, 'Изменить фото ' + n).boundingBox())!
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
         await page.mouse.down()
-        await page.mouse.move(paper.x + paper.width * x, paper.y + paper.height / 2, { steps: 6 })
+        await page.mouse.move(paper.x + paper.width * x, paper.y + paper.height * y, { steps: 6 })
       }
       const sides = () => page.locator('[data-frame]').evaluateAll(nodes => {
         const [a, b, c, main] = nodes.map(n => n.getBoundingClientRect())
-        return [a!, b!, c!].map(f => f.right < main!.left ? 'left' : f.left > main!.right ? 'right' : 'row')
+        return [a!, b!, c!].map(f => f.bottom < main!.top ? 'top' : f.top > main!.bottom ? 'bottom' :
+          f.right < main!.left ? 'left' : f.left > main!.right ? 'right' : 'overlap')
       })
       const column = ['left', 'left', 'left']
       await edge(4, .94)
@@ -537,14 +573,20 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await page.mouse.up()
       await expect(button(page, 'Отменить правку')).toBeVisible()
       await edge(2, .94)
-      await expect.poll(sides).toEqual(['left', 'right', 'left'])
+      await expect.poll(sides).toEqual(['right', 'right', 'right'])
       await page.mouse.up()
       await expect.poll(() => page.evaluate(() => (window as unknown as {
         __bookEvents: { method: string; body: { edits?: { photos?: { placement?: unknown }[] } } }[]
       }).__bookEvents.filter(e => e.method === 'PATCH').at(-1)?.body.edits?.photos?.[0]?.placement))
-        .toEqual({ single: 'right', index: 1 })
+        .toEqual('left')
       await button(page, 'Отменить правку').click()
       await expect.poll(sides).toEqual(column)
+      for (const [x, y, side] of [[.5, .05, 'top'], [.5, .95, 'bottom'], [.06, .5, 'left']] as const) {
+        await edge(2, x, y)
+        await expect.poll(sides).toEqual([side, side, side])
+        await page.mouse.up()
+        await expect.poll(sides).toEqual([side, side, side])
+      }
     })
 
     test('a second swap never blanks displayed photos while the next revision loads', async ({ page }) => {

@@ -48,8 +48,12 @@ export function bookFixture(params: URLSearchParams) {
     id: crypto.randomUUID(), role: 'author', title: content.title, source, revision: 1, content, sharedEditionId: null,
     pages, plan: null, editions: [], lastPage: 0, job: null,
   }
-  if (params.has('turnSheets')) {
+  if (params.has('turnSheets') || params.has('duplicateFrame')) {
     base.plan = previewPlan(content, null, new Map())!
+    if (params.has('duplicateFrame')) {
+      const frames = base.plan.pages[2]!.frames
+      frames[0]!.photoId = frames[3]!.photoId
+    }
     while (pages.length < base.plan.pages.length) pages.push(crypto.randomUUID())
     base.pages = pages.slice(0, base.plan.pages.length)
   }
@@ -144,7 +148,9 @@ export function bookFixture(params: URLSearchParams) {
           if (expectedRevision !== book.revision) throw new ApiRequestError(409, 'CONFLICT', 'Изменено')
           book.content = { ...book.content, edits: edits ?? {}, theme: theme ?? content.theme, settings: settings ?? content.settings }
           book.revision++
-          if (params.has('slowRevision')) {
+          if (params.has('duplicateFrame')) {
+            book.plan = previewPlan(book.content, null, new Map())
+          } else if (params.has('slowRevision')) {
             saved()
             await new Promise(resolve => setTimeout(resolve, 750))
             book.plan = previewPlan(book.content, null, new Map())
@@ -172,6 +178,10 @@ export function bookFixture(params: URLSearchParams) {
     },
     async raw(path: string) {
       const id = path.split('?')[0]!.split('/').at(-1)!
+      if (params.has('duplicateFrame') && id.startsWith('forest-')) {
+        const key = (['portrait-dad', 'portrait-girl', 'walk-path', 'little-cook'] as const)[Number(id.slice(-1)) - 1]!
+        return fetch(memolyV4ReferenceImages[key].dataUrl)
+      }
       if (params.has('turnSheets') && id.startsWith('walk-')) {
         events.push({ method: 'photo', path })
         if (id === 'walk-1-2') await new Promise<void>(resolve => window.addEventListener('release-photos', () => resolve(), { once: true }))

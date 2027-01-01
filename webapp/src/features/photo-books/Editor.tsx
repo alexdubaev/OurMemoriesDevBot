@@ -37,7 +37,19 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
   const actions = useRef<HTMLDivElement>(null)
   const [restored, setRestored] = useState(() => new Map<string, Size>())
   const preview = useMemo(() => {
-    if (!dirty && book.plan && book.pages.length) return null
+    if (!dirty && book.plan && book.pages.length) {
+      // Rebuild a stale sheet from the selected originals before creating drag targets.
+      // Covers can legitimately reuse a story photo.
+      const seen = new Set<string>()
+      const outdated = book.plan.pages.some(p => p.kind === 'story' && (
+        (p.frames.length === 4 && p.template === 'focus-center') ||
+        p.frames.some(({ photoId }) => {
+          if (seen.has(photoId)) return true
+          seen.add(photoId)
+          return false
+        })))
+      if (!outdated) return null
+    }
     return previewPlan({ ...book.content, ...draft }, book.plan ?? initial.plan, restored)
   }, [book, initial.plan, dirty, draft, restored])
   const pages = (preview ?? book.plan)?.pages
