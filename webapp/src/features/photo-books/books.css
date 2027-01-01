@@ -309,18 +309,24 @@ html[data-cinema] .memoly-app-root .book-dialog .book-trim button[aria-pressed=t
 .book-spread[data-studio=true] {
   position: relative;
   transform: perspective(1200px) rotateX(9deg);
-  box-shadow: 0 1px #bcb8ae, 0 2px #f4ede0, 0 3px #a19c92, 0 4px #f4ede0,
-    0 6px 0 1px #273936, 0 20px 30px -8px #0009;
+  --paper: var(--cinema-on-photo);
+  --ink: var(--cinema-viewer);
+  box-shadow: 0 1px color-mix(in srgb, var(--paper) 72%, var(--ink)), 0 2px var(--paper),
+    0 3px color-mix(in srgb, var(--paper) 60%, var(--ink)), 0 4px var(--paper),
+    0 6px 0 1px color-mix(in srgb, var(--ink) 85%, var(--paper)),
+    0 20px 30px -8px color-mix(in srgb, var(--ink) 60%, transparent);
 }
 .book-spread[data-studio=true] .book-page::after {
   content: "";
   position: absolute;
   pointer-events: none;
   inset: 0;
-  background: linear-gradient(90deg, #1d100a42, #ffffff20 2%, #381e100c 4%, transparent 9%);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ink) 26%, transparent),
+    color-mix(in srgb, var(--paper) 13%, transparent) 2%, color-mix(in srgb, var(--ink) 5%, transparent) 4%, transparent 9%);
 }
 .book-spread[data-studio=true][data-pair=true] .book-page::after {
-  background: linear-gradient(90deg, #1d100a68, #24160930 2%, #2514070f 7%, transparent 14%);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ink) 41%, transparent),
+    color-mix(in srgb, var(--ink) 19%, transparent) 2%, color-mix(in srgb, var(--ink) 6%, transparent) 7%, transparent 14%);
 }
 .book-spread[data-pair=true] .book-page[data-side=left]::after { transform: scaleX(-1); }
 .book-spread[data-pair=true] .book-target[data-wide][aria-pressed=true]:not([data-moving]) {
