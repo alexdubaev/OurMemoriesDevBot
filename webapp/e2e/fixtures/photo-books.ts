@@ -186,7 +186,7 @@ export function bookFixture(params: URLSearchParams) {
       if (params.has('turnSheets') && id.startsWith('walk-')) {
         events.push({ method: 'photo', path })
         if (id === 'walk-2-2') await new Promise<void>(resolve => window.addEventListener('release-photos', () => resolve(), { once: true }))
-        return fetch(memolyV4ReferenceImages['park-autumn'].dataUrl)
+        return fetch(memolyV4ReferenceImages[id.startsWith('walk-2-') ? 'walk-path' : 'park-autumn'].dataUrl)
       }
       const file = id === pdf ? 'forest.pdf' : id === print ? 'forest.zip' :
         pages.includes(id) ? 'page-' + pages.indexOf(id) + '.jpg' :

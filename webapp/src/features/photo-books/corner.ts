@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type PointerEvent, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import type { PhotoBookPage } from '@web-app-demo/contracts'
 import { clearProof, previewPaper, stopTurn, turnPaper } from './paper'
 import { sheetState } from './useSheetTurn'
@@ -79,7 +80,12 @@ export function useCorners(root: RefObject<HTMLDivElement | null>, pages: PhotoB
       Math.min(y, rect.height - y) > Math.min(46, rect.height * .18)) return
     const next = x < rect.width / 2 ? before : after
     if (index === next) return
-    const paper = turnPaper(node, pages, index, next, { top, done: animate => change(next, animate) })
+    // Commit the new sheets in the frame that removes the curl. Otherwise
+    // React can paint the old spread for a frame after the canvas is gone.
+    const paper = turnPaper(node, pages, index, next, { top, done: animate => {
+      if (animate) change(next)
+      else flushSync(() => change(next, false))
+    } })
     if (!paper) return
     grip.current = { id: event.pointerId, paper }
     event.currentTarget.setPointerCapture(event.pointerId)

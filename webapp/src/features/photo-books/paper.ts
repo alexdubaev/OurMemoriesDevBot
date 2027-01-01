@@ -159,7 +159,12 @@ export function turnPaper(root: HTMLElement, pages: PhotoBookPage[], from: numbe
     image(front, 0)
     ctx.restore()
     const shade = Math.min(w * .14, d * .36, (2 * w - x) * .35)
-    if (shade < .2) return
+    if (shade < .2) {
+      // At full extension the shadow vanishes, but the reverse still covers
+      // the old stationary page until the editor takes over.
+      if (x > w && fixed) image(reverse, w)
+      return
+    }
     ctx.save()
     ctx.translate(x / 2, y / 2)
     ctx.rotate(a)

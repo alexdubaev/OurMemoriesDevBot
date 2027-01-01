@@ -564,9 +564,38 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await expect(spread.locator('.book-page').first()).toHaveAttribute('data-sheet', '2')
       await page.mouse.move(tip, bottom)
       await page.mouse.down()
-      await page.mouse.move(box.x + box.width * .38, box.y + box.height * .4, { steps: 6 })
+      const handoff = await spread.evaluateHandle(root => {
+        const pages: string[] = []
+        const observer = new MutationObserver(records => {
+          for (const record of records) for (const node of record.removedNodes) {
+            if (node instanceof HTMLCanvasElement && node.classList.contains('book-curl')) {
+              pages.push(root.querySelector<HTMLElement>('.book-page')!.dataset.sheet!)
+            }
+          }
+        })
+        observer.observe(root, { childList: true })
+        return { pages, observer }
+      })
+      const leftPage = () => canvas.evaluate(node => {
+        const c = node as HTMLCanvasElement
+        const pixels = c.getContext('2d')!.getImageData(c.width * .05, c.height * .1, c.width * .4, c.height * .8).data
+        return [0, 1, 2].map(n => Math.round(pixels.reduce((sum, value, i) =>
+          sum + (i % 4 === n ? value : 0), 0) * 4 / pixels.length))
+      })
+      const old = await leftPage()
+      const edge = Math.ceil(box.y + box.height)
+      await page.mouse.move(box.x + 3, edge, { steps: 6 })
+      const almost = await leftPage()
+      await page.mouse.move(box.x - 3, edge)
+      const flat = await leftPage()
+      expect(flat).not.toEqual(old)
+      expect(flat.every((channel, i) => Math.abs(channel - almost[i]!) < 4)).toBe(true)
       await page.mouse.up()
       await expect(spread.locator('.book-page').first()).toHaveAttribute('data-sheet', '4')
+      expect(await handoff.evaluate(({ pages, observer }) => {
+        observer.disconnect()
+        return pages
+      })).toEqual(['4'])
       await page.mouse.move(box.x + 12, bottom)
       await page.mouse.down()
       await page.mouse.move(box.x + box.width * .7, bottom - 78, { steps: 6 })
