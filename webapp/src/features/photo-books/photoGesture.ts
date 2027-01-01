@@ -88,7 +88,6 @@ export function usePhotoGesture(index: number, edits?: PhotoBookEdits, commit?: 
   const enabled = !!commit
   useLayoutEffect(() => {
     if (!enabled) return
-    pick(undefined)
     const held = fingers.current
     window.addEventListener('blur', clear)
     return () => { window.removeEventListener('blur', clear); held.clear(); finish(undefined, true) }
