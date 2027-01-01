@@ -396,6 +396,7 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
         .toEqual(['Книга 2', 'Книга 1'])
       await button(page, 'Книга 1').click()
       await button(page, 'Назад').click()
+      await expect(page.locator('.book-cover')).toHaveCount(2)
       expect(await page.locator('.book-cover').evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label'))))
         .toEqual(['Книга 1', 'Книга 2'])
     })
@@ -442,6 +443,25 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       }).__selectedFamilyIsBlobLive(value), url!)).toBe(false)
       await button(page, 'Назад').click()
       await expect(button(page, 'Осенняя прогулка')).toHaveCount(0)
+    })
+
+    test('a saved one-sided book reflows on request and keeps the new spread after reopening', async ({ page }) => {
+      await openFeed(page, '&studio&legacyBook', 1)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(page, 'Осенняя прогулка').click()
+      const frames = (n: number) => page.locator(`.book-page[data-sheet="${n}"] [data-photo]`)
+      await expect(frames(2)).toHaveCount(3)
+      await button(page, 'Настройки книги').click()
+      await button(page, 'Пересчитать развороты').click()
+      await expect(frames(2)).toHaveCount(1)
+      await expect(frames(3)).toHaveCount(2)
+      await button(page, 'Назад').click()
+      await button(page, 'Осенняя прогулка').click()
+      await expect(frames(2)).toHaveCount(1)
+      await expect(frames(3)).toHaveCount(2)
+      await button(page, 'Настройки книги').click()
+      await expect(button(page, 'Пересчитать развороты')).toHaveCount(0)
     })
 
     test('a portrait book opens prepared and turns from the title through page two without resizing or new reads', async ({ page }) => {
