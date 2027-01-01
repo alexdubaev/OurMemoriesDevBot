@@ -4,21 +4,22 @@ import { flushSync } from 'react-dom'
 import { sheetMotion } from './sheetMotion'
 import { update } from './selection'
 
-export function emphasize(edits: PhotoBookEdits, frames: string[], id: string, featured: boolean, placement?: PhotoBookPlacement) {
+export function emphasize(edits: PhotoBookEdits, frames: string[], id: string, featured: boolean, placement?: PhotoBookPlacement, scale = 1) {
   let photos = edits.photos
   for (const other of frames) {
-    if (other === id) photos = update(photos, { id, featured, scale: placement ? photos?.find(p => p.id === id)?.scale : 1, placement })
+    if (other === id) photos = update(photos, { id, featured, scale, placement })
     else if (photos?.some(p => p.id === other && p.featured)) photos = update(photos, { id: other, featured: false, placement: undefined })
   }
   return photos
 }
 
-export type Placement = { id: string; placement: PhotoBookPlacement }
+export type Placement = { id: string; placement: PhotoBookPlacement; scale?: number }
 export type PhotoAction = Placement | { id: string; to: string } | { id: string; scale: number }
 type Point = { x: number; y: number }
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 type Interaction = {
   id: string; start: Point; source: HTMLElement; motion: ReturnType<typeof sheetMotion>
+  expanded?: boolean; larger?: { page: PhotoBookPage; choice: Placement } | null
   hold?: number; ready?: boolean; dragging?: boolean
   edge?: string; targets: HTMLElement[]; over?: HTMLElement; snapped?: boolean; span?: number; scale: number; action?: PhotoAction
 }
@@ -43,6 +44,23 @@ function edgeDrop(current: Interaction, point: Point, edits?: PhotoBookEdits) {
   return { side, action: { id: typeof placement === 'string' ? id : hero.dataset.photo!, placement } }
 }
 
+// Stretching past a full cell can grow the print on its current side.
+function largerSlot(current: Interaction, preview: (choice: Placement) => PhotoBookPage | undefined) {
+  const { source, targets, scale, id } = current
+  const paper = source.parentElement!
+  const x = (source.offsetLeft + source.offsetWidth / 2) / paper.offsetWidth - .5
+  const y = (source.offsetTop + source.offsetHeight / 2) / paper.offsetHeight - .5
+  const placement = Math.abs(x) > Math.abs(y) ? (x < 0 ? 'left' : 'right') : (y < 0 ? 'top' : 'bottom')
+  const choice: Placement = { id, placement, scale: 1 }
+  const page = preview(choice)
+  const frame = page?.frames[targets.indexOf(source)]
+  if (!page || !frame || frame.photoId !== id) return null
+  const width = frame.width * paper.offsetWidth / page.width
+  const height = frame.height * paper.offsetHeight / page.height
+  if (width * height <= 1.15 * source.offsetWidth * source.offsetHeight / (scale * scale)) return null
+  return { page, choice }
+}
+
 // Keep motion local to the sheet. Only a completed gesture enters undo history.
 export function usePhotoGesture(index: number, edits?: PhotoBookEdits, commit?: (action: PhotoAction) => void,
   preview?: (choice: Placement) => PhotoBookPage | undefined) {
@@ -60,7 +78,7 @@ export function usePhotoGesture(index: number, edits?: PhotoBookEdits, commit?: 
     current.source.removeAttribute('data-moving')
     active.current = null
     const update = () => {
-      if (current.edge) setTrial(undefined)
+      if (current.edge || current.expanded) setTrial(undefined)
       apply?.()
     }
     // Restore the sheet before measuring the return trip on cancel.
@@ -163,8 +181,26 @@ export function usePhotoGesture(index: number, edits?: PhotoBookEdits, commit?: 
       const points = Array.from(fingers.current.values())
       const width = distance(points[0]!, points[1]!)
       const factor = width / span
-      // A slightly wider release threshold prevents jitter at the grid edge.
       const raw = scale * factor
+      // Snap to the current grid first. Crossing both thresholds takes a
+      // deliberate extra stretch. Reverse it before release to keep the grid.
+      const extra = width - span / scale
+      if (current.expanded) {
+        if (raw > 1.17 && extra > 14) return
+        current.expanded = false
+        motion.reflow(() => flushSync(() => setTrial(undefined)), 'pinch')
+      } else if (preview && targets.length > 1 && raw > 1.35 && extra > 32 &&
+        !edits?.photos?.some(p => p.id === id && p.featured)) {
+        if (current.larger === undefined) current.larger = largerSlot(current, preview)
+        if (current.larger) {
+          const { page, choice } = current.larger
+          current.action = choice
+          current.expanded = true
+          motion.guide(false, scale)
+          motion.reflow(() => flushSync(() => setTrial(page)), 'pinch')
+          return
+        }
+      }
       current.snapped = targets.length >= 3 && raw >= (current.snapped ? .90 : .95)
       const next = Math.abs(width - span) < 2 ? scale : current.snapped ? 1 : Math.max(.1, Math.min(1, Math.round(raw * 100) / 100))
       motion.guide(current.snapped, scale)

@@ -85,9 +85,9 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
     })
   })
   useLayoutEffect(() => { actions.current?.scrollTo(0, 0) }, [target, section, tools])
-  function placePhoto({ id, placement }: Placement) {
+  function placePhoto({ id, placement, scale }: Placement) {
     const ids = sheet?.frames.map(frame => frame.photoId) ?? []
-    return { ...draft.edits, photos: emphasize(draft.edits, ids, id, true, placement) }
+    return { ...draft.edits, photos: emphasize(draft.edits, ids, id, true, placement, scale ?? draft.edits.photos?.find(p => p.id === id)?.scale) }
   }
   function previewPlacement(choice: Placement) {
     const content = { ...book.content, ...draft, edits: placePhoto(choice) }
