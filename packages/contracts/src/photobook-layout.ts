@@ -21,12 +21,21 @@ export function planPages(content: PhotoBookContent, groups: ReturnType<typeof s
     // Inside the book, fill a reserved leaf before the next spread instead.
     if (next.template === 'spacer' || (!featured && next.kind === 'back' && number < maxPages)) split.add(photo)
   }
-  if (!split.size) return original
-  return composeBook(content, groups, all, maxPages, metrics, undefined, split)
+  const plan = split.size ? composeBook(content, groups, all, maxPages, metrics, undefined, split) : original
+  // With no title page, a run of independent single photos can strand a
+  // blank side before the first panorama. Reserve the front endpaper instead.
+  // Recompose with the correct binding margins; never move a pinned layout.
+  const blank = plan.pages.findIndex(p => p.template === 'spacer')
+  if (blank > 1 && plan.pages[blank + 1]?.template === 'panorama-left' &&
+      plan.pages.slice(1, blank).every(p => p.template === 'hero' && p.frames.length === 1 &&
+        !content.edits.photos?.some(edit => edit.id === p.frames[0].photoId && edit.spread))) {
+    return composeBook(content, groups, all, maxPages, metrics, undefined, split, true)
+  }
+  return plan
 }
 
 function composeBook(content: PhotoBookContent, groups: ReturnType<typeof stories>, all: Photo[], maxPages: number,
-  metrics: TextMetrics, candidates?: Map<number, { photo: Photo; featured: boolean }>, split?: Set<Photo>): PhotoBookPlan {
+  metrics: TextMetrics, candidates?: Map<number, { photo: Photo; featured: boolean }>, split?: Set<Photo>, endpaper = false): PhotoBookPlan {
   const typeset = (blocks: Paragraph[], width: number, theme: PhotoBookContent['theme']) => measure(blocks, width, theme, metrics)
   const { theme, settings, edits } = content
   const style = styles[theme]
@@ -73,6 +82,7 @@ function composeBook(content: PhotoBookContent, groups: ReturnType<typeof storie
     }
   }
   textPages(opening, undefined, undefined, true)
+  if (endpaper) add('story', 'spacer')
 
   let offset = 0
   let lastFocus: string | undefined

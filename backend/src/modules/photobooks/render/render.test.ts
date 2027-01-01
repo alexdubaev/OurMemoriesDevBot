@@ -605,6 +605,22 @@ test('the same collage and panorama balance at every offset through 100 pages', 
   }
 })
 
+test('a titleless book keeps independent singles together before the first manual panorama', () => {
+  const { stories, planPages, full } = photoBookLayout
+  const book = structuredClone(forest)
+  book.settings.title = false
+  book.edits = { photos: [{ id: 'wide', spread: { mode: 'wide', count: 1, focus: 0, side: 'left' } }] }
+  for (const n of [2, 4, 20, 100]) {
+    const ids = [...Array.from({ length: n }, (_, i) => 'p' + i), 'wide']
+    book.chapters[0].stories = ids.map(id => ({ id, photos: [{ id }] }))
+    const originals = ids.map(id => ({ id, width: 2400, height: 3200, crop: full, scale: 1 }))
+    const plan = planPages(book, stories(book), originals, n + 3, metrics)
+    expect(plan.pages.filter(p => p.template === 'spacer').map(p => p.number)).toEqual([1])
+    expect(plan.pages.slice(2, -2).map(p => p.frames[0].photoId)).toEqual(ids)
+    expect(plan.pages.at(-3)!.template).toBe('panorama-left')
+  }
+})
+
 test('saved editions retain their original rendering contract and unknown versions still fail', async () => {
   const plan = await layoutPhotoBook(forest, read)
   const legacy = { ...plan, engine: 'memoly-1', fonts: 'dejavu-2_37_3' }

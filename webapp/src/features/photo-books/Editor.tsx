@@ -63,7 +63,8 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
   const count = pages?.length ?? book.pages.length
   const storyPages = position.storyId ? pages?.filter(p => p.storyId === position.storyId) : undefined
   const page = position.back ? count - 1 : storyPages?.[position.offset]?.number ?? storyPages?.at(-1)?.number ?? position.number
-  const index = Math.max(0, Math.min(page, count - 1))
+  const current = Math.max(0, Math.min(page, count - 1))
+  const index = pages?.[current]?.template === 'spacer' ? current === 1 || current % 2 === 0 ? current + 1 : current - 1 : current
   function currentPage() { return index }
   function turn(next: number) { setPosition(locate(pages, next)) }
   function measure(id: string, size: Size) {

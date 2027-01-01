@@ -174,6 +174,8 @@ function liveScenarios(fixtures: AlbumFixtures) {
     await page.getByRole('menuitem', { name: 'Создать книгу' }).click()
     await button(page, '5 месяцев').click()
     const title = await build(page, 'feed')
+    await expect(page.getByText(/В PDF эмодзи одноцветные/)).toBeVisible()
+    await expect(button(page, 'Заменить знак')).toHaveCount(0)
     const image = page.getByRole('dialog').getByRole('img')
     const captions: string[] = []
     for (let i = 0; i < 5; i++) {
@@ -470,6 +472,23 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await expect(next).toBeDisabled()
       await button(page, 'PDF для печати').click()
       await expect(button(page, 'Скачать PDF')).toBeVisible()
+    })
+
+    test('titleless singles skip the print endpaper in both directions', async ({ page }) => {
+      await openFeed(page, '&studio&noTitle', 1)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(page, 'Осенняя прогулка').click()
+      const current = page.locator('.book-spread .book-page')
+      await expect(current.locator('[data-photo]')).toHaveCount(2)
+      await button(page, 'Предыдущая страница').click()
+      await expect(current).toHaveAttribute('data-sheet', '0')
+      await button(page, 'Следующая страница').click()
+      await expect(current.first()).toHaveAttribute('data-sheet', '2')
+      await button(page, 'Следующая страница').click()
+      await expect(current.locator('[data-wide]')).toHaveCount(2)
+      await button(page, 'PDF для печати').click()
+      await expect(page.getByText(/Для печати оставлена пустая страница 1/)).toBeVisible()
     })
 
     test('a family copy uses the current layout and still waits for confirmation', async ({ page }) => {

@@ -103,6 +103,10 @@ export function ReadBook({ initial, fromShelf, confirmRemoval, back, close, revo
     setEditTarget(symbolTarget(author, warning))
     show('edit')
   }
+  const layout = preview ?? author?.plan
+  const blanks = layout?.pages.filter(p => p.template === 'spacer').map(p => p.number) ?? []
+  const emojiNotice = layout?.pages.some(p => p.lines.some(l => /[\p{Emoji_Presentation}\u20e3\ufe0f]/u.test(l.text))) ?
+    <Typography as="span" variant="memoryBodyMedium">В PDF эмодзи одноцветные. Оттенки кожи и некоторые варианты одного знака выглядят одинаково.</Typography> : null
   const firstSymbol = symbolWarnings[0]
   const symbolNotice = firstSymbol ? <div>
     <Typography as="span" variant="memoryBodyMedium">{firstSymbol.page === 0 ? 'Обложка' : firstSymbol.page === last ? 'Задняя обложка' : 'Страница ' + firstSymbol.page}. Не удаётся напечатать «{firstSymbol.symbol}».
@@ -213,7 +217,7 @@ export function ReadBook({ initial, fromShelf, confirmRemoval, back, close, revo
   if ((studio || panel === 'edit' || prepare) && author && !edition) return <Editor key={prepare ?? 'edit'}
     initial={author} initialPreview={preview} prepare={prepare} back={back}
     startPage={studio && (index < 2 || index === last) && last > 2
-      ? (preview ?? author.plan)?.pages[1]?.kind === 'story' ? 1 : 2 : index}
+      ? layout?.pages[1]?.kind === 'story' && !blanks.includes(1) ? 1 : 2 : index}
     initialTarget={editTarget} unavailable={unavailable}
     done={(value, position, destination) => {
       if (studio && destination === 'reader') { close(); return }
@@ -270,6 +274,9 @@ export function ReadBook({ initial, fromShelf, confirmRemoval, back, close, revo
         <BookImage path={artifact(id, book.pages.at(-1)!)} alt="Задняя обложка" onUnavailable={unavailable} />
         <BookImage path={artifact(id, book.pages[0]!)} alt="Передняя обложка" onUnavailable={unavailable} />
       </div>
+      {blanks.length ? <Typography as="span" variant="memoryBodyMedium">
+        {blanks.length === 1 ? 'Для печати оставлена пустая страница ' : 'Для печати оставлены пустые страницы '}{blanks.join(', ')}. Это сохраняет расположение снимков на разворотах.
+      </Typography> : null}
       {author.plan?.print.blank ? <div className="book-print-blank">
         <span aria-hidden style={{ backgroundColor: trim?.background, aspectRatio: trim && trim.width / trim.height }} />
         <Typography as="span" variant="memoryBodyMedium">В конце блока перед задней обложкой будет пустая страница для печати.</Typography>
@@ -278,6 +285,7 @@ export function ReadBook({ initial, fromShelf, confirmRemoval, back, close, revo
         {warning.page === 0 ? 'Обложка' : 'Страница ' + warning.page}. При печати фото может получиться размытым.
         </Typography><Button variant="link" onClick={() => { turn(warning.page); show(old ? undefined : 'edit') }}>Проверить</Button>
       </div>)}
+      <>{emojiNotice}</>
       <>{symbolNotice}</>
       <Button variant="secondary" disabled={waiting} loading={busy} onClick={() => run(() => start('pdf'))}>Скачать PDF</Button>
       <Button disabled={printWarnings.some(w => w.code === 'blocked_ppi') || waiting} loading={busy} onClick={() => run(() => start('print'))}>Скачать комплект</Button>
@@ -300,6 +308,7 @@ export function ReadBook({ initial, fromShelf, confirmRemoval, back, close, revo
     <>{message}</>
     {ready ? <Pages book={book} preview={preview} index={index} turn={turn} hidden={hidden} toggle={() => setHidden(value => !value)} unavailable={unavailable} /> : null}
     {!hidden && author ? <footer>
+      <>{emojiNotice}</>
       <>{symbolNotice}</>
       {waiting ? <div role="status"><Typography as="span" variant="memoryBodyMedium">{job?.kind === 'pdf' ? 'Готовим PDF…' : job?.kind === 'print' ? 'Готовим комплект…' : 'Собираем книгу…'}</Typography>
         {job?.actions.includes('cancel') ? <Button variant="ghost" onClick={() => run(cancel)}>Отменить</Button> : null}</div> : null}

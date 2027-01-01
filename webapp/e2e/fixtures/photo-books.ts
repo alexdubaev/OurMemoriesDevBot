@@ -69,6 +69,13 @@ export function bookFixture(params: URLSearchParams) {
     base.lastPage = 4
     while (pages.length < plan.pages.length) pages.push(crypto.randomUUID())
   }
+  if (params.has('noTitle')) {
+    content.settings.title = false
+    content.chapters[0]!.stories = ids.map(id => ({ id, photos: [{ id }] }))
+    content.edits = { photos: [{ id: ids[2]!, spread: { mode: 'wide', side: 'left', count: 1, focus: 0 } }] }
+    base.plan = previewPlan(content, null, new Map())!
+    while (pages.length < base.plan.pages.length) pages.push(crypto.randomUUID())
+  }
   if (params.has('legacyBook')) {
     const story = content.chapters[0]!.stories[0]!
     story.text = null

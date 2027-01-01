@@ -69,16 +69,25 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
   const carousel = !!select && !toolsOpen
   const spread = (carousel || (landscape && !zoom && !select)) && index > 1 && index < last
   const left = spread ? index - index % 2 : index
-  const pair = spread && left + 1 < last
-  const visible = pair ? [left, left + 1] : [left]
+  const sheets = spread && left + 1 < last ? [left, left + 1] : [left]
+  const visible = carousel ? sheets.filter(n => plan?.pages[n]?.template !== 'spacer') : sheets
+  const pair = visible.length === 2
   const single = carousel && !pair
   const panorama = visible.some(n => plan?.pages[n]?.template.startsWith('panorama-'))
   const { spread: spreadRef, positions, cursor, change, cancel, failed } = useSheetTurn(carousel, left, last, turn,
     (root, from, to) => { if (plan) turnPaper(root, plan.pages, from, to) }, stopTurn)
   const opening = useOpening(spreadRef, carousel && book.role === 'author' && !!book.plan && last <= 8)
   const paired = carousel || (landscape && !zoom && !select)
-  const before = cursor > left ? left : paired ? previous(left, last) : Math.max(0, left - 1)
-  const after = cursor < left ? left : Math.min(last, left + (paired ? leaves(left, last).length : 1))
+  function adjacent(direction: -1 | 1) {
+    let n = left
+    do {
+      n = direction < 0 ? paired ? previous(n, last) : Math.max(0, n - 1)
+        : Math.min(last, n + (paired ? leaves(n, last).length : 1))
+    } while (select && n > 0 && n < last && (paired ? leaves(n, last) : [n]).every(i => plan?.pages[i]?.template === 'spacer'))
+    return n
+  }
+  const before = cursor > left ? left : adjacent(-1)
+  const after = cursor < left ? left : adjacent(1)
   const corners = useCorners(spreadRef, carousel ? plan?.pages : undefined, left, before, after, change, changePhoto, previewFold)
   const { touch, trial, picked, dragging } = usePhotoGesture(index, edits, corners.apply, previewPlacement, previewFold)
   const chosen = visible.map(n => plan?.pages[n]).find(page => page?.kind === 'story' && page.frames.some(f => f.photoId === picked))
@@ -168,7 +177,7 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
       <Button variant="ghost" size="icon" aria-label="Предыдущая страница" disabled={cursor === 0} onClick={() => changePage(before)}><WebpIcon name="chevron" size={20} decorative /></Button>
       {failed !== undefined ? <Button variant="link" onClick={() => change(failed)}>Повторить</Button> :
       select ? <Typography as="span" aria-busy={cursor !== left} variant="memoryBodyMedium">{carousel ? left === 0 ? 'Обложка' : left === last ? 'Задняя обложка' :
-          (pair ? left + ' — ' + (left + 1) : left) + ' / ' + (last - 1) : (left + 1) + ' / ' + (last + 1)}</Typography> :
+          (pair ? left + ' — ' + (left + 1) : visible[0]) + ' / ' + (last - 1) : (left + 1) + ' / ' + (last + 1)}</Typography> :
       <Button variant="ghost" size="icon" aria-label={zoom ? 'Уменьшить страницу' : 'Увеличить страницу'} onClick={() => setZoom(value => !value)}>
         {number ? <span role="status"><Typography as="span" variant="memoryBodyMedium">{left + 1}</Typography></span> : <WebpIcon name="fullscreen" size={20} decorative />}
       </Button>}
