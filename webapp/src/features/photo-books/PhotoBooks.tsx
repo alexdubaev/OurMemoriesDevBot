@@ -85,7 +85,7 @@ function BookDialog({ start, close, host }: { start: Start; close: () => void; h
         } catch { setFailed(true) }
       }}>Проверить книгу</Button> : null}
       {failed ? <div role="alert"><Typography as="span" variant="memoryBodyMedium">Не удалось открыть книгу</Typography></div> : null}
-    </div> : book ? <ReadBook initial={book} confirmRemoval={'book' in start && start.confirmRemoval} back={bind} close={close} revoke={() => {
+    </div> : book ? <ReadBook initial={book} fromShelf={'book' in start} confirmRemoval={'book' in start && start.confirmRemoval} back={bind} close={close} revoke={() => {
       back.current = close
       setDenied({ id: book.id, author: book.role === 'author' })
       setBook(undefined)

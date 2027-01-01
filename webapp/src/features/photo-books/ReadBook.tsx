@@ -14,7 +14,7 @@ import { useLibrary } from './scope'
 import { useBookAccess } from './useBookAccess'
 
 type Panel = 'menu' | 'show' | 'hide' | 'remove' | 'history' | 'print' | 'check' | 'edit'
-type Props = { initial: PhotoBook; confirmRemoval?: boolean; close: () => void; revoke: () => void; back: RefCallback<() => void> }
+type Props = { initial: PhotoBook; fromShelf: boolean; confirmRemoval?: boolean; close: () => void; revoke: () => void; back: RefCallback<() => void> }
 
 function working(job?: PhotoBookJob | null) { return job?.state === 'queued' || job?.state === 'running' }
 
@@ -28,9 +28,10 @@ function downloadName(title: string, kind: PhotoBookJob['kind']) {
   return (reserved ? '_' : '') + stem + (kind === 'pdf' ? '.pdf' : '.zip')
 }
 
-export function ReadBook({ initial, confirmRemoval, back, close, revoke }: Props) {
+export function ReadBook({ initial, fromShelf, confirmRemoval, back, close, revoke }: Props) {
   const { api, familyName, full, timezone, host, recordOpen } = useLibrary()
   const [book, setBook] = useState(initial)
+  const [enterStudio, setEnterStudio] = useState(fromShelf && !confirmRemoval)
   const [panel, setPanel] = useState<Panel | undefined>(confirmRemoval && full && initial.role === 'author' ? 'remove' : undefined)
   const [edition, setEdition] = useState<string>()
   const [hidden, setHidden] = useState(false)
@@ -54,6 +55,8 @@ export function ReadBook({ initial, confirmRemoval, back, close, revoke }: Props
   const warnings = author?.warnings ?? author?.plan?.warnings ?? []
   const printWarnings = warnings.filter(w => w.code === 'low_ppi' || w.code === 'blocked_ppi')
   const symbolWarnings = !edition ? warnings.filter(w => w.code === 'unsupported') : []
+  const studio = enterStudio && !panel && !!author && !edition && !!book.pages.length && !waiting && !busy &&
+    !error && !symbolWarnings.length && job?.state !== 'failed' && job?.state !== 'stale'
   const [retry, setRetry] = useState<(() => void) | null>(null)
 
   useLayoutEffect(() => { if (!confirmRemoval) recordOpen(id) }, [id, recordOpen, confirmRemoval])
@@ -105,7 +108,7 @@ export function ReadBook({ initial, confirmRemoval, back, close, revoke }: Props
     else if (edition) void run(() => open())
     else close()
   }
-  useLayoutEffect(() => { if (!author || (panel !== 'edit' && panel !== 'check')) back(goBack) })
+  useLayoutEffect(() => { if (!studio && (!author || (panel !== 'edit' && panel !== 'check'))) back(goBack) })
   function turn(value: number) {
     setPage(value)
     if (author && !edition) {
@@ -190,8 +193,16 @@ export function ReadBook({ initial, confirmRemoval, back, close, revoke }: Props
     <Button variant="ghost" onClick={close}>Назад</Button>
     <div role="alert"><Typography as="span" variant="memoryBodyMedium">Некоторые фото больше недоступны</Typography></div>
   </div>
-  if (panel === 'edit' && author && !edition) return <Editor initial={author} back={back} startPage={index} initialTarget={editTarget} unavailable={unavailable}
-    done={(value, position, destination) => { setPage(position); setBook(value); show(destination === 'reader' ? undefined : destination) }} />
+  if ((studio || panel === 'edit') && author && !edition) return <Editor initial={author} back={back}
+    startPage={studio && (index < 2 || index === book.pages.length - 1) && book.pages.length > 3 ? 2 : index}
+    initialTarget={editTarget} unavailable={unavailable}
+    done={(value, position, destination) => {
+      if (studio && destination === 'reader') { close(); return }
+      setEnterStudio(false)
+      setPage(position)
+      setBook(value)
+      show(destination === 'reader' || destination === 'proof' ? undefined : destination)
+    }} />
   if (panel === 'check' && author) return <CreateBook start={author.source} current={author} back={back} close={() => show()} unavailable={unavailable}
     done={value => { setBook(value); setPage(0); setExporting(undefined); show() }} />
   const ready = !!book.pages.length
@@ -249,6 +260,7 @@ export function ReadBook({ initial, confirmRemoval, back, close, revoke }: Props
         </Typography><Button variant="link" onClick={() => { turn(warning.page); show(old ? undefined : 'edit') }}>Проверить</Button>
       </div>)}
       <>{symbolNotice}</>
+      <Button variant="secondary" disabled={waiting} loading={busy} onClick={() => run(() => start('pdf'))}>Скачать PDF</Button>
       <Button disabled={printWarnings.some(w => w.code === 'blocked_ppi') || waiting} loading={busy} onClick={() => run(() => start('print'))}>Скачать комплект</Button>
     </> : <>
       {book.pages[0] ? <div className="book-small" style={{ aspectRatio: trim && trim.width / trim.height }}><BookImage path={artifact(id, book.pages[0])} onUnavailable={unavailable} /></div> : null}

@@ -6,11 +6,12 @@ import { leaves } from './useSheetTurn'
 // Paint only decoded, access-checked images already owned by the mounted editor.
 export function texture(root: HTMLElement, page: PhotoBookPage, width: number, draft = false) {
   const sheet = root.querySelector<HTMLElement>('[data-sheet="' + page.number + '"]')
+  if (!sheet && !draft) return
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = Math.round(width * page.height / page.width)
   const ctx = canvas.getContext('2d')
-  if (!ctx || (!sheet && !draft)) return
+  if (!ctx) { release(canvas); return }
   ctx.scale(width / page.width, canvas.height / page.height)
   ctx.fillStyle = page.background
   ctx.fillRect(0, 0, page.width, page.height)
@@ -22,7 +23,7 @@ export function texture(root: HTMLElement, page: PhotoBookPage, width: number, d
   const slots = Array.from((draft ? root : sheet!).querySelectorAll<HTMLElement>('[data-print]'))
   for (const { photoId, crop, x, y, width: w, height: h } of page.frames) {
     const img = slots.find(s => s.dataset.print === photoId)?.querySelector('img')
-    if (!img?.naturalWidth) return
+    if (!img?.naturalWidth) { release(canvas); return }
     const { naturalWidth: iw, naturalHeight: ih } = img
     ctx.drawImage(img, crop.x * iw, crop.y * ih, crop.width * iw, crop.height * ih, x, y, w, h)
   }
@@ -34,86 +35,171 @@ export function texture(root: HTMLElement, page: PhotoBookPage, width: number, d
   return canvas
 }
 
+export function release(canvas?: HTMLCanvasElement) {
+  if (!canvas) return
+  canvas.width = canvas.height = 0
+}
+
+export function clearProof(root?: HTMLElement) {
+  const proof = root?.querySelector('.book-fold-proof')
+  proof?.querySelectorAll('canvas').forEach(release)
+  proof?.remove()
+}
+
 export function previewPaper(root: HTMLElement, pair: PhotoBookPage[]) {
+  clearProof(root)
   const sheets = pair.map(page => texture(root, page, 450, true))
   const [left, right] = sheets
-  if (!left || !right) return
+  if (!left || !right) { sheets.forEach(release); return }
   const proof = document.createElement('div')
   proof.ariaHidden = 'true'
   proof.className = 'book-fold-proof'
   proof.append(left, right)
   root.appendChild(proof)
+  return proof
 }
 
-export function turnPaper(root: HTMLElement, pages: PhotoBookPage[], from: number, to: number) {
-  root.querySelector('.book-curl')?.remove()
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+// A detached canvas can keep its full pixel allocation until WebKit next runs GC.
+// Each spread owns exactly one turn and frees every surface before starting another.
+const turns = new WeakMap<HTMLElement, () => void>()
+export function stopTurn(root: HTMLElement) { turns.get(root)?.() }
+
+type Point = { x: number; y: number }
+export function turnPaper(root: HTMLElement, pages: PhotoBookPage[], from: number, to: number,
+  corner?: { top: boolean; done: () => void }) {
+  stopTurn(root)
   const last = pages.length - 1
-  const pair = leaves(from, last).length === 2 && leaves(to, last).length === 2
-  const direction = to > from ? 1 : -1
-  const w = Math.min(900, Math.ceil(root.clientWidth * devicePixelRatio / (pair ? 2 : 1)))
-  if (!w) return
-  if (!pair) {
-    // Animate the outgoing paper independently. Geometry and hit targets
-    // of the new sheet must be final on the very first frame.
-    const sheet = texture(root, pages[from]!, w)
-    if (!sheet) return
-    sheet.ariaHidden = 'true'
-    sheet.className = 'book-curl book-cover-turn'
-    root.appendChild(sheet)
-    const flip = sheet.animate([
-      { transform: 'perspective(1100px) rotateY(0)' },
-      { transform: 'perspective(1100px) rotateY(' + -90 * direction + 'deg)' },
-    ], { duration: 260, easing: 'ease-in-out' })
-    flip.onfinish = () => sheet.remove()
-    return
-  }
-  const front = texture(root, pages[from + Number(direction > 0)]!, w)
-  const back = texture(root, pages[to + Number(direction < 0)]!, w)
-  const under = texture(root, pages[from + Number(direction < 0)]!, w)
-  if (!front || !back || !under) return
+  const current = leaves(from, last)
+  const next = leaves(to, last)
+  const right = to > from
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (reduced && !corner) return
+  const rect = root.getBoundingClientRect()
+  const w = Math.min(512, Math.ceil(root.clientWidth * Math.min(devicePixelRatio, 2) / current.length))
+  if (!w || !rect.height) return
+  const front = texture(root, pages[right ? current.at(-1)! : from]!, w)
+  if (!front) return
+  const reverse = texture(root, pages[right ? to : next.at(-1)!]!, w)
+  const underneath = next.length === 2 ? texture(root, pages[right ? next[1]! : to]!, w) : undefined
+  const fixed = current.length === 2 ? texture(root, pages[right ? from : current[1]!]!, w) : undefined
   const h = front.height
   const canvas = document.createElement('canvas')
   canvas.className = 'book-curl'
   canvas.ariaHidden = 'true'
-  canvas.width = 2 * w
-  canvas.height = 2 * h
+  canvas.width = current.length * w
+  canvas.height = h
   const ctx = canvas.getContext('2d')
-  if (!ctx) return
-  root.appendChild(canvas)
-  ctx.translate(w, h)
-  const start = performance.now()
-  function paint(now: number) {
-    if (!canvas.isConnected || !ctx || !front || !back || !under) return
-    const t = Math.min(1, (now - start) / 420)
-    if (t >= 1) { canvas.remove(); return }
-    const angle = Math.PI * t * t * (3 - 2 * t)
-    ctx.clearRect(-w, -h, 2 * w, 2 * h)
-    ctx.drawImage(under, direction > 0 ? -w : 0, -h / 2)
-    const shade = ctx.createLinearGradient(-w, 0, w, 0)
-    shade.addColorStop(0, 'transparent')
-    shade.addColorStop(.5, 'rgba(25,15,8,' + (.18 + .26 * Math.sin(angle)) + ')')
-    shade.addColorStop(1, 'transparent')
-    ctx.fillStyle = shade
-    ctx.fillRect(-w, -h / 2, 2 * w, h)
-    // Integrate a flexible sheet of constant arc length away from the binding.
-    let x = 0, z = 0
-    const strips = 96
-    for (let i = 0; i < strips; i++) {
-      const a = angle + Math.sin(angle) * ((i + .5) / strips - .5) * 1.12
-      const dx = Math.cos(a) * w / strips
-      const left = direction * x * (1 + z / w * .08)
-      x += dx
-      z += Math.sin(a) * w / strips
-      const right = direction * x * (1 + z / w * .08)
-      const height = h * (1 + z / w * .08)
-      const sx = (dx * direction >= 0 ? i : strips - i - 1) * w / strips
-      const dest: [number, number, number, number] = [Math.min(left, right), -height / 2 - z * .2, Math.abs(right - left) + 1, height]
-      ctx.drawImage(dx > 0 ? front : back, sx, 0, w / strips, h, ...dest)
-      ctx.fillStyle = 'rgba(34,20,11,' + (.24 * Math.sin(a) ** 2) + ')'
-      ctx.fillRect(...dest)
-    }
-    requestAnimationFrame(paint)
+  let frame = 0
+  let disposed = false
+  function dispose() {
+    if (disposed) return
+    disposed = true
+    cancelAnimationFrame(frame)
+    turns.delete(root)
+    canvas.remove()
+    ;[canvas, front, reverse, underneath, fixed].forEach(release)
   }
-  paint(start)
+  if (!ctx || (!corner && !reverse) || (current.length === 2 && !fixed)) { dispose(); return }
+  turns.set(root, dispose)
+  root.appendChild(canvas)
+  const top = corner?.top ?? false
+  const origin = right ? canvas.width : 0
+  const sign = right ? -1 : 1
+  // Local coordinates start at the grabbed corner, pointing into the page.
+  // Reflect the turned portion across the perpendicular bisector of the drag.
+  const draw = ({ x, y }: Point) => {
+    ctx.setTransform(sign, 0, 0, top ? 1 : -1, origin, top ? 0 : h)
+    const image = (sheet: HTMLCanvasElement | undefined, at: number, back = false) => {
+      ctx.save()
+      ctx.translate(at, 0)
+      if (right !== back) { ctx.translate(w, 0); ctx.scale(-1, 1) }
+      if (!top) { ctx.translate(0, h); ctx.scale(1, -1) }
+      if (sheet) ctx.drawImage(sheet, 0, 0, w, h)
+      else { ctx.fillStyle = pages[to]!.background; ctx.fillRect(0, 0, w, h) }
+      ctx.restore()
+    }
+    image(underneath ?? reverse, 0)
+    if (fixed) image(fixed, w)
+    const d = Math.max(.001, Math.hypot(x, y))
+    const a = Math.atan2(y, x)
+    const radius = Math.max(w, h) * 3
+    const clip = (fold: boolean) => {
+      ctx.translate(x / 2, y / 2)
+      ctx.rotate(a)
+      ctx.beginPath()
+      ctx.rect(fold ? -radius : 0, -radius, radius, 2 * radius)
+      ctx.clip()
+      ctx.rotate(-a)
+      ctx.translate(-x / 2, -y / 2)
+    }
+    ctx.save()
+    clip(false)
+    image(front, 0)
+    ctx.restore()
+    const shade = Math.min(w * .14, d * .36, (2 * w - x) * .35)
+    if (shade < .2) return
+    ctx.save()
+    ctx.translate(x / 2, y / 2)
+    ctx.rotate(a)
+    const shadow = ctx.createLinearGradient(-shade, 0, shade, 0)
+    shadow.addColorStop(0, 'transparent')
+    shadow.addColorStop(.52, 'rgba(24,16,10,.32)')
+    shadow.addColorStop(1, 'transparent')
+    ctx.fillStyle = shadow
+    ctx.fillRect(-shade, -radius, 2 * shade, 2 * radius)
+    ctx.restore()
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.rotate(2 * a)
+    ctx.scale(-1, 1)
+    clip(true)
+    ctx.beginPath()
+    ctx.rect(0, 0, w, h)
+    ctx.clip()
+    image(reverse, 0, true)
+    ctx.translate(x / 2, y / 2)
+    ctx.rotate(a)
+    const curl = ctx.createLinearGradient(-shade * 2, 0, 0, 0)
+    curl.addColorStop(0, 'transparent')
+    curl.addColorStop(.58, 'rgba(255,253,241,.34)')
+    curl.addColorStop(1, 'rgba(46,27,15,.27)')
+    ctx.fillStyle = curl
+    ctx.fillRect(-shade * 2, -radius, shade * 2, radius * 2)
+    ctx.restore()
+  }
+  let point = { x: 0, y: 0 }
+  const settle = (commit: boolean) => {
+    cancelAnimationFrame(frame)
+    const start = performance.now()
+    const duration = reduced ? 0 : corner ? 220 : 420
+    const paint = (now: number) => {
+      if (disposed) return
+      const t = duration ? Math.min(1, Math.max(0, (now - start) / duration)) : 1
+      if (t >= 1 || !canvas.isConnected) {
+        const finish = commit && canvas.isConnected
+        dispose()
+        if (finish) corner?.done()
+        return
+      }
+      const s = corner ? 1 - (1 - t) ** 3 : t * t * (3 - 2 * t)
+      draw({ x: point.x * (1 - s) + (commit ? 2 * w * s : 0),
+        y: point.y * (1 - s) + (corner ? 0 : Math.sin(s * Math.PI) * h * .31) })
+      frame = requestAnimationFrame(paint)
+    }
+    paint(start)
+  }
+  if (!corner) settle(true)
+  return {
+    move(clientX: number, clientY: number) {
+      if (disposed) return
+      const x = (right ? rect.right - clientX : clientX - rect.left) * w * current.length / rect.width
+      const y = (top ? clientY - rect.top : rect.bottom - clientY) * h / rect.height
+      const reach = Math.max(1, Math.hypot(x - w, y) / w)
+      point = { x: w + (x - w) / reach, y: Math.max(0, Math.min(h, y / reach)) }
+      draw(point)
+    },
+    end(cancel: boolean) {
+      if (!disposed) settle(!cancel && (point.x > w * .42 || point.y > h * .47))
+    },
+  }
 }
