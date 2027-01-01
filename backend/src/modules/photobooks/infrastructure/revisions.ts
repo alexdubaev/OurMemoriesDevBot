@@ -45,37 +45,7 @@ export async function storeVersion(tx: Tx, book: PhotoBook, projection: Projecti
 
 export function contentFor(row: PhotoBookRevision, projection: Projection): PhotoBookContent {
   const { title, chapters, coverId, datedTitle } = projection
-  const content = photoBookContentSchema.parse({ title, chapters, coverId, datedTitle, theme: row.theme, settings: row.settings, edits: row.edits })
-  // Keep the entire frozen selection for access checks. Only the book layout
-  // coalesces identical originals, and only within the same chapter.
-  const removed = new Set(content.edits.removedIds)
-  const featured = new Set(content.edits.photos?.filter(p => p.featured).map(p => p.id))
-  for (const chapter of content.chapters) {
-    const retained = new Map<string, string>()
-    const copies = new Map<string, string>()
-    const photos = chapter.stories.flatMap(story => story.photos)
-    const priority = (id: string) => removed.has(id) ? 0 : featured.has(id) ? 2 : 1
-    for (const { id } of photos) {
-      const hash = projection.originals.get(id)?.hash
-      if (!hash) continue
-      const previous = retained.get(hash)
-      if (!previous || priority(id) > priority(previous)) retained.set(hash, id)
-    }
-    for (const { id } of photos) {
-      const hash = projection.originals.get(id)?.hash
-      const keep = hash && retained.get(hash)
-      if (keep && id !== keep) copies.set(id, keep)
-    }
-    if (!copies.size) continue
-    for (const story of chapter.stories) story.photos = story.photos.filter(p => !copies.has(p.id))
-    // Excluding the visible copy in a later edit must not bring a hidden copy back.
-    for (const id of copies.keys()) removed.add(id)
-    if (chapter.coverId) chapter.coverId = copies.get(chapter.coverId) ?? chapter.coverId
-    if (content.coverId) content.coverId = copies.get(content.coverId) ?? content.coverId
-    if (content.edits.coverId) content.edits.coverId = copies.get(content.edits.coverId) ?? content.edits.coverId
-  }
-  if (removed.size) content.edits.removedIds = [...removed]
-  return content
+  return photoBookContentSchema.parse({ title, chapters, coverId, datedTitle, theme: row.theme, settings: row.settings, edits: row.edits })
 }
 
 export async function verified(tx: Tx, access: Access, row: PhotoBookRevision) {

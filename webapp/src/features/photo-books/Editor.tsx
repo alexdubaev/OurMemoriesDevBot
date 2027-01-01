@@ -8,7 +8,7 @@ import { Pages, type Target } from './Pages'
 import { EditControls, Compare, type Section } from './EditControls'
 import { WebpIcon } from '@/components/WebpIcon'
 import { emphasize, type PhotoAction, type Placement } from './photoGesture'
-import { photoIds, swapPhotos, update } from './selection'
+import { swapPhotos, update } from './selection'
 import { SavingDraft, useDraft } from './draft'
 import { previewPlan, type Size } from './preview'
 
@@ -38,9 +38,16 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
   const [restored, setRestored] = useState(() => new Map<string, Size>())
   const preview = useMemo(() => {
     if (!dirty && book.plan && book.pages.length) {
-      const available = new Set(photoIds(book.content.chapters))
-      const outdated = book.plan.pages.some(p => (p.frames.length === 4 && p.template === 'focus-center') ||
-        p.frames.some(f => !available.has(f.photoId)))
+      // Rebuild a stale sheet from the selected originals before creating drag targets.
+      // Covers can legitimately reuse a story photo.
+      const seen = new Set<string>()
+      const outdated = book.plan.pages.some(p => p.kind === 'story' && (
+        (p.frames.length === 4 && p.template === 'focus-center') ||
+        p.frames.some(({ photoId }) => {
+          if (seen.has(photoId)) return true
+          seen.add(photoId)
+          return false
+        })))
       if (!outdated) return null
     }
     return previewPlan({ ...book.content, ...draft }, book.plan ?? initial.plan, restored)

@@ -236,7 +236,7 @@ html[data-cinema] .memoly-app-root .book-dialog .book-editor .book-bar > button:
 .book-draft > span { position: absolute; white-space: pre; font-weight: 400; line-height: 1.33; }
 .book-frame { position: absolute; overflow: hidden; }
 .book-frame .book-image { position: absolute; inset: 0; }
-.book-frame .book-image + .book-image { visibility: hidden; }
+.book-frame .book-image + .book-image { display: none; }
 .book-frame .book-image img { object-fit: fill; }
 .book-stage:has(.book-toggle) .book-spread { pointer-events: none; }
 .book-stage button[data-slot] { pointer-events: auto; }

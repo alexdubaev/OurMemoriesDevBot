@@ -12,8 +12,11 @@ export function DraftPage({ book, page, unavailable, measure, active = true }: {
 }) {
   const text = page.lines.map(line => line.text).join('\n')
   const { horizontal, vertical } = coordinates(page)
+  // Keep the painted elements in place during swaps, even while a drag
+  // animation is running. Only their coordinates change. Targets retain reading order.
+  const frames = [...page.frames].sort((a, b) => a.photoId.localeCompare(b.photoId))
   return <div className={active ? 'book-draft' : undefined} role="img" aria-label={`Страница ${page.number + 1}. ${text}`} style={{ backgroundColor: page.background }}>
-    {page.frames.map(({ photoId, x, y, width, height, crop }) =>
+    {frames.map(({ photoId, x, y, width, height, crop }) =>
       <div key={photoId} className={active ? 'book-frame' : undefined} data-frame={active ? photoId : undefined} style={{ left: horizontal(x), top: vertical(y), width: horizontal(width), height: vertical(height) }}>
         <div style={{ width: 100 / crop.width + '%', height: 100 / crop.height + '%', transform: `translate(${-crop.x * 100}%, ${-crop.y * 100}%)` }}>
           <DraftImage frame path={original(book.id, book.revision, photoId)} onUnavailable={unavailable}

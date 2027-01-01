@@ -20,8 +20,8 @@ const { storage } = privateStorage
 const app = createApp({ prisma: db, env: f.env, privateStorage })
 const drain = () => drainTaskOutbox({ prisma: db, privateStorage, env: f.env } as BackendRuntime)
 const binary = (url: string, token: string) => app.request(url, { headers: { Authorization: 'Bearer ' + token } })
-async function storeOriginal(asset: { id: string; originalKey: string }, background = '#8f935b') {
-  const bytes = await sharp({ create: { width: 2200, height: 2100, channels: 3, background } }).jpeg().toBuffer()
+async function storeOriginal(asset: { id: string; originalKey: string }) {
+  const bytes = await sharp({ create: { width: 2200, height: 2100, channels: 3, background: '#8f935b' } }).jpeg().toBuffer()
   await db.mediaAsset.update({ where: { id: asset.id }, data: { sha256: createHash('sha256').update(bytes).digest('hex'), byteSize: bytes.length } })
   await storage.writeObject({ key: asset.originalKey, body: new Blob([new Uint8Array(bytes)]).stream(),
     contentLength: bytes.length, contentType: 'image/jpeg' })
@@ -35,7 +35,7 @@ async function fixturePhoto(includeSecondStory = false) {
   await storeOriginal(asset)
   if (includeSecondStory) {
     const second = await story(family, '2026-03-08T23:00:00Z', ['photo'])
-    await storeOriginal(second.assets[0]!, '#9f935b')
+    await storeOriginal(second.assets[0]!)
   }
   const { selectionId, coverId } = (await f.request(route + '/selections', token, 'POST', feed)).body
   const book = (await f.request(route, token, 'POST', { selectionId, mode: 'all' }, randomUUID())).body
@@ -55,7 +55,7 @@ async function asset(family: FixtureFamily, mediaKind: 'photo' | 'video' = 'phot
   const mime = mediaKind === 'photo' ? 'image/jpeg' : 'video/mp4'
   return db.mediaAsset.create({ data: {
     familyId: family.id, uploaderId: family.owner.id, sourceKind: 'upload', purpose: 'memory', mediaKind,
-    originalKey: 'media-originals/synthetic-books/' + randomUUID(), declaredMime: mime, verifiedMime: mime, sha256: createHash('sha256').update(randomUUID()).digest('hex'),
+    originalKey: 'media-originals/synthetic-books/' + randomUUID(), declaredMime: mime, verifiedMime: mime, sha256: 'a'.repeat(64),
     byteSize: 3, width: 640, height: 480, originalStatus: 'stored', renditionStatus: 'ready',
   } })
 }
@@ -81,35 +81,6 @@ afterAll(async () => {
   await f.cleanup()
   await f.disconnect()
   rmSync(root, { force: true, recursive: true })
-})
-
-test('identical uploads appear once per chapter, retaining the featured frame and the other story text', async () => {
-  const family = await setup()
-  const route = path(family)
-  const { token } = family.owner
-  const { assets } = await story(family, '2026-03-08T22:00:00Z', ['photo', 'photo', 'photo'])
-  const later = await story(family, '2026-03-08T23:00:00Z', ['photo'])
-  const text = 'А потом пошёл снег'
-  await db.memory.update({ where: { id: later.memory.id }, data: { body: text } })
-  await Promise.all([storeOriginal(assets[0]!), storeOriginal(assets[1]!), storeOriginal(assets[2]!, '#8f935f'),
-    storeOriginal(later.assets[0]!)])
-  const { selectionId } = (await f.request(route + '/selections', token, 'POST', feed)).body
-  const hero = assets[1]!.id
-  const edits = { coverId: assets[0]!.id, photos: [{ id: hero, featured: true }] }
-  const book = (await f.request(route, token, 'POST', { selectionId, mode: 'all', edits }, randomUUID())).body
-  const url = route + '/' + book.id
-  expect(book.content.edits.coverId).toBe(hero)
-  expect(book.content.chapters[0].stories[1]).toMatchObject({ photos: [], text })
-  await drain()
-  const plan = photoBookPlanSchema.parse((await f.request(url, token)).body.plan)
-  const pages = plan.pages.filter(p => p.kind === 'story')
-  expect(pages.flatMap(p => p.frames.map(frame => frame.photoId))).toEqual([hero, assets[2]!.id])
-  expect(pages.flatMap(p => p.lines.map(line => line.text))).toContain(text)
-  const changed = { ...book.content.edits, coverId: null, removedIds: [...book.content.edits.removedIds, hero] }
-  const next = (await f.request(url, token, 'PATCH', { expectedRevision: 1, edits: changed })).body
-  expect(next.content.chapters[0].stories[0].photos.filter((p: { id: string }) => !changed.removedIds.includes(p.id)))
-    .toEqual([{ id: assets[2]!.id }])
-  await f.request(url, token, 'DELETE')
 })
 
 test('DST boundaries, shared child tags, mixed attachment order and frozen selection', async () => {
@@ -340,7 +311,6 @@ test('year album keeps sparse months, direct uploads, text-only opt-in, chapter 
   const created = (await f.request(route, token, 'POST', { selectionId: first.selectionId, mode: 'all', excludedIds: [first.coverId] }, randomUUID())).body
   expect(created.content.chapters.map((c: {title: string}) => c.title)).toEqual(['Первый месяц', 'Третий месяц'])
   expect(created.content.coverId).toBe(links[1]!.id)
-  expect(created.content.chapters[1].stories[0].photos).toEqual([{ id: links[4]!.id, repeat: true }])
   const url = route + '/' + created.id
   const comment = await db.memoryComment.create({ data: { familyId, memoryId: memory.id, authorId: family.owner.id,
     body: 'Только выбранный комментарий', createRequestId: randomUUID(), initialPayloadHash: 'a'.repeat(64) } })
@@ -455,7 +425,7 @@ test('examples feedAll and forest views use event dates, remove video, preserve 
   await story(await setup(), '2026-11-05T07:00:00Z', ['photo'], false)
   const end = await story(family, '2026-12-31T20:59:59Z', ['photo'], false)
   await story(family, '2026-12-31T21:00:00Z', ['photo'])
-  await Promise.all([storeOriginal(early.assets[0]!), storeOriginal(forest.assets[0]!, '#9f935b')])
+  await Promise.all([storeOriginal(early.assets[0]!), storeOriginal(forest.assets[0]!)])
   const select = async (from: string, to: string, childIds: string[] = []) =>
     photoBookSelectionSchema.parse((await f.request(route + '/selections', token, 'POST', { source: 'feed', from, to, childIds })).body)
   const first = await select('2026-08-01', '2026-12-31')

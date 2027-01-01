@@ -38,8 +38,7 @@ export function stories({ settings, edits, chapters }: PhotoBookContent) {
           caption: captions && !override?.hidden ? override?.caption ?? p.caption : null,
         }
       })
-      // A story whose only image also appears earlier still owns its family text.
-      if (!photos.length && story.photos.length && !chapter.textOnly) return []
+      if (!photos.length && !chapter.textOnly) return []
       const headingRows: Paragraph[] = []
       const body: Paragraph[] = []
       if (first) {

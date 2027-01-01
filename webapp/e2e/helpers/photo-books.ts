@@ -512,6 +512,41 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await expect(large).toHaveAttribute('data-photo', 'forest-2')
     })
 
+    test('a repeated frame is repaired and a swap keeps each distinct picture painted exactly once', async ({ page }) => {
+      await openFeed(page, '&fourFrames&duplicateFrame', 1)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(page, 'Осенняя прогулка').click()
+      await button(page, 'Изменить').click()
+      for (let i = 0; i < 2; i++) await button(page, 'Следующая страница').click()
+      const sheet = page.locator('.book-draft')
+      const painted = () => sheet.locator('img:visible').evaluateAll(nodes => nodes.map(node =>
+        [node.closest<HTMLElement>('[data-frame]')!.dataset.frame, (node as HTMLImageElement).naturalWidth]))
+      const pictures = [['forest-1', 111], ['forest-2', 240], ['forest-3', 291], ['forest-4', 672]]
+      await expect.poll(painted).toEqual(pictures)
+      const first = button(page, 'Изменить фото 1')
+      const last = button(page, 'Изменить фото 4')
+      await sheet.evaluate(root => {
+        const observer = new MutationObserver(records => {
+          if (records.some(r => r.removedNodes.length)) root.setAttribute('data-detached', '')
+        })
+        observer.observe(root, { childList: true })
+      })
+      await last.dragTo(first)
+      await expect(first).toHaveAttribute('data-photo', 'forest-4')
+      await expect(last).toHaveAttribute('data-photo', 'forest-1')
+      await expect.poll(painted).toEqual(pictures)
+      await expect.poll(() => page.evaluate(() => (window as unknown as {
+        __bookEvents: { method: string; body: { edits?: { stories?: { photoOrder: string[] }[] } } }[]
+      }).__bookEvents.find(e => e.method === 'PATCH' && e.body.edits)?.body.edits?.stories?.[0]?.photoOrder))
+        .toEqual(['forest-4', 'forest-2', 'forest-3', 'forest-1'])
+      await expect.poll(painted).toEqual(pictures)
+      await button(page, 'Отменить правку').click()
+      await expect(first).toHaveAttribute('data-photo', 'forest-1')
+      await expect.poll(painted).toEqual(pictures)
+      await expect(sheet).not.toHaveAttribute('data-detached', '')
+    })
+
     test('four photos keep the details together at every edge through preview, save and undo', async ({ page }) => {
       await openFeed(page, '&fourFrames', 1)
       await button(page, 'Альбомы').click()

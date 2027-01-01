@@ -92,7 +92,12 @@ export function positions<T extends { id: string }>(items: T[], order?: string[]
 }
 export function swapPhotos(edits: PhotoBookEdits, story: PhotoBookStory, a: string, b: string): PhotoBookEdits {
   const order = positions(story.photos, edits.stories?.find(s => s.id === story.id)?.photoOrder)
-  const photoOrder = order.map(id => id === a ? b : id === b ? a : id)
+  const from = order.indexOf(a)
+  const to = order.indexOf(b)
+  if (from < 0 || to < 0 || from === to || new Set(order).size !== order.length) return edits
+  const photoOrder = [...order]
+  photoOrder[from] = b
+  photoOrder[to] = a
   // Keep the page break and layout at their original positions.
   // Manual scale, captions and crops belong to the photograph itself.
   const slot = (id: string, source: string) => {
