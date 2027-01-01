@@ -64,24 +64,30 @@ export function useSheetTurn(enabled: boolean, index: number, last: number, turn
     if (pending === undefined) return
     const sheet = spread.current
     if (!sheet) return
-    const fail = () => { setFailed(pending); setRequest(undefined) }
+    // The animation inserts its canvas under the observed root. Disconnect
+    // synchronously before that mutation, without waiting for React to commit.
+    const finish = (ready: boolean) => {
+      disconnect()
+      if (ready) complete(pending)
+      else { setFailed(pending); setRequest(undefined) }
+    }
     const check = () => {
       const result = inspect(sheet, pending)
-      if (result === 'ready') complete(pending)
-      if (result === 'failed') fail()
+      if (result !== 'loading') finish(result === 'ready')
     }
     const observer = new MutationObserver(check)
     observer.observe(sheet, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy'] })
     sheet.addEventListener('load', check, true)
     sheet.addEventListener('error', check, true)
-    const timeout = window.setTimeout(fail, 15000)
-    check()
-    return () => {
+    const timeout = window.setTimeout(() => finish(false), 15000)
+    const disconnect = () => {
       observer.disconnect()
       sheet.removeEventListener('load', check, true)
       sheet.removeEventListener('error', check, true)
       clearTimeout(timeout)
     }
+    check()
+    return disconnect
   }, [pending, last])
 
   return { spread, positions: [...new Set(positions)], cursor, change,

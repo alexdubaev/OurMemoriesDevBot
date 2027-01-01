@@ -498,6 +498,44 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       }).__selectedFamilyIsBlobLive), urls)).toBe(false)
     })
 
+    test('a cold corner keeps the spread and animates exactly once after the last photo arrives', async ({ page }) => {
+      await openFeed(page, '&turnSheets', 1)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(page, 'Осенняя прогулка').click()
+      const spread = page.locator('.book-spread[data-studio=true]')
+      await expect(spread.locator('[data-sheet="4"] img')).toHaveCount(1)
+      await expect(spread.locator('.book-page img')).toHaveCount(4)
+      const turns = await spread.evaluateHandle(root => {
+        const layers: HTMLCanvasElement[] = []
+        const observer = new MutationObserver(records => {
+          for (const record of records) for (const node of record.addedNodes) {
+            if (node instanceof HTMLCanvasElement && node.classList.contains('book-curl')) layers.push(node)
+          }
+        })
+        observer.observe(root, { childList: true })
+        return { layers, observer }
+      })
+      const box = (await spread.boundingBox())!
+      await page.mouse.move(box.x + box.width - 10, box.y + box.height - 8)
+      await page.mouse.down()
+      await page.mouse.move(box.x + 17, box.y + box.height - 20, { steps: 6 })
+      await expect(spread.locator('.book-curl')).toHaveCount(0)
+      await page.mouse.up()
+      await expect(page.locator('.book-turn [aria-busy=true]')).toBeVisible()
+      await expect(spread.locator('.book-page').first()).toHaveAttribute('data-sheet', '2')
+      expect(await turns.evaluate(({ layers }) => layers.length)).toBe(0)
+      await page.evaluate(() => window.dispatchEvent(new Event('release-photos')))
+      await expect(spread.locator('.book-page').first()).toHaveAttribute('data-sheet', '4')
+      await expect(spread.locator('.book-curl')).toHaveCount(0)
+      expect(await turns.evaluate(({ layers, observer }) => {
+        observer.disconnect()
+        return layers.map(layer => layer.width * layer.height)
+      })).toEqual([0])
+      await button(page, 'Предыдущая страница').click()
+      await expect(spread.locator('.book-page').first()).toHaveAttribute('data-sheet', '2')
+    })
+
     test('the corner follows the pointer, springs back and releases its canvas on fast reversals', async ({ page }) => {
       await openFeed(page, '&turnSheets', 1)
       await button(page, 'Альбомы').click()

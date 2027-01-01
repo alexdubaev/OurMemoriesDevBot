@@ -1,7 +1,7 @@
 import type { PhotoBookPage } from '@web-app-demo/contracts'
 import { photoBookLayout } from '@web-app-demo/contracts'
 import { bookFonts } from './preview'
-import { leaves } from './useSheetTurn'
+import { leaves, sheetState } from './useSheetTurn'
 
 // Paint only decoded, access-checked images already owned by the mounted editor.
 export function texture(root: HTMLElement, page: PhotoBookPage, width: number, draft = false) {
@@ -66,7 +66,7 @@ export function stopTurn(root: HTMLElement) { turns.get(root)?.() }
 
 type Point = { x: number; y: number }
 export function turnPaper(root: HTMLElement, pages: PhotoBookPage[], from: number, to: number,
-  corner?: { top: boolean; done: () => void }) {
+  corner?: { top: boolean; done: (animate: boolean) => void }) {
   stopTurn(root)
   const last = pages.length - 1
   const current = leaves(from, last)
@@ -77,6 +77,29 @@ export function turnPaper(root: HTMLElement, pages: PhotoBookPage[], from: numbe
   const rect = root.getBoundingClientRect()
   const w = Math.min(512, Math.ceil(root.clientWidth * Math.min(devicePixelRatio, 2) / current.length))
   if (!w || !rect.height) return
+  const top = corner?.top ?? false
+  let point = { x: 0, y: 0 }
+  function track(clientX: number, clientY: number) {
+    const x = (right ? rect.right - clientX : clientX - rect.left) * current.length / rect.width
+    const y = (top ? clientY - rect.top : rect.bottom - clientY) / rect.height
+    const reach = Math.max(1, Math.hypot(x - 1, y * rect.height * current.length / rect.width))
+    point = { x: 1 + (x - 1) / reach, y: Math.max(0, Math.min(1, y / reach)) }
+  }
+  const commitDrag = () => point.x > .42 || point.y > .47
+  // Keep the real spread visible when a corner is grabbed before its
+  // neighbour is complete. A committed drag gets one normal turn once ready.
+  if (corner && next.some(n => sheetState(root.querySelector('[data-sheet="' + n + '"]')) !== 'ready')) {
+    const stop = () => { turns.delete(root) }
+    turns.set(root, stop)
+    return {
+      move: track,
+      end(cancel: boolean) {
+        if (turns.get(root) !== stop) return
+        stop()
+        if (!cancel && commitDrag()) corner.done(true)
+      },
+    }
+  }
   const front = texture(root, pages[right ? current.at(-1)! : from]!, w)
   if (!front) return
   const reverse = texture(root, pages[right ? to : next.at(-1)!]!, w)
@@ -99,10 +122,9 @@ export function turnPaper(root: HTMLElement, pages: PhotoBookPage[], from: numbe
     canvas.remove()
     ;[canvas, front, reverse, underneath, fixed].forEach(release)
   }
-  if (!ctx || (!corner && !reverse) || (current.length === 2 && !fixed)) { dispose(); return }
+  if (!ctx || !reverse || (next.length === 2 && !underneath) || (current.length === 2 && !fixed)) { dispose(); return }
   turns.set(root, dispose)
   root.appendChild(canvas)
-  const top = corner?.top ?? false
   const origin = right ? canvas.width : 0
   const sign = right ? -1 : 1
   // Local coordinates start at the grabbed corner, pointing into the page.
@@ -167,7 +189,6 @@ export function turnPaper(root: HTMLElement, pages: PhotoBookPage[], from: numbe
     ctx.fillRect(-shade * 2, -radius, shade * 2, radius * 2)
     ctx.restore()
   }
-  let point = { x: 0, y: 0 }
   const settle = (commit: boolean) => {
     cancelAnimationFrame(frame)
     const start = performance.now()
@@ -178,12 +199,12 @@ export function turnPaper(root: HTMLElement, pages: PhotoBookPage[], from: numbe
       if (t >= 1 || !canvas.isConnected) {
         const finish = commit && canvas.isConnected
         dispose()
-        if (finish) corner?.done()
+        if (finish) corner?.done(false)
         return
       }
       const s = corner ? 1 - (1 - t) ** 3 : t * t * (3 - 2 * t)
-      draw({ x: point.x * (1 - s) + (commit ? 2 * w * s : 0),
-        y: point.y * (1 - s) + (corner ? 0 : Math.sin(s * Math.PI) * h * .31) })
+      draw({ x: point.x * w * (1 - s) + (commit ? 2 * w * s : 0),
+        y: point.y * h * (1 - s) + (corner ? 0 : Math.sin(s * Math.PI) * h * .31) })
       frame = requestAnimationFrame(paint)
     }
     paint(start)
@@ -192,14 +213,11 @@ export function turnPaper(root: HTMLElement, pages: PhotoBookPage[], from: numbe
   return {
     move(clientX: number, clientY: number) {
       if (disposed) return
-      const x = (right ? rect.right - clientX : clientX - rect.left) * w * current.length / rect.width
-      const y = (top ? clientY - rect.top : rect.bottom - clientY) * h / rect.height
-      const reach = Math.max(1, Math.hypot(x - w, y) / w)
-      point = { x: w + (x - w) / reach, y: Math.max(0, Math.min(h, y / reach)) }
-      draw(point)
+      track(clientX, clientY)
+      draw({ x: point.x * w, y: point.y * h })
     },
     end(cancel: boolean) {
-      if (!disposed) settle(!cancel && (point.x > w * .42 || point.y > h * .47))
+      if (!disposed) settle(!cancel && commitDrag())
     },
   }
 }

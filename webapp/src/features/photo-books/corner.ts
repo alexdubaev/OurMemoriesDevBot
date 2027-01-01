@@ -79,7 +79,7 @@ export function useCorners(root: RefObject<HTMLDivElement | null>, pages: PhotoB
       Math.min(y, rect.height - y) > Math.min(46, rect.height * .18)) return
     const next = x < rect.width / 2 ? before : after
     if (index === next) return
-    const paper = turnPaper(node, pages, index, next, { top, done: () => change(next, false) })
+    const paper = turnPaper(node, pages, index, next, { top, done: animate => change(next, animate) })
     if (!paper) return
     grip.current = { id: event.pointerId, paper }
     event.currentTarget.setPointerCapture(event.pointerId)
