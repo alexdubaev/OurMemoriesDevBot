@@ -498,6 +498,44 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       }).__selectedFamilyIsBlobLive), urls)).toBe(false)
     })
 
+    test('a cold corner keeps the spread and animates exactly once after the last photo arrives', async ({ page }) => {
+      await openFeed(page, '&turnSheets', 1)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(page, 'Осенняя прогулка').click()
+      const spread = page.locator('.book-spread[data-studio=true]')
+      await expect(spread.locator('[data-sheet="4"] img')).toHaveCount(1)
+      await expect(spread.locator('.book-page img')).toHaveCount(4)
+      const turns = await spread.evaluateHandle(root => {
+        const layers: HTMLCanvasElement[] = []
+        const observer = new MutationObserver(records => {
+          for (const record of records) for (const node of record.addedNodes) {
+            if (node instanceof HTMLCanvasElement && node.classList.contains('book-curl')) layers.push(node)
+          }
+        })
+        observer.observe(root, { childList: true })
+        return { layers, observer }
+      })
+      const box = (await spread.boundingBox())!
+      await page.mouse.move(box.x + box.width - 10, box.y + box.height - 8)
+      await page.mouse.down()
+      await page.mouse.move(box.x + 17, box.y + box.height - 20, { steps: 6 })
+      await expect(spread.locator('.book-curl')).toHaveCount(0)
+      await page.mouse.up()
+      await expect(page.locator('.book-turn [aria-busy=true]')).toBeVisible()
+      await expect(spread.locator('.book-page').first()).toHaveAttribute('data-sheet', '2')
+      expect(await turns.evaluate(({ layers }) => layers.length)).toBe(0)
+      await page.evaluate(() => window.dispatchEvent(new Event('release-photos')))
+      await expect(spread.locator('.book-page').first()).toHaveAttribute('data-sheet', '4')
+      await expect(spread.locator('.book-curl')).toHaveCount(0)
+      expect(await turns.evaluate(({ layers, observer }) => {
+        observer.disconnect()
+        return layers.map(layer => layer.width * layer.height)
+      })).toEqual([0])
+      await button(page, 'Предыдущая страница').click()
+      await expect(spread.locator('.book-page').first()).toHaveAttribute('data-sheet', '2')
+    })
+
     test('the corner follows the pointer, springs back and releases its canvas on fast reversals', async ({ page }) => {
       await openFeed(page, '&turnSheets', 1)
       await button(page, 'Альбомы').click()
@@ -526,9 +564,38 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await expect(spread.locator('.book-page').first()).toHaveAttribute('data-sheet', '2')
       await page.mouse.move(tip, bottom)
       await page.mouse.down()
-      await page.mouse.move(box.x + box.width * .38, box.y + box.height * .4, { steps: 6 })
+      const handoff = await spread.evaluateHandle(root => {
+        const pages: string[] = []
+        const observer = new MutationObserver(records => {
+          for (const record of records) for (const node of record.removedNodes) {
+            if (node instanceof HTMLCanvasElement && node.classList.contains('book-curl')) {
+              pages.push(root.querySelector<HTMLElement>('.book-page')!.dataset.sheet!)
+            }
+          }
+        })
+        observer.observe(root, { childList: true })
+        return { pages, observer }
+      })
+      const leftPage = () => canvas.evaluate(node => {
+        const c = node as HTMLCanvasElement
+        const pixels = c.getContext('2d')!.getImageData(c.width * .05, c.height * .1, c.width * .4, c.height * .8).data
+        return [0, 1, 2].map(n => Math.round(pixels.reduce((sum, value, i) =>
+          sum + (i % 4 === n ? value : 0), 0) * 4 / pixels.length))
+      })
+      const old = await leftPage()
+      const edge = Math.ceil(box.y + box.height)
+      await page.mouse.move(box.x + 3, edge, { steps: 6 })
+      const almost = await leftPage()
+      await page.mouse.move(box.x - 3, edge)
+      const flat = await leftPage()
+      expect(flat).not.toEqual(old)
+      expect(flat.every((channel, i) => Math.abs(channel - almost[i]!) < 4)).toBe(true)
       await page.mouse.up()
       await expect(spread.locator('.book-page').first()).toHaveAttribute('data-sheet', '4')
+      expect(await handoff.evaluate(({ pages, observer }) => {
+        observer.disconnect()
+        return pages
+      })).toEqual(['4'])
       await page.mouse.move(box.x + 12, bottom)
       await page.mouse.down()
       await page.mouse.move(box.x + box.width * .7, bottom - 78, { steps: 6 })
