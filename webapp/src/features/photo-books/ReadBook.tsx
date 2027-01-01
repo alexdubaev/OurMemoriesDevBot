@@ -1,5 +1,5 @@
 import { Typography } from '@/components/typography'
-import { useState, useLayoutEffect, useEffect, useRef, useEffectEvent, type RefCallback } from 'react'
+import { useState, useLayoutEffect, useEffect, useMemo, useRef, useEffectEvent, type RefCallback } from 'react'
 import type { PhotoBook, PhotoBookJob } from '@web-app-demo/contracts'
 import { Button } from '@/components/ui/button'
 import { WebpIcon } from '@/components/WebpIcon'
@@ -8,6 +8,7 @@ import { artifact } from './api'
 import { BookImage } from './BookImage'
 import { CreateBook } from './CreateBook'
 import { Editor } from './Editor'
+import { previewPlan } from './preview'
 import { Pages, type Target } from './Pages'
 import { symbolTarget } from './warnings'
 import { useLibrary } from './scope'
@@ -51,7 +52,16 @@ export function ReadBook({ initial, fromShelf, confirmRemoval, back, close, revo
   const spine = author?.plan?.print.spine
   const job = exporting ?? author?.job
   const waiting = working(job)
-  const index = Math.max(0, Math.min(page, book.pages.length - 1))
+  // Only past drafts have a photo on the outside back. Never reflow a
+  // published edition. Reading and turning the new layout are local only.
+  const preview = useMemo(() => {
+    const back = author?.plan?.pages.at(-1)
+    if (edition || !author?.pages.length || back?.kind !== 'back' || !back.frames.length) return null
+    return previewPlan(author.content, author.plan, new Map())
+  }, [author, edition])
+  const last = (preview?.pages.length ?? book.pages.length) - 1
+  const index = Math.max(0, Math.min(page, last))
+  const preparePrint = panel === 'print' && !!preview
   const warnings = author?.warnings ?? author?.plan?.warnings ?? []
   const printWarnings = warnings.filter(w => w.code === 'low_ppi' || w.code === 'blocked_ppi')
   const symbolWarnings = !edition ? warnings.filter(w => w.code === 'unsupported') : []
@@ -108,10 +118,10 @@ export function ReadBook({ initial, fromShelf, confirmRemoval, back, close, revo
     else if (edition) void run(() => open())
     else close()
   }
-  useLayoutEffect(() => { if (!studio && (!author || (panel !== 'edit' && panel !== 'check'))) back(goBack) })
+  useLayoutEffect(() => { if (!studio && !preparePrint && (!author || (panel !== 'edit' && panel !== 'check'))) back(goBack) })
   function turn(value: number) {
     setPage(value)
-    if (author && !edition) {
+    if (author && !edition && !preview) {
       void api.update(id, { lastPage: value, expectedRevision: author.revision }).catch(reason => {
         if (reason instanceof ApiRequestError && [404, 409].includes(reason.status)) unavailable()
       })
@@ -136,6 +146,7 @@ export function ReadBook({ initial, fromShelf, confirmRemoval, back, close, revo
   }
   async function start(kind: PhotoBookJob['kind']) {
     if (!author) return
+    if (preview && kind !== 'preview') { show('print'); return }
     show()
     const scope = [kind, author.revision, edition].join(':')
     const token = key.current?.scope === scope ? key.current.token : crypto.randomUUID()
@@ -173,7 +184,7 @@ export function ReadBook({ initial, fromShelf, confirmRemoval, back, close, revo
     return () => { cancelled = true; clearTimeout(timer) }
   }, [api, id, job, waiting, error, exporting, refresh, confirmRemoval])
   useEffect(() => {
-    if (confirmRemoval || job?.error !== 'pending' || pending.current >= 3 || busy || waiting || error) return
+    if (confirmRemoval || preview || job?.error !== 'pending' || pending.current >= 3 || busy || waiting || error) return
     const timer = setTimeout(() => { pending.current++; void run(() => start(job.kind)) }, 3000)
     return () => clearTimeout(timer)
   })
@@ -193,8 +204,11 @@ export function ReadBook({ initial, fromShelf, confirmRemoval, back, close, revo
     <Button variant="ghost" onClick={close}>Назад</Button>
     <div role="alert"><Typography as="span" variant="memoryBodyMedium">Некоторые фото больше недоступны</Typography></div>
   </div>
-  if ((studio || panel === 'edit') && author && !edition) return <Editor initial={author} back={back}
-    startPage={studio && (index < 2 || index === book.pages.length - 1) && book.pages.length > 3 ? 2 : index}
+  // All print entry points converge here. Give the editor a fresh save cycle
+  // only on explicit print preparation, and wait for its authoritative pages.
+  if ((studio || panel === 'edit' || preparePrint) && author && !edition) return <Editor key={preparePrint ? 'print' : 'edit'}
+    initial={author} initialPreview={preview} preparePrint={preparePrint} back={back}
+    startPage={studio && (index < 2 || index === last) && last > 2 ? 2 : index}
     initialTarget={editTarget} unavailable={unavailable}
     done={(value, position, destination) => {
       if (studio && destination === 'reader') { close(); return }
@@ -226,7 +240,7 @@ export function ReadBook({ initial, fromShelf, confirmRemoval, back, close, revo
           <Button variant="secondary" onClick={() => show('hide')}>Скрыть от семьи</Button>
           <Button variant="secondary" onClick={() => show('show')}>Заменить книгу для семьи</Button>
         </>}
-        <Button variant="secondary" onClick={() => show('print')}>Подготовить к печати</Button>
+        <Button variant="secondary" disabled={!!preview && waiting} onClick={() => show('print')}>Подготовить к печати</Button>
       </> : null}
       {host.kind !== 'browser' ? <Button variant="secondary" onClick={() => {
         const url = window.location.origin + '/'
@@ -279,7 +293,7 @@ export function ReadBook({ initial, fromShelf, confirmRemoval, back, close, revo
   return <div className="book-reader" data-hidden={hidden}>
     <>{!hidden ? controls : null}</>
     <>{message}</>
-    {ready ? <Pages book={book} index={index} turn={turn} hidden={hidden} toggle={() => setHidden(value => !value)} unavailable={unavailable} /> : null}
+    {ready ? <Pages book={book} preview={preview} index={index} turn={turn} hidden={hidden} toggle={() => setHidden(value => !value)} unavailable={unavailable} /> : null}
     {!hidden && author ? <footer>
       <>{symbolNotice}</>
       {waiting ? <div role="status"><Typography as="span" variant="memoryBodyMedium">{job?.kind === 'pdf' ? 'Готовим PDF…' : job?.kind === 'print' ? 'Готовим комплект…' : 'Собираем книгу…'}</Typography>

@@ -21,23 +21,26 @@ function locate(pages: NonNullable<PhotoBookAuthor['plan']>['pages'] | undefined
 }
 
 const sections = { photos: 'Фото', theme: 'Оформление', captions: 'Подписи' } as const
-export function Editor({ initial, back, done, unavailable, startPage, initialTarget }: {
+export function Editor({ initial, back, done, unavailable, startPage, initialTarget, initialPreview, preparePrint }: {
+  initialPreview: ReturnType<typeof previewPlan>
+  preparePrint: boolean
   initialTarget?: Target
   initial: PhotoBookAuthor; back: RefCallback<() => void>; unavailable: () => void; startPage: number
   done: (value: PhotoBookAuthor, page: number, destination: 'reader' | 'check' | 'print' | 'proof' | 'menu') => void
 }) {
   const [section, setSection] = useState<Section>(initialTarget?.type === 'cover' ? 'theme' : initialTarget?.type === 'comments' ? 'captions' : 'photos')
   const [target, setTarget] = useState<Target | undefined>(initialTarget)
-  const [position, setPosition] = useState(() => locate(initial.plan?.pages, startPage))
-  const { book, draft, changed, discard, recalculate, apply, undo, redo, save, failed, dirty, saving, conflict, resolve, pollFailed, retryPoll } = useDraft(initial, currentPage, unavailable)
+  const [position, setPosition] = useState(() => locate((initialPreview ?? initial.plan)?.pages, startPage))
+  const { book, draft, changed, discard, apply, undo, redo, save, failed, dirty, saving, conflict, resolve, pollFailed, retryPoll } = useDraft(initial, currentPage, unavailable, preparePrint)
   const [overview, setOverview] = useState(false)
   const [tools, setTools] = useState(!!initialTarget)
-  const [exit, setExit] = useState<'reader' | 'check' | 'print' | 'proof' | 'menu'>()
+  const [exit, setExit] = useState<'reader' | 'check' | 'print' | 'proof' | 'menu' | undefined>(preparePrint ? 'print' : undefined)
   const [confirm, setConfirm] = useState(false)
   const [compare, setCompare] = useState(false)
   const actions = useRef<HTMLDivElement>(null)
   const [restored, setRestored] = useState(() => new Map<string, Size>())
   const preview = useMemo(() => {
+    if (!dirty && book === initial && initialPreview) return initialPreview
     if (!dirty && book.plan && book.pages.length) {
       // Rebuild a stale sheet from the selected originals before creating drag targets.
       // Covers can legitimately reuse a story photo.
@@ -55,7 +58,7 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
       if (!outdated) return null
     }
     return previewPlan({ ...book.content, ...draft }, book.plan ?? initial.plan, restored)
-  }, [book, initial.plan, dirty, draft, restored])
+  }, [book, initial, initialPreview, dirty, draft, restored])
   const pages = (preview ?? book.plan)?.pages
   const count = pages?.length ?? book.pages.length
   const storyPages = position.storyId ? pages?.filter(p => p.storyId === position.storyId) : undefined
@@ -247,8 +250,6 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
           <Button size="sm" variant="ghost" onClick={() => finish('proof')}>Просмотр</Button>
           <Button size="sm" variant="ghost" onClick={() => finish('menu')}>Меню книги</Button>
         </div>
-        {!dirty && !saving && !conflict && book.plan?.pages.at(-1)?.frames.length ?
-          <Button size="sm" variant="secondary" onClick={() => { recalculate(); collapse() }}>Пересчитать развороты</Button> : null}
         <EditControls panorama={sheet?.template.startsWith('panorama-') ? sheet.frames[0]?.photoId : undefined}
           compact={id => changePhoto({ id, mode: 'page', side: index % 2 ? 'right' : 'left' })} book={book} draft={draft} frames={sheet?.frames.map(f => f.photoId) ?? []} apply={next => {
           if (section === 'theme') {
