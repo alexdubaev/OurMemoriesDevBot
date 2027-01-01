@@ -232,8 +232,11 @@ export function usePhotoGesture(index: number, edits?: PhotoBookEdits, commit?: 
         const fold = rect.left + rect.width * (spread.dataset.pair === 'true' ? .5 : 1)
         const inside = point.y >= rect.top && point.y <= rect.bottom
         const side = source.parentElement?.dataset.side === 'right' ? 'right' : 'left'
-        // Keep ordinary edge placement distinct from the spine of a lone leaf.
-        const tolerance = spread.dataset.pair === 'true' ? Math.min(26, rect.width * .055) : Math.min(16, rect.width * .04)
+        // A facing endpaper also occupies half of the spread. Keep the inner
+        // edge of a collage usable for placement on either side of the spine.
+        const sheet = source.parentElement!
+        const canArrange = targets.filter(t => t.parentElement === sheet).length >= 3 && !sheet.hasAttribute('data-panorama')
+        const tolerance = canArrange ? Math.min(16, sheet.clientWidth * .04) : Math.min(26, rect.width * .055)
         if (inside && Math.abs(point.x - fold) < tolerance) {
           if (current.dwell === undefined) {
             if (current.edge) arrange(current)
