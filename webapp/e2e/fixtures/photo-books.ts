@@ -50,6 +50,9 @@ export function bookFixture(params: URLSearchParams) {
   }
   if (params.has('turnSheets') || params.has('duplicateFrame')) {
     base.plan = previewPlan(content, null, new Map())!
+    // Give the turning sheet a distinct paper colour. The placeholder photos
+    // have the same palette even when their dimensions and labels differ.
+    if (params.has('turnSheets')) base.plan.pages[4]!.background = '#c1d7ec'
     if (params.has('duplicateFrame')) {
       const frames = base.plan.pages[2]!.frames
       frames[0]!.photoId = frames[3]!.photoId
@@ -186,7 +189,7 @@ export function bookFixture(params: URLSearchParams) {
       if (params.has('turnSheets') && id.startsWith('walk-')) {
         events.push({ method: 'photo', path })
         if (id === 'walk-2-2') await new Promise<void>(resolve => window.addEventListener('release-photos', () => resolve(), { once: true }))
-        return fetch(memolyV4ReferenceImages[id.startsWith('walk-2-') ? 'walk-path' : 'park-autumn'].dataUrl)
+        return fetch(memolyV4ReferenceImages['park-autumn'].dataUrl)
       }
       const file = id === pdf ? 'forest.pdf' : id === print ? 'forest.zip' :
         pages.includes(id) ? 'page-' + pages.indexOf(id) + '.jpg' :
