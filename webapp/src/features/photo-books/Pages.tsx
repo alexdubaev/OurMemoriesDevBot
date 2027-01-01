@@ -125,26 +125,27 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
         if (Math.abs(dx) > Math.max(45, Math.abs(finger.clientY - start.y))) changePage(dx > 0 ? before : after)
       }}>
       {!select ? <button className="book-toggle" type="button" aria-label={hidden ? 'Показать управление' : 'Скрыть управление'} onClick={toggle} /> : null}
-      <div ref={spreadRef} data-preparing={opening.waiting || undefined} data-studio={carousel} data-pair={pair || carousel} className="book-spread" style={{ width: zoom ? `max(150cqw, ${150 * ratio}cqh)` : carousel ? `min(var(--studio-width), calc(var(--studio-height) * ${ratio * 2}))` : `min(100cqw, ${100 * ratio * visible.length}cqh)` }}>
+      <div ref={spreadRef} data-preparing={opening.waiting || undefined} data-studio={carousel} data-pair={pair || carousel} className="book-spread"
+        style={{ aspectRatio: carousel ? ratio * 2 : undefined, width: zoom ? `max(150cqw, ${150 * ratio}cqh)` : carousel ? `min(var(--studio-width), calc(var(--studio-height) * ${ratio * 2}))` : `min(100cqw, ${100 * ratio * visible.length}cqh)` }}>
         {rightOnly ? <div className="book-endpaper" aria-hidden="true" style={{ background: plan?.pages[left]?.background }} /> : null}
-        <ImageQueue value={carousel ? queue : null}>
-        {(carousel ? positions : visible).map(position => {
-          const active = visible.includes(position)
-          const page = book.role === 'author' ? (preview ?? book.plan)?.pages[position] : undefined
-          const interactive = carousel && page?.kind === 'story' && page.frames.length > 0
-          const label = position === 0 ? book.title : `Страница ${position}`
-          const text = book.role === 'reader' ? book.pageText[position] : page?.lines.map(line => line.text).join('\n')
-          // A printed cover title can wrap across several lines.
-          const sameTitle = label.replace(/\s+/gu, ' ').trim() === text?.replace(/\s+/gu, ' ').trim()
-          return <div key={opening.attempt + ':' + position} data-sheet={position} data-story={page?.storyId} data-side={!rightOnly && position === left ? 'left' : 'right'}
-            data-panorama={page?.template.startsWith('panorama-') ? '' : undefined} hidden={!active} className={active ? 'book-page' : undefined} style={{ aspectRatio: ratio }}>
-            {(preview || interactive) && page && book.role === 'author' ?
-              <DraftPage active={active} book={book} page={active && trial?.number === position ? trial : page} unavailable={unavailable} measure={measure} /> :
-              <Image path={artifact(book.id, book.pages[position]!)} alt={text && !sameTitle ? label + '. ' + text : label} onUnavailable={unavailable}
-                onSize={trim ? undefined : size => setReaderRatio(size.width / size.height)} />}
-            {active && select && page ? <PageTargets tools={!!toolsOpen} page={page} select={select} selected={toolsOpen ? selected : picked} /> : null}
-          </div>
-        })}
+        <ImageQueue value={select ? queue : null}>
+          {(carousel ? positions : visible).map(position => {
+            const active = visible.includes(position)
+            const page = book.role === 'author' ? (preview ?? book.plan)?.pages[position] : undefined
+            const interactive = carousel && page?.kind === 'story' && page.frames.length > 0
+            const label = position === 0 ? book.title : `Страница ${position}`
+            const text = book.role === 'reader' ? book.pageText[position] : page?.lines.map(line => line.text).join('\n')
+            // A printed cover title can wrap across several lines.
+            const sameTitle = label.replace(/\s+/gu, ' ').trim() === text?.replace(/\s+/gu, ' ').trim()
+            return <div key={opening.attempt + ':' + position} data-sheet={position} data-story={page?.storyId} data-side={!rightOnly && position === left ? 'left' : 'right'}
+              data-panorama={page?.template.startsWith('panorama-') ? '' : undefined} hidden={!active} className={active ? 'book-page' : undefined} style={{ aspectRatio: ratio }}>
+              {(preview || interactive) && page && book.role === 'author' ?
+                <DraftPage active={active} book={book} page={active && trial?.number === position ? trial : page} unavailable={unavailable} measure={measure} /> :
+                <Image path={artifact(book.id, book.pages[position]!)} alt={text && !sameTitle ? label + '. ' + text : label} onUnavailable={unavailable}
+                  onSize={trim ? undefined : size => setReaderRatio(size.width / size.height)} />}
+              {active && select && page ? <PageTargets tools={!!toolsOpen} page={page} select={select} selected={toolsOpen ? selected : picked} /> : null}
+            </div>
+          })}
         </ImageQueue>
         {carousel && !rightOnly && !pair ? <div className="book-endpaper" aria-hidden="true" style={{ background: plan?.pages[left]?.background }} /> : null}
       </div>

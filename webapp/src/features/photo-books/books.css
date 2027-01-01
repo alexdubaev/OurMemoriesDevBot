@@ -378,11 +378,13 @@ html[data-cinema] .memoly-app-root .book-dialog .book-trim button[aria-pressed=t
 }
 .book-endpaper { flex: 1; min-width: 0; background: var(--paper); }
 @media (orientation: portrait) {
-  .book-editor[data-studio-open=true] :is(.book-fold-space, .book-fold-tools) { flex: none; height: 44px; }
+  .book-editor[data-studio-open=true] :is(.book-fold-space, .book-fold-tools, .book-turn) { flex: none; height: 44px; }
+  .book-editor[data-studio-open=true] .book-turn { flex-wrap: nowrap; width: min(100%, 16rem); }
+  .book-editor[data-studio-open=true] .book-turn > span { text-align: center; }
 }
 .book-editor[data-studio-open=true] .book-fold-tools { font-size: .8125rem; min-height: 42px; }
 .book-editor[data-studio-open=true] .book-fold-tools > span { font-size: inherit; }
-.book-editor[data-studio-open=true] .book-turn { width: min(100%, 12rem); }
+.book-editor[data-studio-open=true] .book-turn button { flex-shrink: 0; }
 html[data-cinema] .memoly-app-root .book-editor[data-studio-open=true] .book-bar > button {
   min-width: 42px;
   padding-inline: 5px;

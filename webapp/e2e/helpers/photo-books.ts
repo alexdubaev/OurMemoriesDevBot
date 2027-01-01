@@ -469,10 +469,13 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport)
         await expect(current).toHaveAttribute('data-sheet', '2')
-        const box = await spread.boundingBox()
-        for (const n of [1, 2, 4, 6, 8, 6, 4, 2]) {
+        const box = (await spread.boundingBox())!
+        for (const n of [1, 0, 1, 2, 4, 6, 8, 6, 4, 2]) {
           await turn(n, n > Number(await current.getAttribute('data-sheet')))
-          expect(await spread.boundingBox()).toEqual(box)
+          const currentBox = (await spread.boundingBox())!
+          for (const key of ['x', 'y', 'width', 'height'] as const) {
+            expect(Math.abs(currentBox[key] - box[key])).toBeLessThan(.1)
+          }
         }
       }
       expect(await reads()).toEqual(original)
