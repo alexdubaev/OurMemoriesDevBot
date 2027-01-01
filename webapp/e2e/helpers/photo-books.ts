@@ -396,6 +396,7 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
         .toEqual(['Книга 2', 'Книга 1'])
       await button(page, 'Книга 1').click()
       await button(page, 'Назад').click()
+      await expect(page.locator('.book-cover')).toHaveCount(2)
       expect(await page.locator('.book-cover').evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label'))))
         .toEqual(['Книга 1', 'Книга 2'])
     })
