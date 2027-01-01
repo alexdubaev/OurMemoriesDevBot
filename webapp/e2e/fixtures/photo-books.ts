@@ -32,11 +32,12 @@ export function bookFixture(params: URLSearchParams) {
   if (params.has('turnSheets')) {
     const chapter = content.chapters[0]!
     const story = chapter.stories[0]!
-    chapter.stories = Array.from({ length: 6 }, (_, index) => {
+    chapter.stories = Array.from({ length: params.has('shortBook') ? 6 : 8 }, (_, index) => {
       const id = 'walk-' + index
       return { ...story, id, text: null, photos: [1, 2].map(n => ({ id: id + '-' + n })) }
     })
     content.coverId = 'walk-0-1'
+    if (params.has('shortBook')) content.edits = { format: 'portrait' }
   }
   if (params.has('editTargets')) {
     content.chapters[0]!.title = 'Первый месяц'
@@ -96,6 +97,8 @@ export function bookFixture(params: URLSearchParams) {
   let firstAlbum: string | undefined
   const pdf = crypto.randomUUID()
   const print = crypto.randomUUID()
+  let pendingPhotos = 0
+  let transient = params.has('transientPhoto')
   const events: unknown[] = []
   Object.assign(window, { __bookEvents: events })
   return {
@@ -187,9 +190,18 @@ export function bookFixture(params: URLSearchParams) {
         return fetch(memolyV4ReferenceImages[key].dataUrl)
       }
       if (params.has('turnSheets') && id.startsWith('walk-')) {
-        events.push({ method: 'photo', path })
-        if (id === 'walk-2-2') await new Promise<void>(resolve => window.addEventListener('release-photos', () => resolve(), { once: true }))
-        return fetch(memolyV4ReferenceImages['park-autumn'].dataUrl)
+        events.push({ method: 'photo', path, simultaneous: ++pendingPhotos })
+        try {
+          if (id === 'walk-2-2' && !params.has('shortBook')) {
+            await new Promise<void>(resolve => window.addEventListener('release-photos', () => resolve(), { once: true }))
+          }
+          if (params.has('shortBook')) await new Promise(resolve => setTimeout(resolve, 70))
+          if (id === 'walk-2-2' && transient) {
+            transient = false
+            throw new ApiRequestError(503, 'UNAVAILABLE', 'Загрузка временно недоступна')
+          }
+          return await fetch(memolyV4ReferenceImages['park-autumn'].dataUrl)
+        } finally { pendingPhotos-- }
       }
       const file = id === pdf ? 'forest.pdf' : id === print ? 'forest.zip' :
         pages.includes(id) ? 'page-' + pages.indexOf(id) + '.jpg' :

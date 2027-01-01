@@ -444,6 +444,43 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await expect(button(page, 'Осенняя прогулка')).toHaveCount(0)
     })
 
+    test('a portrait book opens prepared and turns from the title through page two without resizing or new reads', async ({ page }) => {
+      await openFeed(page, '&turnSheets&shortBook&transientPhoto', 1)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(page, 'Осенняя прогулка').click()
+      await expect(page.getByText(/Открываем книгу ·/)).toBeVisible()
+      const spread = page.locator('.book-spread[data-studio=true]')
+      await expect(spread).toBeVisible()
+      await expect(spread.locator('[data-sheet]')).toHaveCount(9)
+      await expect(spread.locator('.book-image[aria-busy=true]')).toHaveCount(0)
+      const reads = () => page.evaluate(() => (window as unknown as {
+        __bookEvents: { method: string; path: string; simultaneous: number }[]
+      }).__bookEvents.filter(event => event.method === 'photo'))
+      const original = await reads()
+      expect(original.filter(e => e.path.includes('/walk-2-2?'))).toHaveLength(2)
+      expect(Math.max(...original.map(e => e.simultaneous))).toBeLessThanOrEqual(3)
+      const current = spread.locator('.book-page').first()
+      const turn = async (target: number, forward: boolean) => {
+        await button(page, forward ? 'Следующая страница' : 'Предыдущая страница').click()
+        await expect(current).toHaveAttribute('data-sheet', String(target))
+        await expect(spread.locator('.book-curl')).toHaveCount(0)
+      }
+      for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+        await page.setViewportSize(viewport)
+        await expect(current).toHaveAttribute('data-sheet', '2')
+        const box = (await spread.boundingBox())!
+        for (const n of [1, 0, 1, 2, 4, 6, 8, 6, 4, 2]) {
+          await turn(n, n > Number(await current.getAttribute('data-sheet')))
+          const currentBox = (await spread.boundingBox())!
+          for (const key of ['x', 'y', 'width', 'height'] as const) {
+            expect(Math.abs(currentBox[key] - box[key])).toBeLessThan(.1)
+          }
+        }
+      }
+      expect(await reads()).toEqual(original)
+    })
+
     test('editor turns keep complete sheets through slow loading and immediate backtracking', async ({ page }) => {
       await openFeed(page, '&turnSheets', 1)
       await button(page, 'Альбомы').click()
@@ -523,6 +560,8 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await expect(spread.locator('.book-curl')).toHaveCount(0)
       await page.mouse.up()
       await expect(page.locator('.book-turn [aria-busy=true]')).toBeVisible()
+      await button(page, 'Следующая страница').click()
+      await button(page, 'Следующая страница').click()
       await expect(spread.locator('.book-page').first()).toHaveAttribute('data-sheet', '2')
       expect(await turns.evaluate(({ layers }) => layers.length)).toBe(0)
       await page.evaluate(() => window.dispatchEvent(new Event('release-photos')))
