@@ -1,7 +1,8 @@
 // Geometry, pagination and text policy are identical for the editor and server.
 // Only the metrics provider differs. The server always measures the embedded fonts.
 import type { PhotoBookContent, PhotoBookPage, PhotoBookPlan } from './photobooks'
-import { compose, paginate, fit, type Photo, styles, formats, safeBox, engine, fontVersion, PhotoBookRenderError } from './photobook-layout-geometry'
+import { compose, fit, type Photo, styles, formats, safeBox, engine, fontVersion, PhotoBookRenderError } from './photobook-layout-geometry'
+import { panorama, studioChunks } from './photobook-spreads'
 import { stories } from './photobook-layout-stories'
 import { type Paragraph, type TextMetrics, typeset as measure, textHeight, place, takeRows } from './photobook-layout-text'
 
@@ -62,10 +63,38 @@ export function planPages(content: PhotoBookContent, groups: ReturnType<typeof s
     const group = all.slice(offset, offset + story.photos.length)
     offset += group.length
     const heading = typeset(story.headingRows, width, theme)
-    const { spread, chunks } = paginate(group, story, pages.length)
-    if (story.layout === 'spread' && !spread) warnings.push({ code: 'layout_changed', page: pages.length })
-    for (const [i, chunk] of chunks.entries()) {
+    const { spread, chunks } = studioChunks(group, story, pages.length)
+    if (story.layout === 'spread' && !spread && !chunks.some(c => c.edit)) warnings.push({ code: 'layout_changed', page: pages.length })
+    let overflow: typeof heading = []
+    for (const [i, { photos: chunk, edit, align, paired }] of chunks.entries()) {
       const last = i === chunks.length - 1
+      const alone = edit?.mode === 'page' && !paired
+      if (align || edit?.mode === 'wide' || alone) {
+        const parity = alone && edit.side === 'right' ? 1 : 0
+        if (pages.length % 2 !== parity) add('story', 'spacer')
+      }
+      if (edit?.mode === 'wide') {
+        const pair = ['panorama-left', 'panorama-right'].map(name => add('story', name, story.chapterId, story.id))
+        if (!i && heading.length) {
+          place(heading, pair[0].page, pair[0].box, warnings)
+          const height = textHeight(heading) + style.gap
+          pair[0].box.y += height
+          pair[0].box.height -= height
+        }
+        const blocks: Paragraph[] = chunk.map(photo => ({
+          role: 'caption', targetId: photo.id, text: story.photos.find(p => p.id === photo.id)?.caption,
+        }))
+        if (last) blocks.push(...story.body)
+        const rows = typeset(blocks, width, theme)
+        const { page, box } = pair[1]
+        const part = takeRows(rows, box.height * .35)
+        box.height -= textHeight(part)
+        place(part, page, { ...box, y: box.y + box.height }, warnings, part.length <= 4 && !rows.length)
+        if (part.length) box.height -= 7
+        panorama(chunk, edit, pair.map(p => p.page), pair.map(p => p.box), style.gap)
+        textPages(rows, story.chapterId, story.id)
+        continue
+      }
       const { page, box } = add('story', last ? 'pair' : 'hero', story.chapterId, story.id)
       if (!i && heading.length) {
         place(heading, page, box, warnings)
@@ -77,7 +106,8 @@ export function planPages(content: PhotoBookContent, groups: ReturnType<typeof s
         role: 'caption', targetId: photo.id, text: story.photos.find(p => p.id === photo.id)?.caption,
       }))
       if (last) blocks.push(...story.body)
-      const rows = typeset(blocks, width, theme)
+      const rows = [...overflow, ...typeset(blocks, width, theme)]
+      overflow = []
       const available = chunk.length ? box.height * .35 : box.height
       const part = takeRows(rows, available)
       const gap = part.length && chunk.length ? 7 : 0
@@ -93,7 +123,11 @@ export function planPages(content: PhotoBookContent, groups: ReturnType<typeof s
       page.frames = slots.map((slot, i) => chunk[i].scale === 1 ? slot : fit(chunk[i], slot))
       const bottom = page.frames.length ? Math.max(...page.frames.map(f => f.y + f.height)) : box.y
       place(part, page, { ...box, y: bottom + gap }, warnings, part.length <= 4 && !rows.length)
-      textPages(rows, story.chapterId, story.id)
+      if (paired && align) overflow = rows
+      else textPages(rows, story.chapterId, story.id)
+      // No donor exists in this story. Keep the requested side and reserve
+      // the facing page instead of pulling the next event into the opening.
+      if (alone && edit.side === 'left' && pages.length === page.number + 1 && story !== groups.at(-1)) add('story', 'spacer')
     }
   }
 

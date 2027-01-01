@@ -34,7 +34,7 @@ export function stories({ settings, edits, chapters }: PhotoBookContent) {
         const override = edits.photos?.find(item => item.id === p.id)
         return {
           id: p.id, breakBefore: override?.breakBefore, featured: override?.featured, placement: override?.placement,
-          crop: override?.crop ?? undefined, scale: override?.scale,
+          crop: override?.crop ?? undefined, scale: override?.scale, spread: override?.spread,
           caption: captions && !override?.hidden ? override?.caption ?? p.caption : null,
         }
       })

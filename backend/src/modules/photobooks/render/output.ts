@@ -74,7 +74,20 @@ async function document(plan: PhotoBookPlan, kind: 'pdf' | 'interior' | 'cover',
     page.drawRectangle({ width: page.getWidth(), height: page.getHeight(), color: colour(paper) })
     for (const [index, item] of sheet.entries()) {
       const offset = bleed + index * (trim.width + plan.print.spine)
-      for (const frame of item.frames) {
+      for (const [i, original] of item.frames.entries()) {
+        let frame = original
+        // Continue the image beyond the inner trim using the opposite leaf.
+        // Extend by whole source pixels so the trim still hits the exact split.
+        if (bleed && !i && (item.template === 'panorama-left' || item.template === 'panorama-right')) {
+          const left = item.template === 'panorama-left'
+          const other = plan.pages[item.number + (left ? 1 : -1)]?.frames[0]
+          if (!other || other.photoId !== frame.photoId) throw new PhotoBookRenderError('unavailable')
+          const extra = Math.min(other.width, Math.ceil(bleed * frame.ppi / 25.4) * 25.4 / frame.ppi)
+          const dx = extra * frame.crop.width / frame.width
+          const x = left ? frame.crop.x : Math.max(0, frame.crop.x - dx)
+          frame = { ...frame, x: left ? frame.x : -extra, width: frame.width + extra,
+            crop: { ...frame.crop, x, width: Math.min(1 - x, frame.crop.width + dx) } }
+        }
         const photo = await pdf.embedJpg(await jpeg(frame, read, 300))
         page.drawImage(photo, {
           x: points(offset + frame.x), y: points(bleed + trim.height - frame.y - frame.height),

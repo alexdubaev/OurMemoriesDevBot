@@ -34,6 +34,63 @@ test('the forest spread, screen and PDF all use the same physical pages', async 
   expect(preview).toMatchObject({ format: 'jpeg', width: 1200, height: 1200 })
 })
 
+test('panorama uses adjacent source columns at the binding, also with a cropped odd-sized source and print bleed', async () => {
+  const original = await photo(3601, 2601)
+  const read = async () => original
+  for (const side of ['left', 'right'] as const) {
+    const content = structuredClone(forest)
+    content.edits = { format: 'portrait', photos: [
+      { id: 'first', spread: { mode: 'wide', side, count: 3, focus: 1 } },
+      { id: 'second', crop: { x: .073, y: .04, width: .87, height: .86 }, caption: 'Берег' },
+    ] }
+    const plan = photoBookPlanSchema.parse(await layoutPhotoBook(content, read))
+    const [left, right] = plan.pages.slice(2, 4)
+    const [a, b] = [left.frames[0], right.frames[0]]
+    expect([a.photoId, b.photoId]).toEqual(['second', 'second'])
+    expect(a.x + a.width).toBeCloseTo(200, 8)
+    expect(b.x).toBe(0)
+    expect(a.crop.x + a.crop.width).toBeCloseTo(b.crop.x, 10)
+    expect(a.crop.y).toBe(b.crop.y)
+    expect(a.ppi).toBe(b.ppi)
+    expect([left.frames.length, right.frames.length]).toEqual(side === 'left' ? [1, 3] : [3, 1])
+    expect(plan.pages.flatMap(p => p.lines).filter(line => line.text === 'Берег')).toHaveLength(1)
+    await renderPhotoBookPage(plan, 3, read)
+    const zip = unzipSync(await renderPhotoBook(plan, 'print', read))
+    const pdf = await PDFDocument.load(zip['interior.pdf'])
+    expect(pdf.getPageCount()).toBe(4)
+    expect(pdf.getPage(1).getTrimBox().width * 25.4 / 72).toBeCloseTo(200, 5)
+    expect(pdf.getPage(2).getBleedBox().height * 25.4 / 72).toBeCloseTo(256, 5)
+  }
+}, 30000)
+
+test('compacting borrows the next page, then the previous at the end, never from another story', async () => {
+  const content = structuredClone(forest)
+  const chapter = content.chapters[0]
+  chapter.stories[0].photos.push({ id: 'fourth' }, { id: 'fifth' }, { id: 'sixth' })
+  chapter.stories.push({ id: 'elsewhere', photos: [{ id: 'other' }] })
+  for (const [anchor, side] of [['first', 'right'], ['fourth', 'left']] as const) {
+    content.edits = { photos: [{ id: anchor, spread: { mode: 'page', count: 3, focus: 1, side } }] }
+    const plan = await layoutPhotoBook(content, read)
+    expect(plan.pages.slice(2, -1).map(p => p.frames.map(f => f.photoId))).toEqual([
+      ['fourth', 'fifth', 'sixth'], ['first', 'second', 'third'], ['other'],
+    ])
+  }
+  content.edits = { photos: ['first', 'fourth'].map(id => ({
+    id, spread: { mode: 'page', count: 3, focus: 1, side: 'right' },
+  })) }
+  const sameSide = await layoutPhotoBook(content, read)
+  expect(sameSide.pages.slice(2, -1).map(p => p.frames.map(f => f.photoId))).toEqual([
+    [], ['first', 'second', 'third'], [], ['fourth', 'fifth', 'sixth'], ['other'],
+  ])
+  chapter.stories[0].photos.splice(3)
+  content.edits = { photos: [{ id: 'first', spread: { mode: 'page', count: 3, focus: 0, side: 'left' } }] }
+  const plan = await layoutPhotoBook(content, read)
+  expect(plan.pages.slice(2, -1).map(p => p.frames.map(f => f.photoId))).toEqual([['first', 'second', 'third'], [], ['other']])
+  content.edits.photos![0].spread!.side = 'right'
+  const right = await layoutPhotoBook(content, read)
+  expect(right.pages.slice(2, -1).map(p => p.frames.map(f => f.photoId))).toEqual([[], ['first', 'second', 'third'], ['other']])
+})
+
 test('a long account wraps complete graphemes and reports missing glyphs before export', async () => {
   const content = structuredClone(forest)
   const story = content.chapters[0].stories[0]

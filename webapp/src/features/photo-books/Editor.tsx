@@ -7,8 +7,8 @@ import { Button } from '@/components/ui/button'
 import { Pages, type Target } from './Pages'
 import { EditControls, Compare, type Section } from './EditControls'
 import { WebpIcon } from '@/components/WebpIcon'
-import { emphasize, type PhotoAction, type Placement } from './photoGesture'
-import { swapPhotos, update } from './selection'
+import { emphasize, type PhotoAction, type Placement, type Fold } from './photoGesture'
+import { positions, swapPhotos, update } from './selection'
 import { SavingDraft, useDraft } from './draft'
 import { previewPlan, type Size } from './preview'
 
@@ -24,14 +24,15 @@ const sections = { photos: 'Фото', theme: 'Оформление', captions: 
 export function Editor({ initial, back, done, unavailable, startPage, initialTarget }: {
   initialTarget?: Target
   initial: PhotoBookAuthor; back: RefCallback<() => void>; unavailable: () => void; startPage: number
-  done: (value: PhotoBookAuthor, page: number, check: boolean) => void
+  done: (value: PhotoBookAuthor, page: number, destination: 'check' | 'reader' | 'print') => void
 }) {
   const [section, setSection] = useState<Section>(initialTarget?.type === 'cover' ? 'theme' : initialTarget?.type === 'comments' ? 'captions' : 'photos')
   const [target, setTarget] = useState<Target | undefined>(initialTarget)
   const [position, setPosition] = useState(() => locate(initial.plan?.pages, startPage))
   const { book, draft, changed, discard, apply, undo, redo, save, failed, dirty, saving, conflict, resolve, pollFailed, retryPoll } = useDraft(initial, currentPage, unavailable)
+  const [overview, setOverview] = useState(false)
   const [tools, setTools] = useState(!!initialTarget)
-  const [exit, setExit] = useState<'reader' | 'check'>()
+  const [exit, setExit] = useState<'reader' | 'check' | 'print'>()
   const [confirm, setConfirm] = useState(false)
   const [compare, setCompare] = useState(false)
   const actions = useRef<HTMLDivElement>(null)
@@ -41,10 +42,13 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
       // Rebuild a stale sheet from the selected originals before creating drag targets.
       // Covers can legitimately reuse a story photo.
       const seen = new Set<string>()
-      const outdated = book.plan.pages.some(p => p.kind === 'story' && (
+      const plan = book.plan
+      const outdated = plan.pages.some(p => p.kind === 'story' && (
         (p.frames.length === 4 && p.template === 'focus-center') ||
-        p.frames.some(({ photoId }) => {
-          if (seen.has(photoId)) return true
+        p.frames.some(({ photoId }, i) => {
+          const left = plan.pages[p.number - 1]
+          if (seen.has(photoId)) return !(i === 0 && p.number % 2 && p.template === 'panorama-right'
+            && left?.template === 'panorama-left' && left.storyId === p.storyId && left.frames[0]?.photoId === photoId)
           seen.add(photoId)
           return false
         })))
@@ -66,14 +70,15 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
   const sheet = pages?.[index]
   function turnSheet(next: number) {
     turn(next)
+    setOverview(false)
     if (target) { setTarget(undefined); setTools(false) }
   }
-  function collapse() { setTools(false); setTarget(undefined) }
+  function collapse() { setOverview(false); setTools(false); setTarget(undefined) }
   const warnings = preview?.warnings ?? book.warnings ?? book.plan?.warnings ?? []
-  function finish(check = false) {
+  function finish(destination: 'check' | 'reader' | 'print' = 'reader') {
     if (conflict) { setCompare(true); return }
     if (failed) void save()
-    setExit(check ? 'check' : 'reader')
+    setExit(destination)
   }
   // An edit may have landed during an earlier autosave. Recheck the latest
   // committed state after each response before handing the book to the reader.
@@ -82,10 +87,12 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
     const timer = setTimeout(() => {
       if (failed || conflict) setExit(undefined)
       else if (dirty) void save()
-      else done(book, index, exit === 'check')
+      else if (exit === 'print' && !book.pages.length) {
+        if (pollFailed || !book.job || !['queued', 'running'].includes(book.job.state)) setExit(undefined)
+      } else done(book, index, exit)
     }, 0)
     return () => clearTimeout(timer)
-  }, [exit, saving, failed, conflict, dirty, save, done, book, index])
+  }, [exit, saving, failed, conflict, dirty, save, done, book, index, pollFailed])
   useLayoutEffect(() => {
     back(() => {
       if (confirm) setConfirm(false)
@@ -94,25 +101,65 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
     })
   })
   useLayoutEffect(() => { actions.current?.scrollTo(0, 0) }, [target, section, tools])
+  const facing = !tools || sheet?.template.startsWith('panorama-')
+  const left = facing && index > 1 && index < count - 1 ? index - index % 2 : index
+  const visible = pages?.slice(left, left + (facing && left >= 2 && left + 1 < count - 1 ? 2 : 1)) ?? []
+  function source(id: string) {
+    return visible.find(p => p.kind === 'story' && p.frames.some(f => f.photoId === id))
+  }
   function placePhoto({ id, placement, scale }: Placement) {
-    const ids = sheet?.frames.map(frame => frame.photoId) ?? []
+    const ids = source(id)?.frames.map(frame => frame.photoId) ?? []
     return { ...draft.edits, photos: emphasize(draft.edits, ids, id, true, placement, scale ?? draft.edits.photos?.find(p => p.id === id)?.scale) }
   }
   function previewPlacement(choice: Placement) {
     const content = { ...book.content, ...draft, edits: placePhoto(choice) }
-    const page = previewPlan(content, book.plan ?? initial.plan, restored)?.pages[index]
+    const sheet = source(choice.id)
+    const page = previewPlan(content, book.plan ?? initial.plan, restored)?.pages[sheet?.number ?? index]
     return page?.storyId === sheet?.storyId && page?.frames.every((f, i) => f.photoId === sheet?.frames[i]?.photoId)
       && page.frames.length === sheet?.frames.length ? page : undefined
   }
+  function composeFold(action: Fold) {
+    const { id } = action
+    const sheet = source(id)
+    const story = book.content.chapters.flatMap(c => c.stories).find(s => s.id === sheet?.storyId)
+    if (!story || !sheet) return
+    const order = positions(story.photos, draft.edits.stories?.find(s => s.id === story.id)?.photoOrder)
+      .filter(value => !draft.edits.removedIds?.includes(value))
+    const ids = new Set(visible.filter(p => p.storyId === sheet.storyId).flatMap(p => p.frames.map(f => f.photoId)))
+    const group = order.filter(value => ids.size <= 4 ? ids.has(value) : sheet.frames.some(f => f.photoId === value))
+    if (!group.length || !group.includes(id)) return
+    const spread = { mode: action.mode, side: action.side, count: group.length, focus: group.indexOf(id) }
+    let photos = draft.edits.photos?.map(p => group.includes(p.id) ? { ...p, spread: undefined } : p)
+    photos = update(photos, { id: group[0]!, spread })
+    photos = update(photos, { id, scale: 1 })
+    const edits = { ...draft.edits, photos }
+    const plan = previewPlan({ ...book.content, ...draft, edits }, book.plan ?? initial.plan, restored)
+    const dest = plan?.pages.find(p => p.storyId === story.id && p.frames.some(f => f.photoId === id))
+    if (!dest || !plan) return
+    const start = dest.number - dest.number % 2
+    return { position: locate(plan.pages, dest.number), edits, pair: plan.pages.slice(start, start + 2) }
+  }
   function changePhoto(action: PhotoAction) {
     const { id } = action
-    const frames = pages?.[index]?.frames.map(frame => frame.photoId) ?? []
-    if (!frames.includes(id)) return
+    const sheet = source(id)
+    if (!sheet) return
+    const story = book.content.chapters.flatMap(c => c.stories).find(s => s.id === sheet.storyId)
+    if (!story) return
+    const frames = visible.filter(p => p.storyId === sheet.storyId).flatMap(p => p.frames.map(f => f.photoId))
+    if ('mode' in action) {
+      const result = composeFold(action)
+      if (!result) return
+      setPosition(result.position)
+      collapse()
+      apply({ edits: result.edits })
+      return
+    }
+    if (!tools && !('to' in action)) turn(sheet.number)
     if ('placement' in action) {
       apply({ edits: placePhoto(action) })
     } else if ('to' in action) {
-      const story = book.content.chapters.flatMap(c => c.stories).find(s => s.photos.some(p => p.id === id))
-      if (!story?.photos.some(p => p.id === action.to) || !frames.includes(action.to)) return
+      if (!story.photos.some(p => p.id === action.to) || !frames.includes(action.to)) return
+      if (!tools) turn(source(action.to)?.number ?? sheet.number)
       apply({ edits: swapPhotos(draft.edits, story, id, action.to) })
     } else {
       const photos = update(draft.edits.photos, { id, scale: action.scale })
@@ -156,11 +203,17 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
     <Button variant="secondary" onClick={() => setConfirm(false)}>Продолжить правки</Button>
     <Button variant="destructive" onClick={() => { discard(); setConfirm(false); setExit('reader') }}>Отменить все правки</Button>
   </div>
-  return <SavingDraft value={saving || !!conflict}><div className="book-reader book-editor" aria-busy={!!exit}>
+  return <SavingDraft value={saving || !!conflict}><div className="book-reader book-editor" data-studio-open={!tools} aria-busy={!!exit}>
     <header className="book-bar">
       <Button variant="ghost" size="icon" aria-label="Назад" loading={!!exit} onClick={() => finish()}><WebpIcon name="chevron" size={22} decorative /></Button>
       {undo ? <Button variant="ghost" size="icon" disabled={!!exit} onClick={undo} aria-label="Отменить правку"><HugeiconsIcon icon={UndoIcon} size={22} strokeWidth={2} aria-hidden /></Button> : null}
       {redo ? <Button variant="ghost" size="icon" disabled={!!exit} onClick={redo} aria-label="Повторить правку"><HugeiconsIcon icon={RedoIcon} size={22} strokeWidth={2} aria-hidden /></Button> : null}
+      {!tools ? <Button variant="ghost" size="sm" disabled={!!exit} className="book-size"
+        aria-label="Формат и страницы" aria-expanded={overview} onClick={() => setOverview(!overview)}>
+        {({ portrait: '20×25', square: '20×20', landscape: '25×20' })[draft.edits.format ?? 'square']}
+      </Button> : null}
+      {!tools && !conflict ? <Button variant="ghost" size="sm" disabled={!!exit} aria-label="PDF для печати"
+        className="book-pdf" onClick={() => finish('print')}>PDF</Button> : null}
       {tools && changed && !conflict ? <Button variant="ghost" size="sm" disabled={!!exit} aria-label="Отменить все правки" onClick={() => setConfirm(true)}>Сбросить</Button> : null}
       <Button variant="ghost" size="icon" aria-label="Настройки книги" aria-expanded={tools} disabled={!!exit}
         onClick={() => tools ? collapse() : setTools(true)}><WebpIcon name={tools ? 'close' : 'more'} size={22} decorative /></Button>
@@ -169,7 +222,14 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
     {conflict ? <div role="alert"><Typography as="span" variant="memoryBodyMedium">Книгу изменили на другом устройстве </Typography><Button size="sm" variant="link" onClick={() => setCompare(true)}>Сравнить</Button></div> : null}
     {pollFailed ? <div role="alert"><Typography as="span" variant="memoryBodyMedium">Не удалось открыть книгу </Typography><Button size="sm" variant="link" onClick={retryPoll}>Повторить</Button></div> : null}
     <div className="book-workspace" inert={!!exit}>
-      {count ? <Pages book={book} edits={draft.edits} changePhoto={changePhoto} previewPlacement={previewPlacement}
+      {!tools && overview ? <div className="book-trim">
+        {(['portrait', 'square', 'landscape'] as const).map((format, i) => <Button key={format} size="sm" variant="ghost"
+          aria-pressed={(draft.edits.format ?? 'square') === format}
+          onClick={() => { apply({ edits: { ...draft.edits, format } }); setOverview(false) }}>
+          <span aria-hidden data-format={format} />{['20 × 25', '20 × 20', '25 × 20'][i]}
+        </Button>)}
+      </div> : null}
+      {count ? <Pages book={book} overview={overview} previewFold={choice => composeFold(choice)?.pair} edits={draft.edits} changePhoto={changePhoto} previewPlacement={previewPlacement}
         preview={preview} measure={measure} index={index} turn={turnSheet} hidden={false} toolsOpen={tools} toggle={collapse}
         selected={target?.type === 'photo' || target?.type === 'swap' ? target.id : undefined} select={select} unavailable={unavailable} /> :
         <div className="book-wait" role="status"><Typography as="span" variant="memoryBodyMedium">{book.job?.state === 'failed' ? 'Проверьте правки' : 'Собираем книгу…'}</Typography></div>}
@@ -183,7 +243,8 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
             'На этой странице лучше поместится другая композиция' : 'При печати фото может получиться размытым'}</Typography>
           {w.photoId && !target ? <Button variant="link" onClick={() => select({ type: 'photo', id: w.photoId })}>Изменить фото</Button> : null}
         </div>)}
-        <EditControls book={book} draft={draft} frames={sheet?.frames.map(f => f.photoId) ?? []} apply={next => {
+        <EditControls panorama={sheet?.template.startsWith('panorama-') ? sheet.frames[0]?.photoId : undefined}
+          compact={id => changePhoto({ id, mode: 'page', side: index % 2 ? 'right' : 'left' })} book={book} draft={draft} frames={sheet?.frames.map(f => f.photoId) ?? []} apply={next => {
           if (section === 'theme') {
             if (next.edits?.closing !== undefined && next.edits.closing !== draft.edits.closing) turn(count - 1)
             else if ((next.edits && next.edits.dedication !== draft.edits.dedication) ||
@@ -192,7 +253,7 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
           }
           apply(next)
         }} section={section} target={target} select={select}
-          refresh={() => finish(true)} unavailable={unavailable} />
+          refresh={() => finish('check')} unavailable={unavailable} />
       </div> : null}
     </div>
   </div></SavingDraft>

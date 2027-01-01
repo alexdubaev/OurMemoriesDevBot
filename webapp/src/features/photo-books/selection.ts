@@ -59,11 +59,19 @@ export function affectedPages(edits: PhotoBookEdits, selection: PhotoBookSelecti
 }
 
 // A composition refresh must never reset all edits or retain an unavailable reference.
-export function retainedEdits(edits: PhotoBookEdits, selection: PhotoBookSelection, ids: string[]): PhotoBookEdits {
+export function retainedEdits(edits: PhotoBookEdits, selection: PhotoBookSelection, ids: string[], prior?: PhotoBookChapter[]): PhotoBookEdits {
   const chapters = selection.chapters.filter(c => ids.includes(c.id) || photoIds([c]).some(id => ids.includes(id)))
   const stories = chapters.flatMap(c => c.stories).filter(s => s.photos.some(p => ids.includes(p.id)))
   const chapterIds = chapters.map(c => c.id)
   const storyIds = stories.map(s => s.id)
+  let photos = edits.photos
+  for (const story of prior?.flatMap(chapter => chapter.stories) ?? []) {
+    const current = stories.find(s => s.id === story.id)
+    if (!current) continue
+    const order = edits.stories?.find(s => s.id === story.id)?.photoOrder
+    photos = reanchor(photos, positions(story.photos, order).filter(id => !edits.removedIds?.includes(id)),
+      positions(current.photos, order).filter(id => ids.includes(id)))
+  }
   return {
     ...edits, coverId: edits.coverId && ids.includes(edits.coverId) ? edits.coverId : null,
     // The selection already excludes removed photos. Re-selecting one restores it.
@@ -79,7 +87,7 @@ export function retainedEdits(edits: PhotoBookEdits, selection: PhotoBookSelecti
         commentIds: s.commentIds?.filter(id => story.comments?.some(comment => comment.id === id)),
       }
     }),
-    photos: edits.photos?.filter(photo => ids.includes(photo.id)),
+    photos: photos?.filter(photo => ids.includes(photo.id)),
   }
 }
 
@@ -90,6 +98,29 @@ export function positions<T extends { id: string }>(items: T[], order?: string[]
   const values = items.map(i => i.id)
   return order ? [...order.filter(id => values.includes(id)), ...values.filter(id => !order.includes(id))] : values
 }
+// Move a recipe with its slots. Keep the hero when reordering within a group,
+// and shrink the group rather than consuming another photo on removal.
+export function reanchor(photos: PhotoBookEdits['photos'], before: string[], after: string[], replace = false) {
+  if (!photos?.some(p => p.spread && before.includes(p.id))) return photos
+  const retained = new Set(after)
+  let result = photos.map(p => p.spread && before.includes(p.id) ? { ...p, spread: undefined } : p)
+  for (const { id, spread } of photos) {
+    const start = before.indexOf(id)
+    if (!spread || start < 0) continue
+    const old = before.slice(start, start + spread.count)
+    const members = old.filter(value => retained.has(value))
+    const offset = replace || before.length === after.length ? start : Math.min(...members.map(v => after.indexOf(v)))
+    const count = replace ? old.length : members.length
+    const anchor = after[offset]
+    if (!anchor || !count || offset + count > after.length) continue
+    if (!replace && spread.mode === 'wide' && !retained.has(old[spread.focus]!)) continue
+    const moved = after.slice(offset, offset + count).indexOf(old[spread.focus]!)
+    const focus = !replace && moved >= 0 ? moved : Math.min(spread.focus, count - 1)
+    result = update(result, { id: anchor, spread: { ...spread, count, focus } })
+  }
+  return result
+}
+
 export function swapPhotos(edits: PhotoBookEdits, story: PhotoBookStory, a: string, b: string): PhotoBookEdits {
   const order = positions(story.photos, edits.stories?.find(s => s.id === story.id)?.photoOrder)
   const from = order.indexOf(a)
@@ -102,9 +133,9 @@ export function swapPhotos(edits: PhotoBookEdits, story: PhotoBookStory, a: stri
   // Manual scale, captions and crops belong to the photograph itself.
   const slot = (id: string, source: string) => {
     const item = edits.photos?.find(p => p.id === source)
-    return { id, breakBefore: item?.breakBefore, featured: item?.featured, placement: item?.placement }
+    return { id, breakBefore: item?.breakBefore, featured: item?.featured, placement: item?.placement, spread: item?.spread }
   }
-  const photos = edits.photos?.some(p => (p.id === a || p.id === b) && (p.featured || p.breakBefore))
+  const photos = edits.photos?.some(p => (p.id === a || p.id === b) && (p.featured || p.breakBefore || p.spread))
     ? update(update(edits.photos, slot(a, b)), slot(b, a)) : edits.photos
   return { ...edits, photos, stories: update(edits.stories, { id: story.id, photoOrder }) }
 }

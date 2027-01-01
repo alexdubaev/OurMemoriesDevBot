@@ -191,7 +191,7 @@ export function ReadBook({ initial, confirmRemoval, back, close, revoke }: Props
     <div role="alert"><Typography as="span" variant="memoryBodyMedium">Некоторые фото больше недоступны</Typography></div>
   </div>
   if (panel === 'edit' && author && !edition) return <Editor initial={author} back={back} startPage={index} initialTarget={editTarget} unavailable={unavailable}
-    done={(value, position, check) => { setPage(position); setBook(value); show(check ? 'check' : undefined) }} />
+    done={(value, position, destination) => { setPage(position); setBook(value); show(destination === 'reader' ? undefined : destination) }} />
   if (panel === 'check' && author) return <CreateBook start={author.source} current={author} back={back} close={() => show()} unavailable={unavailable}
     done={value => { setBook(value); setPage(0); setExporting(undefined); show() }} />
   const ready = !!book.pages.length
@@ -231,7 +231,7 @@ export function ReadBook({ initial, confirmRemoval, back, close, revoke }: Props
       </Button>)}
     </> : panel === 'print' ? <>
       <Typography as="h1" variant="memoryScreen">Подготовить к печати</Typography>
-      <div><Typography as="span" variant="memoryBodyMedium">Пробный макет. Перед печатью согласуйте размеры и переплёт с типографией.</Typography></div>
+      <div><Typography as="span" variant="memoryBodyMedium">Пробный макет. В комплекте два PDF — обложка и страницы с вылетами. Перед печатью согласуйте размеры и переплёт с типографией.</Typography></div>
       <Typography as="h2" variant="memoryBodyMedium">Развёртка обложки</Typography>
       <div className="book-print-cover" style={trim && spine ? {
         backgroundColor: trim.background, gridTemplateColumns: `${trim.width}fr ${spine}fr ${trim.width}fr`,
