@@ -51,9 +51,14 @@ export const photoBookCropSchema = z.object({
   x: unit, y: unit, width: unit.positive(), height: unit.positive(),
 }).strict().refine(c => c.x + c.width <= 1 && c.y + c.height <= 1)
 const distinct = (items: { id: string }[]) => unique(items.map(item => item.id))
+const placement = z.union([
+  z.enum(['left', 'right', 'top', 'bottom']),
+  z.object({ single: z.enum(['left', 'right']), index: z.number().int().min(0).max(2) }).strict(),
+])
+export type PhotoBookPlacement = z.infer<typeof placement>
 const photoEdit = z.object({
   id, caption: text().nullable().optional(), hidden: z.boolean().optional(), crop: photoBookCropSchema.nullable().optional(),
-  breakBefore: z.boolean().optional(), scale: unit.min(.1).optional(), featured: z.boolean().optional(),
+  breakBefore: z.boolean().optional(), scale: unit.min(.1).optional(), featured: z.boolean().optional(), placement: placement.optional(),
 }).strict()
 const storyEdit = z.object({
   id, text: text().nullable().optional(), hidden: z.boolean().optional(), hideDate: z.boolean().optional(),

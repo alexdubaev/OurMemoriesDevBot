@@ -438,6 +438,68 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await expect(button(page, 'Осенняя прогулка')).toHaveCount(0)
     })
 
+    test('a large photo fits the smaller destination before release', async ({ page }) => {
+      await openFeed(page, '&fourFrames', 1)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(page, 'Осенняя прогулка').click()
+      await button(page, 'Изменить').click()
+      for (let i = 0; i < 2; i++) await button(page, 'Следующая страница').click()
+      const large = button(page, 'Изменить фото 4')
+      const small = button(page, 'Изменить фото 2')
+      const start = (await large.boundingBox())!
+      const end = (await small.boundingBox())!
+      expect(start.width * start.height).toBeGreaterThan(end.width * end.height * 2)
+      await page.mouse.move(start.x + start.width * .35, start.y + start.height * .6)
+      await page.mouse.down()
+      await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 8 })
+      await expect(small).toHaveAttribute('data-drop', '')
+      const lifted = page.locator('[data-lift=drag]')
+      await expect.poll(async () => {
+        const rect = (await lifted.boundingBox())!
+        return rect.x > end.x && rect.y > end.y && rect.x + rect.width < end.x + end.width &&
+          rect.y + rect.height < end.y + end.height
+      }).toBe(true)
+      await page.mouse.up()
+      await expect(small).toHaveAttribute('data-photo', 'forest-4')
+      await expect(large).toHaveAttribute('data-photo', 'forest-2')
+    })
+
+    test('the sheet previews side columns before committing one undoable placement', async ({ page }) => {
+      await openFeed(page, '&fourFrames', 1)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(page, 'Осенняя прогулка').click()
+      await button(page, 'Изменить').click()
+      for (let i = 0; i < 2; i++) await button(page, 'Следующая страница').click()
+      const paper = (await page.locator('.book-page').boundingBox())!
+      const edge = async (n: number, x: number) => {
+        const box = (await button(page, 'Изменить фото ' + n).boundingBox())!
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+        await page.mouse.down()
+        await page.mouse.move(paper.x + paper.width * x, paper.y + paper.height / 2, { steps: 6 })
+      }
+      const sides = () => page.locator('[data-frame]').evaluateAll(nodes => {
+        const [a, b, c, main] = nodes.map(n => n.getBoundingClientRect())
+        return [a!, b!, c!].map(f => f.right < main!.left ? 'left' : f.left > main!.right ? 'right' : 'row')
+      })
+      const column = ['left', 'left', 'left']
+      await edge(4, .94)
+      await expect.poll(sides).toEqual(column)
+      await expect(button(page, 'Отменить правку')).toHaveCount(0)
+      await page.mouse.up()
+      await expect(button(page, 'Отменить правку')).toBeVisible()
+      await edge(2, .94)
+      await expect.poll(sides).toEqual(['left', 'right', 'left'])
+      await page.mouse.up()
+      await expect.poll(() => page.evaluate(() => (window as unknown as {
+        __bookEvents: { method: string; body: { edits?: { photos?: { placement?: unknown }[] } } }[]
+      }).__bookEvents.filter(e => e.method === 'PATCH').at(-1)?.body.edits?.photos?.[0]?.placement))
+        .toEqual({ single: 'right', index: 1 })
+      await button(page, 'Отменить правку').click()
+      await expect.poll(sides).toEqual(column)
+    })
+
     test('a second swap never blanks displayed photos while the next revision loads', async ({ page }) => {
       await openFeed(page, '&holdPhotos', 1)
       await button(page, 'Альбомы').click()

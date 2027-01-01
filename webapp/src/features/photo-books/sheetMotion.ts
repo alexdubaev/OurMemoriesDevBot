@@ -5,6 +5,7 @@ export function sheetMotion(stage: HTMLElement, id: string) {
   const source = frames.find(node => node.dataset.frame === id)
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   let neighbor: HTMLElement | undefined
+  let docked: HTMLElement | undefined
 
   function position(frame: HTMLElement, from: DOMRect, end = 'none') {
     for (const animation of frame.getAnimations()) {
@@ -24,15 +25,18 @@ export function sheetMotion(stage: HTMLElement, id: string) {
       id: 'book-shift', duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)',
     })
   }
+  function fitInto(frame: HTMLElement, slot: HTMLElement, inset = 1) {
+    const x = slot.offsetLeft - frame.offsetLeft + (slot.offsetWidth - frame.offsetWidth) / 2
+    const y = slot.offsetTop - frame.offsetTop + (slot.offsetHeight - frame.offsetHeight) / 2
+    const scale = inset * Math.min(slot.offsetWidth / frame.offsetWidth, slot.offsetHeight / frame.offsetHeight)
+    return 'translate(' + x + 'px,' + y + 'px) scale(' + scale + ')'
+  }
   function hover(next?: HTMLElement) {
     if (next === neighbor || !source) return
     if (neighbor) position(neighbor, neighbor.getBoundingClientRect())
     neighbor = next
     if (!next) return
-    const x = source.offsetLeft - next.offsetLeft + (source.offsetWidth - next.offsetWidth) / 2
-    const y = source.offsetTop - next.offsetTop + (source.offsetHeight - next.offsetHeight) / 2
-    const scale = Math.min(source.offsetWidth / next.offsetWidth, source.offsetHeight / next.offsetHeight)
-    position(next, next.getBoundingClientRect(), 'translate(' + x + 'px,' + y + 'px) scale(' + scale + ')')
+    position(next, next.getBoundingClientRect(), fitInto(next, source))
   }
   const paper = source?.parentElement
   function guide(active: boolean, scale: number) {
@@ -70,17 +74,47 @@ export function sheetMotion(stage: HTMLElement, id: string) {
       source.dataset.lift = 'press'
       if (!reduced) source.style.transform = 'translateY(-7px) scale(1.09)'
     },
-    move(transform: string, pinch: boolean, to?: string) {
+    pinch(transform: string) {
       if (!source) return
-      source.dataset.lift = pinch ? 'pinch' : 'drag'
+      hover()
+      docked = undefined
+      source.dataset.lift = 'pinch'
+      source.style.removeProperty('translate')
+      for (const animation of source.getAnimations()) if (animation.id === 'book-shift') animation.cancel()
       source.style.transform = transform
-      hover(frames.find(frame => frame.dataset.frame === to))
+    },
+    drag(dx: number, dy: number, to?: string) {
+      if (!source) return
+      const next = frames.find(frame => frame.dataset.frame === to)
+      const slot = next && (next.offsetWidth < source.offsetWidth || next.offsetHeight < source.offsetHeight) ? next : undefined
+      const changing = slot !== docked
+      const before = changing ? source.getBoundingClientRect() : undefined
+      const first = source.dataset.lift !== 'drag'
+      source.dataset.lift = 'drag'
+      hover(next)
+      docked = slot
+      // Only translation tracks the finger. Finishing a size animation must not
+      // delay the next pointer movement or change the sheet's hit targets.
+      source.style.translate = slot ? '' : dx + 'px ' + dy + 'px'
+      if (before) position(source, before, slot ? fitInto(source, slot, .87) : 'translateY(-7px) scale(1.09)')
+      else if (first) source.style.transform = 'translateY(-7px) scale(1.09)'
+    },
+    reflow(show: () => void) {
+      if (!source) return
+      const before = frames.map(frame => frame.getBoundingClientRect())
+      neighbor = docked = undefined
+      source.dataset.lift = 'drag'
+      source.style.removeProperty('translate')
+      for (const frame of frames) frame.style.removeProperty('transform')
+      show()
+      frames.forEach((frame, i) => position(frame, before[i]!))
     },
     finish(apply?: () => void) {
       if (!source?.hasAttribute('data-lift')) { apply?.(); return }
       const before = frames.map(frame => frame.getBoundingClientRect())
       guide(false, 1)
       source.removeAttribute('data-lift')
+      source.style.removeProperty('translate')
       for (const frame of frames) frame.style.removeProperty('transform')
       apply?.()
       frames.forEach((frame, i) => position(frame, before[i]!))

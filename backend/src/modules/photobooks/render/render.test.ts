@@ -226,6 +226,40 @@ test('a featured photo spans two or three neighbors including all gutters on eve
   }
 })
 
+test('manual photo placement survives the print plan for portrait, square and landscape books', async () => {
+  const sources = await Promise.all([photo(900, 1200), photo(1600, 900), photo(1200, 1800), photo(1200, 1600)])
+  for (const count of [3, 4]) {
+    const book = structuredClone(forest)
+    const story = book.chapters[0].stories[0]
+    story.text = null
+    if (count === 4) story.photos.push({ id: 'fourth' })
+    const ids = story.photos.map(p => p.id)
+    const hero = ids[1]
+    for (const format of ['portrait', 'square', 'landscape'] as const) {
+      for (const placement of ['left', 'right', 'top', 'bottom', { single: 'left', index: 1 }, { single: 'right', index: 0 }] as const) {
+        book.edits = { format, photos: [{ id: hero, featured: true, placement }] }
+        const plan = await layoutPhotoBook(photoBookContentSchema.parse(book), async id => sources[ids.indexOf(id)])
+        const sheet = photoBookPlanSchema.parse(plan).pages[2]
+        const main = sheet.frames[1]
+        expect(sheet.frames.map(f => f.photoId)).toEqual(ids)
+        const strip = sheet.frames.filter(f => f.photoId !== hero)
+        for (const [i, f] of strip.entries()) {
+          const side = typeof placement === 'string' ? placement :
+            (i === placement.index) === (placement.single === 'left') ? 'right' : 'left'
+          if (side === 'left') expect(main.x + main.width).toBeLessThan(f.x)
+          if (side === 'right') expect(f.x + f.width).toBeLessThan(main.x)
+          if (side === 'top') expect(main.y + main.height).toBeLessThan(f.y)
+          if (side === 'bottom') expect(f.y + f.height).toBeLessThan(main.y)
+          expect(f.x).toBeGreaterThan(0)
+          expect(f.y).toBeGreaterThan(0)
+          expect(f.x + f.width).toBeLessThan(sheet.width)
+          expect(f.y + f.height).toBeLessThan(sheet.height)
+        }
+      }
+    }
+  }
+})
+
 test('effective ppi uses cropped pixels and the actual frame, with inclusive thresholds', async () => {
   const book = structuredClone(forest)
   book.edits = { photos: [{ id: 'first', scale: 25.4 / 169, crop: { x: .5, y: 0, width: .5, height: 1 } }] }

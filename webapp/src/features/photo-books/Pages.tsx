@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { WebpIcon } from '@/components/WebpIcon'
 import { artifact } from './api'
 import { BookImage } from './BookImage'
-import { usePhotoGesture, type PhotoAction } from './photoGesture'
+import { usePhotoGesture, type PhotoAction, type Placement } from './photoGesture'
 import { DraftImage } from './DraftImage'
 import { DraftPage } from './DraftPage'
 import { coordinates, type Size } from './preview'
@@ -40,7 +40,8 @@ function PageTargets({ page, select, selected, tools }: { tools: boolean; page: 
   </>
 }
 
-export function Pages({ book, index, turn, hidden, toggle, select, selected, unavailable, preview, measure, edits, changePhoto, toolsOpen }: {
+export function Pages({ book, index, turn, hidden, toggle, select, selected, unavailable, preview, measure, edits, changePhoto, previewPlacement, toolsOpen }: {
+  previewPlacement?: (choice: Placement) => PhotoBookPage | undefined
   toolsOpen?: boolean
   edits?: PhotoBookEdits; changePhoto?: (action: PhotoAction) => void
   selected?: string
@@ -48,7 +49,7 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
   toggle: () => void; select?: (value: Target) => void; unavailable: () => void
   preview?: PhotoBookPlan | null; measure?: (id: string, size: Size) => void
 }) {
-  const touch = usePhotoGesture(index, edits, changePhoto)
+  const { touch, trial } = usePhotoGesture(index, edits, changePhoto, previewPlacement)
   const Image = select ? DraftImage : BookImage
   const [zoom, setZoom] = useState(false)
   const [readerRatio, setReaderRatio] = useState(1)
@@ -114,7 +115,7 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
           const text = book.role === 'reader' ? book.pageText[position] : page?.lines.map(line => line.text).join('\n')
           return <div key={position} className="book-page" style={{ aspectRatio: ratio }}>
             {preview && page && book.role === 'author' ?
-              <DraftPage book={book} page={page} unavailable={unavailable} measure={measure} /> :
+              <DraftPage book={book} page={trial ?? page} unavailable={unavailable} measure={measure} /> :
               <Image path={artifact(book.id, book.pages[position]!)} alt={text && label !== text ? label + '. ' + text : label} onUnavailable={unavailable}
                 onSize={trim ? undefined : size => setReaderRatio(size.width / size.height)} />}
             {select && page ? <PageTargets tools={!!toolsOpen} page={page} select={select} selected={selected} /> : null}

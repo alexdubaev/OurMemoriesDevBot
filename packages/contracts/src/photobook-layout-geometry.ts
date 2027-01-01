@@ -1,4 +1,4 @@
-import type { PhotoBookCrop, PhotoBookPage, PhotoBookTheme } from './photobooks'
+import type { PhotoBookCrop, PhotoBookPage, PhotoBookPlacement, PhotoBookTheme } from './photobooks'
 import type { stories } from './photobook-layout-stories'
 
 export type Frame = PhotoBookPage['frames'][number]
@@ -168,15 +168,51 @@ function accent(photos: Photo[], box: Box, gap: number, horizontal: boolean, las
   return last ? [...small, hero] : [hero, ...small]
 }
 
+// The index addresses a slot among the details in reading order. Swapping the
+// pictures keeps the same slot on the chosen side without moving the captions.
+function flanked(photos: Photo[], box: Box, gap: number, hero: number, single: number, left: boolean): Frame[] {
+  const others = photos.filter((_, i) => i !== hero)
+  const [detail] = others.splice(single, 1)
+  const main = photos[hero]
+  const ratio = (p: Photo) => p.height / p.width
+  const gutters = gap * (others.length - 1)
+  const total = others.reduce((sum, p) => sum + ratio(p), 0)
+  const depth = Math.max(ratio(detail), total, 1.9 * ratio(main))
+  const usable = box.width - gap * 2
+  // Match the taller column to the main image, allowing for the internal gutter.
+  const width = Math.min((box.height - gutters) / depth,
+    (usable * ratio(main) - Math.min(gutters, usable * ratio(main) / 2)) / (2 * ratio(main) + depth))
+  const height = Math.min(box.height, (usable - 2 * width) * ratio(main))
+  const large = height / ratio(main)
+  const x = box.x + (box.width - large) / 2
+  const middle = box.y + box.height / 2
+  const a = x - gap - width
+  const b = x + large + gap
+  const frames = new Map<Photo, Frame>()
+  frames.set(main, fit(main, { x, y: middle - height / 2, width: large, height }))
+  frames.set(detail, fit(detail, { x: left ? a : b, y: box.y, width, height: box.height }))
+  let y = middle - (total * width + gutters) / 2
+  for (const p of others) {
+    const h = width * ratio(p)
+    frames.set(p, fit(p, { x: left ? b : a, y, width, height: h }))
+    y += h + gap
+  }
+  return photos.map(photo => frames.get(photo)!)
+}
+
 // A manual emphasis wins over the automatic template. Keep frame identifiers in
 // reading order so captions, gestures and subsequent swaps still address the same photo.
-function emphasize(photos: Photo[], box: Box, gap: number, featured: number): [string, Frame[]] {
-  const last = featured === photos.length - 1
+function emphasize(photos: Photo[], box: Box, gap: number, featured: number, placement?: PhotoBookPlacement): [string, Frame[]] {
+  if (typeof placement === 'object' && photos.length > 2 && placement.index < photos.length - 1) {
+    return ['focus-center', flanked(photos, box, gap, featured, placement.index, placement.single === 'left')]
+  }
+  const edge = typeof placement === 'string' ? placement : undefined
+  const last = edge ? edge === 'right' || edge === 'bottom' : featured === photos.length - 1
   const ordered = photos.filter((_, i) => i !== featured)
   ordered.splice(last ? ordered.length : 0, 0, photos[featured])
   let best: [string, Frame[]] | undefined
   let max = -1
-  for (const across of [false, true]) {
+  for (const across of edge ? [edge === 'top' || edge === 'bottom'] : [false, true]) {
     for (const share of photos.length > 2 ? [.6] : [.6, .66, .72]) {
       const frames = accent(ordered, box, gap, across, last, share)
       const main = frames.splice(last ? frames.length - 1 : 0, 1)[0]
@@ -204,8 +240,8 @@ function emphasize(photos: Photo[], box: Box, gap: number, featured: number): [s
   return best!
 }
 
-export function compose(photos: Photo[], box: Box, gap: number, spread: boolean, previous?: string, auto = false, featured = -1) {
-  if (photos.length > 1 && featured >= 0) return emphasize(photos, box, gap, featured)
+export function compose(photos: Photo[], box: Box, gap: number, spread: boolean, previous?: string, auto = false, featured = -1, placement?: PhotoBookPlacement) {
+  if (photos.length > 1 && featured >= 0) return emphasize(photos, box, gap, featured, placement)
   const variants = new Map<string, Frame[]>()
   switch (photos.length) {
     case 1:
