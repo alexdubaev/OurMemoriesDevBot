@@ -203,6 +203,10 @@ function flanked(photos: Photo[], box: Box, gap: number, hero: number, single: n
 // A manual emphasis wins over the automatic template. Keep frame identifiers in
 // reading order so captions, gestures and subsequent swaps still address the same photo.
 function emphasize(photos: Photo[], box: Box, gap: number, featured: number, placement?: PhotoBookPlacement): [string, Frame[]] {
+  // Old four-frame drafts could strand one detail opposite a column of two.
+  if (typeof placement === 'object' && photos.length === 4) {
+    placement = placement.single === 'left' ? 'right' : 'left'
+  }
   if (typeof placement === 'object' && photos.length > 2 && placement.index < photos.length - 1) {
     return ['focus-center', flanked(photos, box, gap, featured, placement.index, placement.single === 'left')]
   }

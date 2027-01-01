@@ -245,6 +245,7 @@ test('manual photo placement survives the print plan for portrait, square and la
         const strip = sheet.frames.filter(f => f.photoId !== hero)
         for (const [i, f] of strip.entries()) {
           const side = typeof placement === 'string' ? placement :
+            count === 4 ? (placement.single === 'left' ? 'right' : 'left') :
             (i === placement.index) === (placement.single === 'left') ? 'right' : 'left'
           if (side === 'left') expect(main.x + main.width).toBeLessThan(f.x)
           if (side === 'right') expect(f.x + f.width).toBeLessThan(main.x)

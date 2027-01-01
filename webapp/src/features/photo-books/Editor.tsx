@@ -8,7 +8,7 @@ import { Pages, type Target } from './Pages'
 import { EditControls, Compare, type Section } from './EditControls'
 import { WebpIcon } from '@/components/WebpIcon'
 import { emphasize, type PhotoAction, type Placement } from './photoGesture'
-import { swapPhotos, update } from './selection'
+import { photoIds, swapPhotos, update } from './selection'
 import { SavingDraft, useDraft } from './draft'
 import { previewPlan, type Size } from './preview'
 
@@ -37,7 +37,12 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
   const actions = useRef<HTMLDivElement>(null)
   const [restored, setRestored] = useState(() => new Map<string, Size>())
   const preview = useMemo(() => {
-    if (!dirty && book.plan && book.pages.length) return null
+    if (!dirty && book.plan && book.pages.length) {
+      const available = new Set(photoIds(book.content.chapters))
+      const outdated = book.plan.pages.some(p => (p.frames.length === 4 && p.template === 'focus-center') ||
+        p.frames.some(f => !available.has(f.photoId)))
+      if (!outdated) return null
+    }
     return previewPlan({ ...book.content, ...draft }, book.plan ?? initial.plan, restored)
   }, [book, initial.plan, dirty, draft, restored])
   const pages = (preview ?? book.plan)?.pages
