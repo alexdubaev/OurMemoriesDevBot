@@ -65,13 +65,13 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
   const pair = spread && left + 1 < last
   const visible = pair ? [left, left + 1] : [left]
   const carousel = !!select && !toolsOpen
-  const sheets = useSheetTurn(carousel, left, last, turn)
-  const before = Math.max(0, sheets.cursor - 1)
-  const after = Math.min(last, sheets.cursor + (pair ? 2 : 1))
+  const { spread: spreadRef, positions, cursor, change, cancel, failed } = useSheetTurn(carousel, left, last, turn)
+  const before = Math.max(0, cursor - 1)
+  const after = Math.min(last, cursor + (pair ? 2 : 1))
   const counter = useRef<number | undefined>(undefined)
   function changePage(next: number) {
-    if (next === sheets.cursor) return
-    sheets.change(next)
+    if (next === cursor) return
+    change(next)
     if (select) return
     setNumber(true)
     setZoom(false)
@@ -93,7 +93,7 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
     return () => document.removeEventListener('keydown', key)
   })
   return <>
-    <div className="book-stage" {...touch} data-zoom={zoom} data-spread={pair} onPointerDownCapture={sheets.cancel}
+    <div className="book-stage" {...touch} data-zoom={zoom} data-spread={pair} onPointerDownCapture={cancel}
       onContextMenu={event => event.preventDefault()}
       onClick={event => { if (select && !(event.target as HTMLElement).closest('button')) toggle() }}
       onTouchStart={event => {
@@ -111,8 +111,8 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
         if (Math.abs(dx) > Math.max(45, Math.abs(finger.clientY - start.y))) changePage(dx > 0 ? before : after)
       }}>
       {!select ? <button className="book-toggle" type="button" aria-label={hidden ? 'Показать управление' : 'Скрыть управление'} onClick={toggle} /> : null}
-      <div ref={sheets.spread} className="book-spread" style={{ width: zoom ? `max(150cqw, ${150 * ratio}cqh)` : `min(100cqw, ${100 * ratio * visible.length}cqh)` }}>
-        {(carousel ? sheets.positions : visible).map(position => {
+      <div ref={spreadRef} className="book-spread" style={{ width: zoom ? `max(150cqw, ${150 * ratio}cqh)` : `min(100cqw, ${100 * ratio * visible.length}cqh)` }}>
+        {(carousel ? positions : visible).map(position => {
           const active = visible.includes(position)
           const page = book.role === 'author' ? (preview ?? book.plan)?.pages[position] : undefined
           const interactive = carousel && page?.kind === 'story' && page.frames.length > 0
@@ -129,13 +129,13 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
       </div>
     </div>
     {!hidden ? <div className="book-turn">
-      <Button variant="ghost" size="icon" aria-label="Предыдущая страница" disabled={sheets.cursor === 0} onClick={() => changePage(before)}><WebpIcon name="chevron" size={20} decorative /></Button>
-      {sheets.failed !== undefined ? <Button variant="link" onClick={() => sheets.change(sheets.failed!)}>Повторить</Button> :
-      select ? <Typography as="span" aria-busy={sheets.cursor !== left} variant="memoryBodyMedium">{left + 1} / {last + 1}</Typography> :
+      <Button variant="ghost" size="icon" aria-label="Предыдущая страница" disabled={cursor === 0} onClick={() => changePage(before)}><WebpIcon name="chevron" size={20} decorative /></Button>
+      {failed !== undefined ? <Button variant="link" onClick={() => change(failed)}>Повторить</Button> :
+      select ? <Typography as="span" aria-busy={cursor !== left} variant="memoryBodyMedium">{left + 1} / {last + 1}</Typography> :
       <Button variant="ghost" size="icon" aria-label={zoom ? 'Уменьшить страницу' : 'Увеличить страницу'} onClick={() => setZoom(value => !value)}>
         {number ? <span role="status"><Typography as="span" variant="memoryBodyMedium">{left + 1}</Typography></span> : <WebpIcon name="fullscreen" size={20} decorative />}
       </Button>}
-      <Button variant="ghost" size="icon" aria-label="Следующая страница" disabled={sheets.cursor === last} onClick={() => changePage(after)}><WebpIcon name="chevron" size={20} decorative /></Button>
+      <Button variant="ghost" size="icon" aria-label="Следующая страница" disabled={cursor === last} onClick={() => changePage(after)}><WebpIcon name="chevron" size={20} decorative /></Button>
     </div> : null}
   </>
 }
