@@ -50,9 +50,16 @@ export function bookFixture(params: URLSearchParams) {
     pages, plan: null, editions: [], lastPage: 0, job: null,
   }
   if (params.has('legacyBook')) {
-    content.chapters[0]!.stories[0]!.text = null
-    base.plan = previewPlan({ ...content, edits: { stories: [{ id: 'walk', layout: 'grid' }] } }, null, new Map())!
-    base.plan.pages.at(-1)!.frames.push(base.plan.pages[2]!.frames.at(-1)!)
+    const story = content.chapters[0]!.stories[0]!
+    story.text = null
+    ids.push(...Array.from({ length: 17 }, (_, i) => 'forest-' + (i + 4)))
+    story.photos = ids.map(id => ({ id }))
+    content.coverId = ids[1]!
+    content.edits = { format: 'portrait', removedIds: [ids[0]!], closing: 'До новых встреч' }
+    base.plan = previewPlan({ ...content, edits: { ...content.edits, stories: [{ id: 'walk', layout: 'grid' }] } }, null, new Map())!
+    base.plan.pages.at(-1)!.frames.push(base.plan.pages[6]!.frames.at(-1)!)
+    while (pages.length < 9) pages.push(crypto.randomUUID())
+    base.lastPage = 6
     base.pages = pages.slice(0, base.plan.pages.length)
   }
   if (params.has('turnSheets') || params.has('duplicateFrame')) {

@@ -445,23 +445,33 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await expect(button(page, 'Осенняя прогулка')).toHaveCount(0)
     })
 
-    test('a saved one-sided book reflows on request and keeps the new spread after reopening', async ({ page }) => {
+    test('a saved one-sided book opens balanced before any edits and prints the new spread', async ({ page }) => {
       await openFeed(page, '&studio&legacyBook', 1)
       await button(page, 'Альбомы').click()
       await page.getByRole('tab', { name: 'Фотокниги' }).click()
       await button(page, 'Осенняя прогулка').click()
       const frames = (n: number) => page.locator(`.book-page[data-sheet="${n}"] [data-photo]`)
-      await expect(frames(2)).toHaveCount(3)
-      await button(page, 'Настройки книги').click()
-      await button(page, 'Пересчитать развороты').click()
-      await expect(frames(2)).toHaveCount(1)
-      await expect(frames(3)).toHaveCount(2)
+      const saves = () => page.evaluate(() => (window as Window & typeof globalThis & {
+        __bookEvents: { method: string; body?: { edits?: unknown } }[]
+      }).__bookEvents.filter(event => event.method === 'PATCH' && event.body?.edits).length)
+      await expect(frames(6)).toHaveCount(1)
+      await expect(frames(7)).toHaveCount(2)
+      await expect(page.locator('.book-turn')).toContainText('6 — 7 / 7')
+      await button(page, 'Следующая страница').click()
+      const back = page.locator('.book-page[data-sheet="8"]')
+      await expect(back).toContainText('До новых встреч')
+      await expect(back.locator('[data-print], img')).toHaveCount(0)
+      await button(page, 'Предыдущая страница').click()
+      await expect(frames(7)).toHaveCount(2)
       await button(page, 'Назад').click()
+      await expect(button(page, 'Осенняя прогулка')).toBeVisible()
+      expect(await saves()).toBe(0)
       await button(page, 'Осенняя прогулка').click()
-      await expect(frames(2)).toHaveCount(1)
-      await expect(frames(3)).toHaveCount(2)
-      await button(page, 'Настройки книги').click()
-      await expect(button(page, 'Пересчитать развороты')).toHaveCount(0)
+      await expect(frames(7)).toHaveCount(2)
+      await button(page, 'PDF для печати').click()
+      await button(page, 'Сохранить и продолжить').click()
+      await expect(button(page, 'Скачать PDF')).toBeVisible()
+      expect(await saves()).toBe(1)
     })
 
     test('a portrait book opens prepared and turns from the title through page two without resizing or new reads', async ({ page }) => {
