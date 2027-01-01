@@ -4,7 +4,7 @@ import { type Line, type Box, styles, millimetres } from './photobook-layout-geo
 type Row = Omit<Line, 'x' | 'baseline'> & { height: number; symbols: string[]; end: boolean }
 export type Paragraph = { role: Line['role']; text?: string | null; targetId?: string; size?: number }
 const sizeByRole = {
-  title: 26, subtitle: 13, chapter: 17, date: 10, author: 10, story: 12, quote: 12,
+  title: 26, subtitle: 13, chapter: 17, date: 14, author: 10, story: 12, quote: 12,
   caption: 11, comment: 11, dedication: 13, closing: 12,
 }
 

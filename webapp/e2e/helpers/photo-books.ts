@@ -14,6 +14,7 @@ type AlbumFixtures = {
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const story = 'Вот это мы сегодня были в лесу'
+const feedStory = story + ' 🤣💅🥰🥹🍁'
 
 // The verification server intentionally has no scheduler. Run the same one-shot
 // job as the production worker with only the test DB and the E2E storage root.
@@ -103,7 +104,7 @@ async function seed(page: Page, fixtures: AlbumFixtures, feed: boolean) {
     }
     const memory = await page.request.post(root + '/memories', {
       headers: { ...headers, 'Idempotency-Key': randomUUID(), 'X-Memoly-Children': '1' },
-      data: { kind: 'photo', childIds: [children[0].id], mediaIds, body: story, occurredAt: new Date().toISOString() },
+      data: { kind: 'photo', childIds: [children[0].id], mediaIds, body: feedStory, occurredAt: new Date().toISOString() },
     })
     expect(memory.status()).toBe(201)
   }
@@ -168,7 +169,7 @@ function liveScenarios(fixtures: AlbumFixtures) {
     test.setTimeout(180_000)
     await seed(page, fixtures, true)
     await button(page, 'Лента').click()
-    await expect(page.getByText(story, { exact: true }).first()).toBeVisible()
+    await expect(page.getByText(feedStory, { exact: true }).first()).toBeVisible()
     await button(page, 'Меню memoLy').click()
     await page.getByRole('menuitem', { name: 'Создать книгу' }).click()
     await button(page, '5 месяцев').click()
@@ -182,7 +183,7 @@ function liveScenarios(fixtures: AlbumFixtures) {
       captions.push(await image.getAttribute('alt') ?? '')
     }
     await expect(button(page, 'Следующая страница')).toBeDisabled()
-    expect(captions.filter(text => text.includes(story))).toHaveLength(1)
+    expect(captions.filter(text => text.includes(feedStory))).toHaveLength(1)
     const original = await download(page, title, info.outputPath('feed.pdf'))
     const second = await download(page, title, info.outputPath('repeat.pdf'), true)
     expect(original.equals(second)).toBe(true)
@@ -242,7 +243,7 @@ function liveScenarios(fixtures: AlbumFixtures) {
     const updated = await download(page, title, info.outputPath('edited.pdf'))
     expect(updated.equals(original)).toBe(false)
     await button(page, 'Назад').click()
-    await expect(page.getByText(story, { exact: true }).first()).toBeVisible()
+    await expect(page.getByText(feedStory, { exact: true }).first()).toBeVisible()
     await button(page, 'Альбомы').click()
     await page.getByRole('tab', { name: 'Фотокниги' }).click()
     await expect(button(page, title)).toHaveCount(1)
@@ -374,9 +375,11 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await button(page, 'Альбомы').click()
       await page.getByRole('tab', { name: 'Фотокниги' }).click()
       await button(page, 'Осенняя прогулка').click()
-      await expect(page.getByText(/Не удаётся напечатать «🦄»/)).toBeVisible()
+      await expect(page.getByText(/Не удаётся напечатать «字»/)).toBeVisible()
+      await expect(button(page, 'Заменить знак')).toHaveCount(1)
+      await expect(page.getByText(/Всего замечаний к тексту — 12/)).toBeVisible()
       await button(page, 'Заменить знак').click()
-      await expect(page.getByRole('textbox', { name: 'Рассказ' })).toHaveValue(/🦄/)
+      await expect(page.getByRole('textbox', { name: 'Рассказ' })).toHaveValue(/字/)
       await expect(page.getByRole('dialog')).not.toContainText('Скачать PDF')
       expect(await page.evaluate(() => (window as unknown as {
         __bookEvents: { path: string }[]
@@ -445,8 +448,50 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await expect(button(page, 'Осенняя прогулка')).toHaveCount(0)
     })
 
+    test('a saved feed draft reflows every opening around a panorama and shows one back cover', async ({ page }) => {
+      await openFeed(page, '&studio&beforePanorama', 1)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(page, 'Осенняя прогулка').click()
+      const current = page.locator('.book-spread .book-page')
+      const next = button(page, 'Следующая страница')
+      await expect(current.first()).toHaveAttribute('data-sheet', '4')
+      await expect(current.first().locator('[data-photo]')).toHaveCount(2)
+      await expect(current.last().locator('[data-photo]')).toHaveCount(1)
+      await expect(button(page, 'Заменить знак')).toHaveCount(0)
+      await next.click()
+      await expect(current.locator('[data-wide]')).toHaveCount(2)
+      await expect(page.getByText(/сгиб не проходил по лицам/)).toBeVisible()
+      await next.click()
+      await expect(current.last()).toContainText('Вместе 🤣💅🥰🥹🍁')
+      await next.click()
+      await expect(current).toHaveCount(1)
+      await expect(current).toContainText('Осенняя прогулка')
+      await expect(next).toBeDisabled()
+      await button(page, 'PDF для печати').click()
+      await expect(button(page, 'Скачать PDF')).toBeVisible()
+    })
+
+    test('a family copy uses the current layout and still waits for confirmation', async ({ page }) => {
+      await openFeed(page, '&studio&beforePanorama', 1)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(page, 'Осенняя прогулка').click()
+      await button(page, 'Настройки книги').click()
+      await button(page, 'Меню книги').click()
+      await button(page, 'Показать семье').click()
+      await expect(page.getByText(/Семья увидит эту копию/)).toBeVisible()
+      const events = await page.evaluate(() => (window as unknown as {
+        __bookEvents: { method: string; path: string; body?: { edits?: unknown } }[]
+      }).__bookEvents)
+      expect(events.filter(event => event.method === 'PATCH' && event.body?.edits)).toHaveLength(1)
+      expect(events.some(event => event.method === 'PUT' || event.path.endsWith('/editions'))).toBe(false)
+      await button(page, 'Отмена').click()
+      await expect(page.locator('.book-spread[data-studio=true]')).toBeVisible()
+    })
+
     test('a saved one-sided book opens balanced before any edits and prints the new spread', async ({ page }) => {
-      await openFeed(page, '&studio&legacyBook', 1)
+      await openFeed(page, '&studio&legacyBook&plainBack', 1)
       await button(page, 'Альбомы').click()
       await page.getByRole('tab', { name: 'Фотокниги' }).click()
       await button(page, 'Осенняя прогулка').click()
@@ -460,6 +505,9 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       await button(page, 'Следующая страница').click()
       const back = page.locator('.book-page[data-sheet="8"]')
       await expect(back).toContainText('До новых встреч')
+      await expect(page.locator('.book-spread[data-single] .book-page')).toHaveCount(1)
+      await expect(page.locator('.book-endpaper')).toHaveCount(0)
+      await expect.poll(() => back.evaluate(node => getComputedStyle(node, '::after').content)).toBe('none')
       await expect(back.locator('[data-print], img')).toHaveCount(0)
       await button(page, 'Предыдущая страница').click()
       await expect(frames(7)).toHaveCount(2)

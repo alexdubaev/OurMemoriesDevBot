@@ -11,8 +11,8 @@ export class PhotoBookRenderError extends Error {
     this.code = code
   }
 }
-export const engine = 'memoly-1'
-export const fontVersion = 'dejavu-2_37_3'
+export const engine = 'memoly-2'
+export const fontVersion = 'dejavu-2_37_3-noto-emoji-1'
 export const point = 25.4 / 72
 export const millimetres = (points: number) => points * point
 export const points = (mm: number) => mm / point
@@ -75,16 +75,42 @@ export function paginate(group: Photo[], story: Story, page: number) {
   const max = layout === 'single' ? 1 : layout === 'pair' ? 2 : 4
   let start = 0
   while (start < group.length) {
-    let remaining = 1
-    while (remaining <= 10 && start + remaining < group.length && !story.photos[start + remaining].breakBefore) remaining++
-    let count = Math.min(max, remaining)
-    // Balance the end of the run without adding pages: 6 → 3+3, 10 → 3+4+3.
-    if (max === 4 && (remaining === 5 || (layout === 'auto' && [6, 9, 10].includes(remaining)))) count = 3
-    chunks.push(group.slice(start, start + count))
-    start += count
+    let end = start + 1
+    while (end < group.length && !story.photos[end].breakBefore) end++
+    // Distribute a continuous run evenly. Put larger groups in the middle
+    // and leave a lighter opening/closing edge when there is room.
+    const length = end - start
+    const sheets = Math.ceil(length / max)
+    const base = Math.floor(length / sheets)
+    const extra = length % sheets
+    const first = Math.floor((sheets - extra) / 2)
+    for (let i = 0; i < sheets; i++) {
+      const remaining = end - start
+      const count = layout === 'auto' ? base + Number(i >= first && i < first + extra)
+        : max === 4 && remaining === max + 1 ? max - 1 : Math.min(max, remaining)
+      chunks.push(group.slice(start, start + count))
+      start += count
+    }
   }
   if (!chunks.length) chunks.push([])
   return { spread, chunks }
+}
+
+// A shared edge for rows, columns and panorama details. Allocate space by
+// aspect ratio before applying manual scale, without cropping a neighbour.
+export function stripLayout(photos: Photo[], box: Box, gap: number, row: boolean) {
+  const span = row ? 'width' : 'height'
+  const depth = row ? 'height' : 'width'
+  const length = photos.reduce((sum, p) => sum + p[span] / p[depth], 0)
+  const gutters = gap * (photos.length - 1)
+  const size = Math.min(box[depth], (box[span] - gutters) / length)
+  let cursor = (box[span] - size * length - gutters) / 2
+  return photos.map(photo => {
+    const extent = size * photo[span] / photo[depth]
+    const slot = row ? { ...box, x: box.x + cursor, width: extent } : { ...box, y: box.y + cursor, height: extent }
+    cursor += extent + gap
+    return fit(photo, slot)
+  })
 }
 
 function grid(photos: Photo[], box: Box, gap: number, columns: number) {
@@ -253,8 +279,8 @@ export function compose(photos: Photo[], box: Box, gap: number, spread: boolean,
       variants.set('hero', [fit(photos[0], box)])
       break
     case 2:
-      variants.set('pair', grid(photos, box, gap, 2))
-      if (!spread) variants.set('stack', grid(photos, box, gap, 1))
+      variants.set('pair', stripLayout(photos, box, gap, true))
+      if (!spread || photos.every(p => p.width > p.height)) variants.set('stack', stripLayout(photos, box, gap, false))
       break
     case 3:
       variants.set('left', accent(photos, box, gap, false, false, .55))
@@ -271,7 +297,7 @@ export function compose(photos: Photo[], box: Box, gap: number, spread: boolean,
   const score = (frames: Frame[]) => frames.reduce((sum, frame) => sum + area(frame), 0)
   const repeat = (name: string) => previous === name ? (auto ? .82 : .98) : 1
   let best = [...variants].sort(([a, x], [b, y]) => score(y) * repeat(b) - score(x) * repeat(a) || a.localeCompare(b))[0]
-  if (!auto || spread || photos.length < 2) return best
+  if (!auto || spread || photos.length <= 2) return best
 
   // Favour a clear focal point over a regular grid, but avoid tiny secondary
   // pictures or a mostly empty page when the aspect ratios are incompatible.
@@ -282,20 +308,18 @@ export function compose(photos: Photo[], box: Box, gap: number, spread: boolean,
   for (const horizontal of [false, true]) {
     for (const last of [false, true]) {
       const name = horizontal ? (last ? 'focus-bottom' : 'focus-top') : (last ? 'focus-right' : 'focus-left')
-      for (const share of photos.length > 2 ? [.56] : [.56, .61, .66]) {
-        const frames = accent(photos, box, gap, horizontal, last, share)
-        const hero = frames[last ? frames.length - 1 : 0]
-        const sizes = frames.filter(f => f !== hero).map(area)
-        if (area(hero) < 1.45 * Math.max(...sizes) || area(hero) > limit * Math.min(...sizes)) continue
-        const ratio = area(hero) / Math.max(...sizes)
-        const hierarchy = ratio >= 1.9 && ratio <= 3 ? 1.1 : 1
-        const value = score(frames) * repeat(name) * hierarchy
-        // Mirrored layouts may differ by a rounding error. Prefer the first
-        // photograph in a tie, independently of summation order.
-        if (value > bestScore + 1e-6) {
-          best = [name, frames]
-          bestScore = value
-        }
+      const frames = accent(photos, box, gap, horizontal, last, .56)
+      const hero = frames[last ? frames.length - 1 : 0]
+      const sizes = frames.filter(f => f !== hero).map(area)
+      if (area(hero) < 1.45 * Math.max(...sizes) || area(hero) > limit * Math.min(...sizes)) continue
+      const ratio = area(hero) / Math.max(...sizes)
+      const hierarchy = ratio >= 1.9 && ratio <= 3 ? 1.1 : 1
+      const value = score(frames) * repeat(name) * hierarchy
+      // Mirrored layouts may differ by a rounding error. Prefer the first
+      // photograph in a tie, independently of summation order.
+      if (value > bestScore + 1e-6) {
+        best = [name, frames]
+        bestScore = value
       }
     }
   }

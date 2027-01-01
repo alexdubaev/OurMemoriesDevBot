@@ -12,19 +12,21 @@ export { type Photo, PhotoBookRenderError, engine, fontVersion, styles, millimet
 export function planPages(content: PhotoBookContent, groups: ReturnType<typeof stories>, all: Photo[], maxPages: number, metrics: TextMetrics): PhotoBookPlan {
   // A continuation or the next event may already occupy the facing page.
   // Only split an automatic collage if the measured plan really left it free.
-  const candidates = new Map<number, Photo>()
+  const candidates = new Map<number, { photo: Photo; featured: boolean }>()
   const original = composeBook(content, groups, all, maxPages, metrics, candidates)
   const split = new Set<Photo>()
-  for (const [number, photo] of candidates) {
+  for (const [number, { photo, featured }] of candidates) {
     const next = original.pages[number + 1]
-    if (next.template === 'spacer' || (next.kind === 'back' && number < maxPages)) split.add(photo)
+    // A chosen focal point stays on its own sheet at the outside edge.
+    // Inside the book, fill a reserved leaf before the next spread instead.
+    if (next.template === 'spacer' || (!featured && next.kind === 'back' && number < maxPages)) split.add(photo)
   }
   if (!split.size) return original
   return composeBook(content, groups, all, maxPages, metrics, undefined, split)
 }
 
 function composeBook(content: PhotoBookContent, groups: ReturnType<typeof stories>, all: Photo[], maxPages: number,
-  metrics: TextMetrics, candidates?: Map<number, Photo>, split?: Set<Photo>): PhotoBookPlan {
+  metrics: TextMetrics, candidates?: Map<number, { photo: Photo; featured: boolean }>, split?: Set<Photo>): PhotoBookPlan {
   const typeset = (blocks: Paragraph[], width: number, theme: PhotoBookContent['theme']) => measure(blocks, width, theme, metrics)
   const { theme, settings, edits } = content
   const style = styles[theme]
@@ -85,7 +87,8 @@ function composeBook(content: PhotoBookContent, groups: ReturnType<typeof storie
       for (let i = chunks.length - 1; i >= 0; i--) {
         const chunk = chunks[i].photos
         if (!split.has(chunk[0])) continue
-        const cut = Math.floor(chunk.length / 2)
+        const lastFeatured = story.photos.some(p => p.featured && p.id === chunk.at(-1)?.id)
+        const cut = lastFeatured ? chunk.length - 1 : Math.floor(chunk.length / 2)
         chunks.splice(i, 1, { photos: chunk.slice(0, cut) }, { photos: chunk.slice(cut) })
       }
     }
@@ -137,8 +140,8 @@ function composeBook(content: PhotoBookContent, groups: ReturnType<typeof storie
       const photoBox = { ...box, height: box.height - textHeight(part) - gap }
       const previous = pages[page.number - 1]?.template
       const focus = story.photos.find(p => p.featured && chunk.some(photo => photo.id === p.id))
-      if (page.number % 2 === 0 && story.layout === 'auto' && !edit && !paired && !focus && chunk.length >= 2) {
-        candidates?.set(page.number, chunk[0])
+      if (page.number % 2 === 0 && story.layout === 'auto' && !edit && !paired && chunk.length >= 2) {
+        candidates?.set(page.number, { photo: chunk[0], featured: !!focus })
       }
       const featured = chunk.findIndex(photo => photo.id === focus?.id)
       // Size controls shrink an individual frame, never rearrange its neighbours.
@@ -159,6 +162,14 @@ function composeBook(content: PhotoBookContent, groups: ReturnType<typeof storie
 
   const closing = typeset([{ role: 'closing', text: settings.text ? edits.closing : null }], width, theme)
   if (textHeight(closing) > 50) textPages(closing)
+  if (!closing.length && settings.text && title && edits.closing == null) {
+    // Use the existing title only when no closing was specified. Do not
+    // invent a message or add interior pages for a long fallback title.
+    const compact = title.replace(/\s+/gu, ' ').trim()
+    const rows = (size: number) => typeset([{ role: 'closing', text: compact, size }], width, theme)
+    const normal = rows(22)
+    closing.push(...(textHeight(normal) > 75 ? rows(12) : normal))
+  }
   const back = add('back', 'closing')
   // The outside back belongs to the closing text, never to the last story photo.
   place(closing, back.page, { ...back.box, x: (trim.width - width) / 2,
