@@ -60,6 +60,10 @@ export function bookFixture(params: URLSearchParams) {
     base.plan.pages.at(-1)!.frames.push(base.plan.pages[6]!.frames.at(-1)!)
     while (pages.length < 9) pages.push(crypto.randomUUID())
     base.lastPage = 6
+    if (params.has('failedPrint')) base.job = {
+      jobId: crypto.randomUUID(), kind: 'print', state: 'failed', revision: 1,
+      processed: 0, total: 19, actions: ['retry'], error: 'temporary', fileId: null,
+    }
     base.pages = pages.slice(0, base.plan.pages.length)
   }
   if (params.has('turnSheets') || params.has('duplicateFrame')) {
@@ -168,6 +172,7 @@ export function bookFixture(params: URLSearchParams) {
           book.content = { ...book.content, edits: edits ?? {}, theme: theme ?? content.theme, settings: settings ?? content.settings }
           book.revision++
           if (params.has('duplicateFrame') || params.has('studio')) {
+            if (params.has('failedPrint')) book.job = null
             book.plan = previewPlan(book.content, null, new Map())
             book.pages = pages.slice(0, book.plan?.pages.length)
           } else if (params.has('slowRevision')) {

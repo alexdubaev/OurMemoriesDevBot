@@ -478,6 +478,21 @@ export function registerPhotoBookScenarios(fixtures: AlbumFixtures) {
       expect(await saves()).toBe(1)
     })
 
+    test('a saved one-sided book with a failed print prepares the new layout from the reader', async ({ page }) => {
+      await openFeed(page, '&studio&legacyBook&failedPrint', 1)
+      await button(page, 'Альбомы').click()
+      await page.getByRole('tab', { name: 'Фотокниги' }).click()
+      await button(page, 'Осенняя прогулка').click()
+      await expect(page.locator('.book-page[data-sheet="6"] [data-print]')).toHaveCount(1)
+      await button(page, 'Меню книги').click()
+      await button(page, 'Подготовить к печати').click()
+      await expect(button(page, 'Скачать комплект')).toBeVisible()
+      const actions = await page.evaluate(() => (window as unknown as {
+        __bookEvents: { method: string; path: string; body?: { edits?: unknown } }[]
+      }).__bookEvents.filter(e => (e.method === 'PATCH' && e.body?.edits) || e.path.endsWith('/jobs')).map(e => e.method))
+      expect(actions).toEqual(['PATCH'])
+    })
+
     test('a portrait book opens prepared and turns from the title through page two without resizing or new reads', async ({ page }) => {
       await openFeed(page, '&turnSheets&shortBook&transientPhoto', 1)
       await button(page, 'Альбомы').click()
