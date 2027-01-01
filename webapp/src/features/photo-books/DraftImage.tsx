@@ -1,36 +1,7 @@
-import { createContext, useContext, useEffect, useRef, useState, type ComponentProps } from 'react'
+import { useContext, useEffect, useRef, useState, type ComponentProps } from 'react'
 import { BookImage } from './BookImage'
 import { SavingDraft } from './draft'
-
-// Admission belongs to one open editor. It holds mount callbacks only, never
-// image bytes or URLs. A waiting frame is still busy for sheet readiness.
-export function createImageQueue() {
-  const waiting = new Set<() => void>()
-  let active = 0
-  function advance() {
-    if (active < 3) waiting.values().next().value?.()
-  }
-  return (mount: () => void) => {
-    let running = false
-    const start = () => {
-      waiting.delete(start)
-      running = true
-      active++
-      mount()
-    }
-    waiting.add(start)
-    advance()
-    return () => {
-      waiting.delete(start)
-      if (!running) return
-      running = false
-      active--
-      advance()
-    }
-  }
-}
-
-export const ImageQueue = createContext<ReturnType<typeof createImageQueue> | null>(null)
+import { ImageQueue } from './imageQueue'
 
 function FrameImage(props: ComponentProps<typeof BookImage>) {
   const queue = useContext(ImageQueue)
