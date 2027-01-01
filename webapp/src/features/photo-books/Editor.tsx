@@ -29,7 +29,7 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
   const [section, setSection] = useState<Section>(initialTarget?.type === 'cover' ? 'theme' : initialTarget?.type === 'comments' ? 'captions' : 'photos')
   const [target, setTarget] = useState<Target | undefined>(initialTarget)
   const [position, setPosition] = useState(() => locate(initial.plan?.pages, startPage))
-  const { book, draft, changed, discard, apply, undo, redo, save, failed, dirty, saving, conflict, resolve, pollFailed, retryPoll } = useDraft(initial, currentPage, unavailable)
+  const { book, draft, changed, discard, recalculate, apply, undo, redo, save, failed, dirty, saving, conflict, resolve, pollFailed, retryPoll } = useDraft(initial, currentPage, unavailable)
   const [overview, setOverview] = useState(false)
   const [tools, setTools] = useState(!!initialTarget)
   const [exit, setExit] = useState<'reader' | 'check' | 'print' | 'proof' | 'menu'>()
@@ -247,6 +247,8 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
           <Button size="sm" variant="ghost" onClick={() => finish('proof')}>Просмотр</Button>
           <Button size="sm" variant="ghost" onClick={() => finish('menu')}>Меню книги</Button>
         </div>
+        {!dirty && !saving && !conflict && book.plan?.pages.at(-1)?.frames.length ?
+          <Button size="sm" variant="secondary" onClick={() => { recalculate(); collapse() }}>Пересчитать развороты</Button> : null}
         <EditControls panorama={sheet?.template.startsWith('panorama-') ? sheet.frames[0]?.photoId : undefined}
           compact={id => changePhoto({ id, mode: 'page', side: index % 2 ? 'right' : 'left' })} book={book} draft={draft} frames={sheet?.frames.map(f => f.photoId) ?? []} apply={next => {
           if (section === 'theme') {

@@ -10,6 +10,21 @@ export { stories, formats, type TextMetrics }
 export { type Photo, PhotoBookRenderError, engine, fontVersion, styles, millimetres, points, full, pixels } from './photobook-layout-geometry'
 
 export function planPages(content: PhotoBookContent, groups: ReturnType<typeof stories>, all: Photo[], maxPages: number, metrics: TextMetrics): PhotoBookPlan {
+  // A continuation or the next event may already occupy the facing page.
+  // Only split an automatic collage if the measured plan really left it free.
+  const candidates = new Map<number, Photo>()
+  const original = composeBook(content, groups, all, maxPages, metrics, candidates)
+  const split = new Set<Photo>()
+  for (const [number, photo] of candidates) {
+    const next = original.pages[number + 1]
+    if (next.template === 'spacer' || (next.kind === 'back' && number < maxPages)) split.add(photo)
+  }
+  if (!split.size) return original
+  return composeBook(content, groups, all, maxPages, metrics, undefined, split)
+}
+
+function composeBook(content: PhotoBookContent, groups: ReturnType<typeof stories>, all: Photo[], maxPages: number,
+  metrics: TextMetrics, candidates?: Map<number, Photo>, split?: Set<Photo>): PhotoBookPlan {
   const typeset = (blocks: Paragraph[], width: number, theme: PhotoBookContent['theme']) => measure(blocks, width, theme, metrics)
   const { theme, settings, edits } = content
   const style = styles[theme]
@@ -66,6 +81,14 @@ export function planPages(content: PhotoBookContent, groups: ReturnType<typeof s
     const { spread, chunks } = studioChunks(group, story, pages.length)
     if (story.layout === 'spread' && !spread && !chunks.some(c => c.edit)) warnings.push({ code: 'layout_changed', page: pages.length })
     let overflow: typeof heading = []
+    if (split) {
+      for (let i = chunks.length - 1; i >= 0; i--) {
+        const chunk = chunks[i].photos
+        if (!split.has(chunk[0])) continue
+        const cut = Math.floor(chunk.length / 2)
+        chunks.splice(i, 1, { photos: chunk.slice(0, cut) }, { photos: chunk.slice(cut) })
+      }
+    }
     for (const [i, { photos: chunk, edit, align, paired }] of chunks.entries()) {
       const last = i === chunks.length - 1
       const alone = edit?.mode === 'page' && !paired
@@ -114,6 +137,9 @@ export function planPages(content: PhotoBookContent, groups: ReturnType<typeof s
       const photoBox = { ...box, height: box.height - textHeight(part) - gap }
       const previous = pages[page.number - 1]?.template
       const focus = story.photos.find(p => p.featured && chunk.some(photo => photo.id === p.id))
+      if (page.number % 2 === 0 && story.layout === 'auto' && !edit && !paired && !focus && chunk.length >= 2) {
+        candidates?.set(page.number, chunk[0])
+      }
       const featured = chunk.findIndex(photo => photo.id === focus?.id)
       // Size controls shrink an individual frame, never rearrange its neighbours.
       const [template, slots] = compose(chunk.map(photo => ({ ...photo, scale: 1 })), photoBox, style.gap, spread,
@@ -134,12 +160,9 @@ export function planPages(content: PhotoBookContent, groups: ReturnType<typeof s
   const closing = typeset([{ role: 'closing', text: settings.text ? edits.closing : null }], width, theme)
   if (textHeight(closing) > 50) textPages(closing)
   const back = add('back', 'closing')
-  const last = all[all.length - 1]
-  // Centre the photograph and closing lines together, clear of the spine on either side.
-  const gap = closing.length ? style.gap : 0
-  const image = fit(last, { x: 15, y: 15, width: trim.width - 30, height: trim.height - 30 - textHeight(closing) - gap })
-  back.page.frames.push(image)
-  place(closing, back.page, { ...back.box, x: (trim.width - width) / 2, y: image.y + image.height + gap }, warnings, true)
+  // The outside back belongs to the closing text, never to the last story photo.
+  place(closing, back.page, { ...back.box, x: (trim.width - width) / 2,
+    y: (trim.height - textHeight(closing)) / 2 }, warnings, true)
   for (const page of pages) {
     for (const { ppi, photoId } of page.frames) {
       if (ppi < 200) warnings.push({ page: page.number, photoId, code: ppi < 150 ? 'blocked_ppi' : 'low_ppi' })

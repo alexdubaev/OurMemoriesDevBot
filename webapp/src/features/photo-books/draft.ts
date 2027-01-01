@@ -20,7 +20,10 @@ export function useDraft(initial: PhotoBookAuthor, currentPage: () => number, un
   const [confirmed, setConfirmed] = useState(history[0]!)
   const [opening, setOpening] = useState(history[0]!)
   const draft = history[cursor]!
-  const dirty = !same(draft, confirmed)
+  // A saved book keeps its original print plan until the author requests
+  // a new layout or edits it. Reuse normal revision and conflict handling.
+  const [reflow, setReflow] = useState(false)
+  const dirty = reflow || !same(draft, confirmed)
   const request = useRef<{ input: string; key: string } | null>(null)
   const inflight = useRef<Promise<PhotoBookAuthor | undefined> | null>(null)
   const alive = useRef(true)
@@ -45,7 +48,7 @@ export function useDraft(initial: PhotoBookAuthor, currentPage: () => number, un
       const result = await api.update(book.id, payload, key)
       if (!alive.current) return
       if (result.role !== 'author' || result.job?.state === 'stale') { unavailable(); return }
-      setBook(result); setConfirmed(draft); request.current = null
+      setBook(result); setConfirmed(draft); setReflow(false); request.current = null
       return result
     } catch (reason) {
       if (!alive.current) return
@@ -106,6 +109,7 @@ export function useDraft(initial: PhotoBookAuthor, currentPage: () => number, un
   function resolve(keepLocal: boolean) {
     if (!conflict) return
     const fresh = project(conflict.content)
+    setReflow(false)
     setOpening(fresh)
     setBook(conflict); setConflict(undefined); setConfirmed(fresh)
     if (!keepLocal) { setHistory([fresh]); setCursor(0) }
@@ -125,6 +129,7 @@ export function useDraft(initial: PhotoBookAuthor, currentPage: () => number, un
   }
   return {
     changed: !same(draft, opening), discard: () => apply(opening),
+    recalculate: () => setReflow(true),
     draft, book, dirty, saving, apply, save, failed, conflict, resolve, pollFailed, retryPoll: () => setPollFailed(false),
     undo: cursor ? () => { setCursor(cursor - 1); setFailed(false) } : undefined,
     redo: cursor + 1 < history.length ? () => { setCursor(cursor + 1); setFailed(false) } : undefined,

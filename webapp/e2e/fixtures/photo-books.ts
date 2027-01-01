@@ -49,6 +49,12 @@ export function bookFixture(params: URLSearchParams) {
     id: crypto.randomUUID(), role: 'author', title: content.title, source, revision: 1, content, sharedEditionId: null,
     pages, plan: null, editions: [], lastPage: 0, job: null,
   }
+  if (params.has('legacyBook')) {
+    content.chapters[0]!.stories[0]!.text = null
+    base.plan = previewPlan({ ...content, edits: { stories: [{ id: 'walk', layout: 'grid' }] } }, null, new Map())!
+    base.plan.pages.at(-1)!.frames.push(base.plan.pages[2]!.frames.at(-1)!)
+    base.pages = pages.slice(0, base.plan.pages.length)
+  }
   if (params.has('turnSheets') || params.has('duplicateFrame')) {
     base.plan = previewPlan(content, null, new Map())!
     // Give the turning sheet a distinct paper colour. The placeholder photos
