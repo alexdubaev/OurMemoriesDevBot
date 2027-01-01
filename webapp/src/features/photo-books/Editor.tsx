@@ -33,7 +33,6 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
   const [overview, setOverview] = useState(false)
   const [tools, setTools] = useState(!!initialTarget)
   const [exit, setExit] = useState<'reader' | 'check' | 'print' | 'proof' | 'menu'>()
-  const [pendingLayout, setPendingLayout] = useState<'print' | 'proof' | 'menu'>()
   const [confirm, setConfirm] = useState(false)
   const [compare, setCompare] = useState(false)
   const actions = useRef<HTMLDivElement>(null)
@@ -82,10 +81,9 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
   const warnings = preview?.warnings ?? book.warnings ?? book.plan?.warnings ?? []
   function finish(destination: 'reader' | 'check' | 'print' | 'proof' | 'menu' = 'reader') {
     if (conflict) { setCompare(true); return }
-    if (legacy && !dirty && !saving && (destination === 'print' || destination === 'proof' || destination === 'menu')) {
-      setPendingLayout(destination)
-      return
-    }
+    // Print, proof and the book menu use server-rendered pages. Route an old
+    // layout through the same save-and-wait path as a normal layout edit.
+    if (legacy && preview && !dirty && !saving && (destination === 'print' || destination === 'proof' || destination === 'menu')) recalculate()
     if (failed) void save()
     setExit(destination)
   }
@@ -104,8 +102,7 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
   }, [exit, saving, failed, conflict, dirty, save, done, book, index, pollFailed])
   useLayoutEffect(() => {
     back(() => {
-      if (pendingLayout) setPendingLayout(undefined)
-      else if (confirm) setConfirm(false)
+      if (confirm) setConfirm(false)
       else if (compare) setCompare(false)
       else if (!exit) finish()
     })
@@ -208,12 +205,6 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
     <Button onClick={() => { resolve(true); setCompare(false) }}>Применить мои правки</Button>
     <Button variant="secondary" onClick={() => { resolve(false); setCompare(false) }}>Оставить с другого устройства</Button>
   </div>
-  if (pendingLayout && !conflict) return <div className="book-panel book-discard">
-    <Typography as="h1" variant="memoryScreen">Сохранить новую раскладку?</Typography>
-    <Typography as="span" variant="memoryBodyMedium">В PDF и в книге будут те же развороты, что и в редакторе.</Typography>
-    <Button onClick={() => { recalculate(); setExit(pendingLayout); setPendingLayout(undefined) }}>Сохранить и продолжить</Button>
-    <Button variant="secondary" onClick={() => setPendingLayout(undefined)}>Вернуться в редактор</Button>
-  </div>
   if (confirm && !conflict) return <div className="book-panel book-discard">
     <Typography as="h1" variant="memoryScreen">Отменить все правки с момента открытия?</Typography>
     <Button variant="secondary" onClick={() => setConfirm(false)}>Продолжить правки</Button>
@@ -263,8 +254,6 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
           <Button size="sm" variant="ghost" onClick={() => finish('proof')}>Просмотр</Button>
           <Button size="sm" variant="ghost" onClick={() => finish('menu')}>Меню книги</Button>
         </div>
-        {!dirty && !saving && !conflict && legacy ?
-          <Button size="sm" variant="secondary" onClick={() => { recalculate(); collapse() }}>Сохранить раскладку</Button> : null}
         <EditControls panorama={sheet?.template.startsWith('panorama-') ? sheet.frames[0]?.photoId : undefined}
           compact={id => changePhoto({ id, mode: 'page', side: index % 2 ? 'right' : 'left' })} book={book} draft={draft} frames={sheet?.frames.map(f => f.photoId) ?? []} apply={next => {
           if (section === 'theme') {
