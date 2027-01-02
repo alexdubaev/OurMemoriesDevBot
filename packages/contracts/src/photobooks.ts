@@ -97,13 +97,20 @@ export const photoBookEditsSchema = z.object({
   stories: z.array(storyEdit).max(1000).refine(distinct).optional(),
   photos: z.array(photoEdit).max(1000).refine(distinct).optional(),
 }).strict()
+// Recovery reader rollout: understand the next revision format, but do
+// not let this release write it while the old recovery images are active.
+function previousBookInput(input: { settings?: z.infer<typeof photoBookSettingsSchema>; edits?: z.infer<typeof photoBookEditsSchema> }) {
+  const { settings, edits } = input
+  return settings?.titlePage === undefined && !edits?.chapters?.some(c => c.photoOrder || c.captionStyle)
+    && !edits?.photos?.some(p => p.captionStyle) && !edits?.stories?.some(s => s.captionStyle)
+}
 const initialSettings = { ...settings, edits: photoBookEditsSchema.optional() }
-export const createPhotoBookRequestSchema = z.discriminatedUnion('mode', [all.extend(initialSettings), explicit.extend(initialSettings)])
+export const createPhotoBookRequestSchema = z.discriminatedUnion('mode', [all.extend(initialSettings), explicit.extend(initialSettings)]).refine(previousBookInput)
 export const updatePhotoBookRequestSchema = z.object({
   expectedRevision: positive, choice: photoBookChoiceSchema.optional(),
   theme: photoBookThemeSchema.optional(), settings: photoBookSettingsSchema.optional(),
   edits: photoBookEditsSchema.optional(), lastPage: count.optional(),
-}).strict().refine(patch => Object.keys(patch).length > 1)
+}).strict().refine(patch => Object.keys(patch).length > 1).refine(previousBookInput)
 
 const photo = z.object({ id, caption: text().nullable().optional(), repeat: z.boolean().optional() }).strict()
 const comment = z.object({ id, text: text(), author: text(240).nullable().optional() }).strict()
