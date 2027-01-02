@@ -33,7 +33,7 @@ export const photoBookSettingsSchema = z.object({
   text: z.boolean().default(true), dates: z.boolean().default(true),
   publications: z.boolean().default(true), captions: z.boolean().default(true),
   age: z.boolean().default(false), author: z.boolean().default(false), comments: z.boolean().default(false),
-  title: z.boolean().default(true), dedication: z.boolean().default(true),
+  titlePage: z.boolean().optional(), title: z.boolean().default(true), dedication: z.boolean().default(true),
 }).strict()
 
 const all = z.object({ selectionId: uuid, mode: z.literal('all'), excludedIds: ids.default([]) }).strict()
@@ -62,20 +62,30 @@ const spreadEdit = z.object({
   count: z.number().int().min(1).max(4), focus: z.number().int().min(0).max(3),
 }).strict().refine(value => value.focus < value.count)
 export type PhotoBookSpread = z.infer<typeof spreadEdit>
+const color = z.string().regex(/^#[0-9a-f]{6}$/i)
+const captionStyle = z.object({
+  font: z.enum(['serif', 'sans']).optional(), size: z.number().int().min(9).max(28).optional(),
+  color: color.optional(), align: z.enum(['left', 'center', 'right']).optional(),
+  position: z.enum(['above', 'below']).optional(),
+}).strict()
+export type PhotoBookCaptionStyle = z.infer<typeof captionStyle>
 const photoEdit = z.object({
+  captionStyle: captionStyle.optional(),
   spread: spreadEdit.optional(),
   id, caption: text().nullable().optional(), hidden: z.boolean().optional(), crop: photoBookCropSchema.nullable().optional(),
   breakBefore: z.boolean().optional(), scale: unit.min(.1).optional(), featured: z.boolean().optional(), placement: placement.optional(),
 }).strict()
 const storyEdit = z.object({
+  captionStyle: captionStyle.optional(),
   id, text: text().nullable().optional(), hidden: z.boolean().optional(), hideDate: z.boolean().optional(),
   photoOrder: ids.optional(), breakBefore: z.boolean().optional(),
   layout: z.enum(['auto', 'single', 'pair', 'grid', 'spread']).optional(),
   commentIds: ids.optional(), creditComments: z.boolean().optional(),
 }).strict()
 const chapterEdit = z.object({
+  captionStyle: captionStyle.optional(),
   id, title: text(240).nullable().optional(), caption: text().nullable().optional(), quote: text().nullable().optional(),
-  hidden: z.boolean().optional(), storyOrder: ids.optional(),
+  hidden: z.boolean().optional(), storyOrder: ids.optional(), photoOrder: ids.optional(),
 }).strict()
 // Edits replace the previous edit set. Missing or null overrides restore the original.
 export const photoBookEditsSchema = z.object({
@@ -130,7 +140,6 @@ export const photoBookJobSchema = z.object({
   error: z.enum(['unavailable', 'quality', 'unsupported', 'too_large', 'pending', 'temporary']).nullable(),
 }).strict()
 
-const color = z.string().regex(/^#[0-9a-f]{6}$/i)
 const frame = z.object({
   photoId: id, x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive(),
   crop: photoBookCropSchema, ppi: z.number().positive(),

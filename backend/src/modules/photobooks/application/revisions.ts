@@ -13,6 +13,7 @@ export function validateEdits({ chapters, refs }: Projection, edits: PhotoBookEd
   for (const edit of edits.chapters ?? []) {
     const chapter = chapters.find(c => c.id === edit.id)
     if (!chapter) throw invalid()
+    check(edit.photoOrder, new Set(chapter.stories.flatMap(s => s.photos.map(p => p.id))))
     check(edit.storyOrder, new Set(chapter.stories.map(s => s.id)))
   }
   const stories = chapters.flatMap(chapter => chapter.stories)
