@@ -3,21 +3,23 @@ import type { PhotoBookPlan } from '@web-app-demo/contracts'
 import * as fontkit from '@pdf-lib/fontkit'
 import { PDFDocument, type PDFFont, rgb } from 'pdf-lib'
 import sharp, { type OverlayOptions } from 'sharp'
-import { type ReadPhoto, type Line, engine, fontVersion, styles, face, millimetres, points, PhotoBookRenderError } from './common'
+import { type ReadPhoto, type Line, styles, face, runs, runWidth, millimetres, points, PhotoBookRenderError } from './common'
 import { jpeg } from './photos'
 
-// The only SVG data here is trusted DejaVu glyph geometry. No user text or external
+// The only SVG data here is trusted bundled glyph geometry. No user text or external
 // links enter the SVG parser, and the worker needs no system font installation.
-function textLayer({ lines, width, height }: PhotoBookPlan['pages'][number], scale: number) {
+function textLayer({ lines, width, height }: PhotoBookPlan['pages'][number], scale: number, legacy: boolean) {
   const paths: string[] = []
   for (const line of lines) {
-    const { metrics } = face(line.font)
-    const scale = millimetres(line.sizePt) / metrics.unitsPerEm
     let x = line.x
-    for (const glyph of metrics.layout(line.text).glyphs) {
-      const path = glyph.path.toSVG()
-      if (path) paths.push(`<path fill="${line.color}" transform="translate(${x} ${line.baseline}) scale(${scale} ${-scale})" d="${path}"/>`)
-      x += glyph.advanceWidth * scale
+    for (const run of runs(line.text, line.font, legacy)) {
+      const { metrics } = face(run.font)
+      const scale = millimetres(line.sizePt) / metrics.unitsPerEm
+      for (const glyph of metrics.layout(run.text).glyphs) {
+        const path = glyph.path.toSVG()
+        if (path) paths.push(`<path fill="${line.color}" transform="translate(${x} ${line.baseline}) scale(${scale} ${-scale})" d="${path}"/>`)
+        x += glyph.advanceWidth * scale
+      }
     }
   }
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width * scale}" height="${height * scale}" viewBox="0 0 ${width} ${height}">${paths.join('')}</svg>`)
@@ -35,7 +37,7 @@ export async function renderPhotoBookPage(plan: PhotoBookPlan, pageNumber: numbe
     const input = await sharp(pixels).resize(Math.max(1, px(frame.width)), Math.max(1, px(frame.height)), { fit: 'fill' }).png().toBuffer()
     layers.push({ input, left: px(frame.x), top: px(frame.y) })
   }
-  if (page.lines.length) layers.push({ input: textLayer(page, scale) })
+  if (page.lines.length) layers.push({ input: textLayer(page, scale, plan.engine === 'memoly-1') })
   return sharp({ create: { width: px(page.width), height: px(page.height), channels: 3, background: page.background } })
     .composite(layers).jpeg({ quality: 90 }).toBuffer()
 }
@@ -46,7 +48,9 @@ function colour(hex: string) {
 }
 
 function checkVersion(plan: PhotoBookPlan) {
-  if (plan.engine !== engine || plan.fonts !== fontVersion || plan.profile !== 'DEMO-200') {
+  const legacy = plan.engine === 'memoly-1' && plan.fonts === 'dejavu-2_37_3'
+  const current = plan.engine === 'memoly-2' && plan.fonts === 'dejavu-2_37_3-noto-emoji-1'
+  if ((!legacy && !current) || plan.profile !== 'DEMO-200') {
     throw new PhotoBookRenderError('unsupported')
   }
 }
@@ -54,7 +58,7 @@ function checkVersion(plan: PhotoBookPlan) {
 async function document(plan: PhotoBookPlan, kind: 'pdf' | 'interior' | 'cover', read: ReadPhoto) {
   const pdf = await PDFDocument.create({ updateMetadata: false })
   pdf.registerFontkit(fontkit)
-  const fonts: Partial<Record<Line['font'], PDFFont>> = {}
+  const fonts: Partial<Record<Line['font'] | 'emoji', PDFFont>> = {}
   const bleed = kind === 'pdf' ? 0 : plan.print.bleed
   const trim = plan.pages[0]
   const height = trim.height + 2 * bleed
@@ -95,10 +99,16 @@ async function document(plan: PhotoBookPlan, kind: 'pdf' | 'interior' | 'cover',
         })
       }
       for (const line of item.lines) {
-        const font = fonts[line.font] ??= await pdf.embedFont(face(line.font).bytes, { subset: true })
-        page.drawText(line.text, {
-          x: points(offset + line.x), y: points(bleed + trim.height - line.baseline), font, size: line.sizePt, color: colour(line.color),
-        })
+        let x = offset + line.x
+        for (const run of runs(line.text, line.font, plan.engine === 'memoly-1')) {
+          // Subsetting this variable font loses outlines in PDF readers.
+          // Embed it once per document, only if a line actually uses it.
+          const font = fonts[run.font] ??= await pdf.embedFont(face(run.font).bytes, { subset: run.font !== 'emoji' })
+          page.drawText(run.text, {
+            x: points(x), y: points(bleed + trim.height - line.baseline), font, size: line.sizePt, color: colour(line.color),
+          })
+          x += runWidth(run.text, run.font, line.sizePt)
+        }
       }
     }
   }
