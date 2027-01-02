@@ -116,8 +116,8 @@ export function useDraft(initial: PhotoBookAuthor, currentPage: () => number, un
     else {
       // Preserve simultaneous changes outside the fields changed on this device.
       const settings = { ...fresh.settings }
-      for (const key of Object.keys(settings) as (keyof Draft['settings'])[]) {
-        if (draft.settings[key] !== confirmed.settings[key]) settings[key] = draft.settings[key]
+      for (const key of Object.keys({ ...draft.settings, ...confirmed.settings }) as (keyof Draft['settings'])[]) {
+        if (draft.settings[key] !== confirmed.settings[key]) Object.assign(settings, { [key]: draft.settings[key] })
       }
       const edits = { ...fresh.edits }
       for (const key of Object.keys({ ...draft.edits, ...confirmed.edits }) as (keyof Draft['edits'])[]) {

@@ -48,7 +48,7 @@ function Crop({ value, change }: { value?: PhotoBookCrop | null; change: (crop: 
 export type Section = 'photos' | 'theme' | 'captions'
 const labels: Record<keyof PhotoBookSettings, string> = {
   text: 'Текст', dates: 'Даты', captions: 'Подписи альбома и фото', publications: 'Текст публикаций',
-  age: 'Возраст ребёнка', author: 'Автор', comments: 'Комментарии', title: 'Показывать название', dedication: 'Показывать посвящение',
+  age: 'Возраст ребёнка', author: 'Автор', comments: 'Комментарии', title: 'Показывать название', titlePage: 'Отдельный титульный лист', dedication: 'Показывать посвящение',
 }
 const styles = { classic: 'Семейная классика', minimal: 'Минимализм' } as const
 type Controls = {
@@ -68,7 +68,7 @@ export function EditControls({ panorama, compact, book, draft, apply, section, t
   const active = all.filter(id => !removed.has(id))
   const edit = (value: PhotoBookEdits) => apply({ edits: { ...edits, ...value } })
   const thumbnail = (id: string) => <DraftImage lazy path={original(book.id, book.revision, id)} onUnavailable={unavailable} />
-  const check = (key: keyof PhotoBookSettings) => <label key={key}><input type="checkbox" checked={settings[key]}
+  const check = (key: keyof PhotoBookSettings) => <label key={key}><input type="checkbox" checked={!!settings[key]}
     onChange={e => apply({ settings: { ...settings, [key]: e.target.checked } })} /><Typography as="span" variant="memoryBodyMedium">{labels[key]}</Typography></label>
 
   if (section === 'captions') return <>

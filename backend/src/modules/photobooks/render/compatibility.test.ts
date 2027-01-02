@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { checkBookFormat } from '../application/revisions'
 import { photoBookContentSchema } from '@web-app-demo/contracts'
 import { PDFDict, PDFDocument, PDFName } from 'pdf-lib'
 import sharp from 'sharp'
@@ -24,4 +25,25 @@ test('stored plans render with their own font set across an upgrade or rollback'
     await expect(renderPhotoBookPage(mixed, index, read)).rejects.toMatchObject({ code: 'unsupported' })
     await expect(renderPhotoBook(mixed, 'pdf', read)).rejects.toMatchObject({ code: 'unsupported' })
   }
+})
+
+test('recovery reader retains new book settings but only accepts the earlier write format', () => {
+  const changes = {
+    settings: { titlePage: true },
+    edits: { chapters: [{ id: 'one', photoOrder: ['two', 'one'] }],
+      photos: [{ id: 'one', captionStyle: { font: 'serif', size: 20, color: '#663311', position: 'above' } }] },
+  }
+  const input = { title: 'Book', chapters: [{ id: 'one', stories: [{ id: 'walk', photos: [{ id: 'one' }, { id: 'two' }] }] }] }
+  expect(photoBookContentSchema.parse({ ...input, ...changes })).toMatchObject(changes)
+  const current = photoBookContentSchema.parse({ ...input, ...changes })
+  const old = photoBookContentSchema.parse(input)
+  expect(() => checkBookFormat(old)).not.toThrow()
+  expect(() => checkBookFormat({ ...current, edits: { ...current.edits, title: 'Family' } }, current)).not.toThrow()
+  for (const change of [{ settings: changes.settings }, { edits: { chapters: changes.edits.chapters } },
+    { edits: { photos: changes.edits.photos } }, { edits: { stories: [{ id: 'walk', captionStyle: { size: 14 } }] } }]) {
+    const next = photoBookContentSchema.parse({ ...input, ...change })
+    expect(() => checkBookFormat(next)).toThrow()
+    expect(() => checkBookFormat(next, old)).toThrow()
+  }
+  expect(() => checkBookFormat({ ...current, edits: { photos: [{ id: 'two', captionStyle: current.edits.photos![0].captionStyle }] } }, current)).toThrow()
 })

@@ -7,7 +7,7 @@ import type { PhotoBook, PhotoBookRevision } from '../../../generated/prisma/cli
 import { AppError } from '../../../http/errors'
 import { changed, conflict, invalid, missing, type Access } from '../application/access'
 import { membership } from './access'
-import { displayTitle } from '../application/revisions'
+import { checkBookFormat, displayTitle } from '../application/revisions'
 import { files, invalidate, jobDto, enqueue, stopJobs } from './jobs'
 import { version, storeVersion, locked, verified, reviewIds, copySettings, contentFor, keyOf, saveEdition } from './revisions'
 import { selection } from './selections'
@@ -19,6 +19,7 @@ async function fromChoice(tx: Tx, access: Access, choice: CreatePhotoBookRequest
 }
 
 export async function create(tx: Tx, access: Access, input: CreatePhotoBookRequest) {
+  checkBookFormat({ settings: input.settings, edits: input.edits ?? {} })
   const { projection, source } = await fromChoice(tx, access, input)
   const book = await tx.photoBook.create({ data: { familyId: access.familyId, authorId: access.userId, accessStamp: access.stamp } })
   const row = await storeVersion(tx, book, projection, source, { theme: input.theme, settings: input.settings, edits: input.edits ?? {} })
@@ -39,13 +40,15 @@ export async function update(tx: Tx, access: Access, id: string, input: UpdatePh
   if (!input.choice && book.accessStamp !== access.stamp) throw changed()
   const { projection, source } = input.choice ? await fromChoice(tx, access, input.choice)
     : { projection: await verified(tx, access, row), source: photoBookSourceSchema.parse(row.source) }
-  const options = copySettings(row)
+  const previous = copySettings(row)
+  const options = { ...previous }
   if (input.theme) options.theme = input.theme
   if (input.settings) options.settings = input.settings
   if (input.edits) options.edits = input.edits
   else if (input.choice) options.edits = {
     format: options.edits.format, title: options.edits.title, subtitle: options.edits.subtitle, dedication: options.edits.dedication, closing: options.edits.closing,
   }
+  checkBookFormat(options, previous)
   if (!row.editionId) {
     await stopJobs(tx, keyOf(row), 'stale')
     await tx.photoBookRevision.deleteMany({ where: keyOf(row) })
