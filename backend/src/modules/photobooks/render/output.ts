@@ -3,7 +3,7 @@ import type { PhotoBookPlan } from '@web-app-demo/contracts'
 import * as fontkit from '@pdf-lib/fontkit'
 import { PDFDocument, type PDFFont, rgb } from 'pdf-lib'
 import sharp, { type OverlayOptions } from 'sharp'
-import { type ReadPhoto, type Line, engine, fontVersion, styles, face, runs, runWidth, millimetres, points, PhotoBookRenderError } from './common'
+import { type ReadPhoto, type Line, styles, face, runs, runWidth, millimetres, points, PhotoBookRenderError } from './common'
 import { jpeg } from './photos'
 
 // The only SVG data here is trusted bundled glyph geometry. No user text or external
@@ -48,8 +48,9 @@ function colour(hex: string) {
 }
 
 function checkVersion(plan: PhotoBookPlan) {
-  if (plan.engine === 'memoly-1' && plan.fonts === 'dejavu-2_37_3' && plan.profile === 'DEMO-200') return
-  if (plan.engine !== engine || plan.fonts !== fontVersion || plan.profile !== 'DEMO-200') {
+  const legacy = plan.engine === 'memoly-1' && plan.fonts === 'dejavu-2_37_3'
+  const current = plan.engine === 'memoly-2' && plan.fonts === 'dejavu-2_37_3-noto-emoji-1'
+  if ((!legacy && !current) || plan.profile !== 'DEMO-200') {
     throw new PhotoBookRenderError('unsupported')
   }
 }
