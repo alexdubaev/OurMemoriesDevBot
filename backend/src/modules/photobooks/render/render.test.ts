@@ -1,7 +1,10 @@
 import { unzipSync, strFromU8 } from 'fflate'
 import { expect, test } from 'bun:test'
-import { photoBookContentSchema, photoBookPlanSchema } from '@web-app-demo/contracts'
-import { PDFDocument } from 'pdf-lib'
+import { photoBookLayout, photoBookContentSchema, photoBookPlanSchema } from '@web-app-demo/contracts'
+import { metrics } from './type'
+import { inflateSync } from 'node:zlib'
+import { face } from './common'
+import { PDFDocument, PDFRawStream } from 'pdf-lib'
 import sharp from 'sharp'
 import { layoutPhotoBook, splitPhotoBook, renderPhotoBook, renderPhotoBookPage } from './index'
 
@@ -105,9 +108,9 @@ test('a long account wraps complete graphemes and reports missing glyphs before 
   for (const l of lines) {
     expect(l.x >= 10 && l.x + l.width <= 190 && l.baseline <= 187).toBe(true)
   }
-  story.text = 'Знак 🦄'
+  story.text = 'Знак 字'
   const bad = await layoutPhotoBook(content, read)
-  expect(bad.warnings).toContainEqual({ page: 3, code: 'unsupported', symbol: '🦄' })
+  expect(bad.warnings).toContainEqual({ page: 3, code: 'unsupported', symbol: '字' })
   await expect(renderPhotoBook(bad, 'pdf', read)).rejects.toMatchObject({ code: 'unsupported' })
 })
 
@@ -377,7 +380,9 @@ test('effective ppi uses cropped pixels and the actual frame, with inclusive thr
 test('closing lines are centred on the paper without copying the final photograph', async () => {
   const book = structuredClone(forest)
   const back = async () => (await layoutPhotoBook(book, read)).pages.at(-1)!
-  expect(await back()).toMatchObject({ kind: 'back', frames: [], lines: [] })
+  expect(await back()).toMatchObject({ kind: 'back', frames: [], lines: [{ text: 'В лесу' }] })
+  book.edits.closing = ''
+  expect((await back()).lines).toEqual([])
   book.edits.closing = 'До следующей зимы'
   const end = await back()
   expect(end.frames).toEqual([])
@@ -525,3 +530,123 @@ test('splitting uses the final pagination, preferring intact chapters and never 
   expect((await splitPhotoBook(book, read, { maxPhotos: 1 })).map(v => v.storyIds)).toEqual([['a1'], ['a2']])
   await expect(splitPhotoBook(forest, read, { maxPhotos: 2 })).rejects.toMatchObject({ code: 'too_large' })
 })
+
+test('every automatic opening, including those before panoramas, follows the same rules at any length', () => {
+  const { stories, planPages, full } = photoBookLayout
+  for (const format of ['portrait', 'landscape', 'square'] as const) {
+    for (const theme of ['minimal', 'classic'] as const) {
+      for (const count of [1, 2, 3, 4, 5, 6, 9, 10, 11, 19, 20, 33, 99, 100, 199, 300]) {
+        const book = structuredClone(forest)
+        book.theme = theme
+        const photos = Array.from({ length: count }, (_, i) => ({ id: 'p' + i }))
+        book.chapters[0].stories = [{ id: 'trip', photos }]
+        book.edits = { format, photos: [] }
+        for (let i = 3; i + 4 <= count; i += 7) {
+          book.edits.photos!.push({ id: photos[i - 1].id, featured: true },
+            { id: photos[i].id, spread: { mode: 'wide', side: i % 2 ? 'right' : 'left', count: 4, focus: 1 } })
+        }
+        const originals = photos.map(({ id }, i) => ({ id, width: [2400, 3600, 3000][i % 3], height: 3200, crop: full, scale: 1 }))
+        const plan = planPages(book, stories(book), originals, 200, metrics)
+        const seen: string[] = []
+        for (const page of plan.pages.slice(2, -1)) {
+          expect(page.template).not.toBe('spacer')
+          expect(page.frames.length).toBeGreaterThan(0)
+          const right = page.template === 'panorama-right'
+          if (right) {
+            const left = plan.pages[page.number - 1]
+            expect(left.template).toBe('panorama-left')
+            expect(left.frames[0].photoId).toBe(page.frames[0].photoId)
+            expect(page.number % 2).toBe(1)
+          }
+          if (page.template.startsWith('panorama-') && page.frames.length > 2) {
+            const strip = page.frames.slice(1)
+            for (const frame of strip) expect(frame.width).toBeCloseTo(strip[0].width, 5)
+          }
+          for (const [i, frame] of page.frames.entries()) {
+            if (!i && right) continue
+            seen.push(frame.photoId)
+            expect(frame.x >= -.001 && frame.y >= 0 && frame.x + frame.width <= page.width + .001 &&
+              frame.y + frame.height <= page.height + .001).toBe(true)
+          }
+        }
+        expect(seen.sort()).toEqual(photos.map(p => p.id).sort())
+        expect(plan.pages.at(-1)!.frames).toHaveLength(0)
+      }
+    }
+  }
+})
+
+test('the same collage and panorama balance at every offset through 100 pages', () => {
+  const { stories, planPages, full } = photoBookLayout
+  const book = structuredClone(forest)
+  book.settings.title = false
+  book.edits = { format: 'portrait', photos: [
+    { id: 'hero', featured: true },
+    { id: 'wide', spread: { mode: 'wide', count: 1, focus: 0, side: 'left' } },
+  ] }
+  for (let count = 1; count <= 100; count++) {
+    const prefix = Array.from({ length: count }, (_, n) => ({ id: 'story-' + n, photos: [{ id: 'photo-' + n }] }))
+    book.chapters[0].stories = prefix
+    const layout = () => {
+      const groups = stories(book)
+      const originals = groups.flatMap(s => s.photos.map(({ id }) => ({
+        id, width: 2400, height: 3200, crop: full, scale: 1,
+      })))
+      return planPages(book, groups, originals, 200, metrics)
+    }
+    const short = layout()
+    expect(short.pages.slice(1, -1).map(p => p.frames[0].photoId)).toEqual(prefix.map(p => p.photos[0].id))
+    book.chapters[0].stories = [...prefix, { id: 'event', photos: ['a', 'b', 'hero', 'wide'].map(id => ({ id })) }]
+    const pages = layout().pages.slice(1, -1)
+    expect(pages.every(page => page.frames.length > 0)).toBe(true)
+    expect(pages.slice(-2).map(p => p.template)).toEqual(['panorama-left', 'panorama-right'])
+    expect(pages.slice(count, -2).flatMap(p => p.frames.map(f => f.photoId))).toEqual(['a', 'b', 'hero'])
+    expect(pages.slice(0, count)).toEqual(short.pages.slice(1, -1))
+  }
+})
+
+test('a titleless book keeps independent singles together before the first manual panorama', () => {
+  const { stories, planPages, full } = photoBookLayout
+  const book = structuredClone(forest)
+  book.settings.title = false
+  book.edits = { photos: [{ id: 'wide', spread: { mode: 'wide', count: 1, focus: 0, side: 'left' } }] }
+  for (const n of [2, 4, 20, 100]) {
+    const ids = [...Array.from({ length: n }, (_, i) => 'p' + i), 'wide']
+    book.chapters[0].stories = ids.map(id => ({ id, photos: [{ id }] }))
+    const originals = ids.map(id => ({ id, width: 2400, height: 3200, crop: full, scale: 1 }))
+    const plan = planPages(book, stories(book), originals, n + 3, metrics)
+    expect(plan.pages.filter(p => p.template === 'spacer').map(p => p.number)).toEqual([1])
+    expect(plan.pages.slice(2, -2).map(p => p.frames[0].photoId)).toEqual(ids)
+    expect(plan.pages.at(-3)!.template).toBe('panorama-left')
+  }
+})
+
+test('saved editions retain their original rendering contract and unknown versions still fail', async () => {
+  const plan = await layoutPhotoBook(forest, read)
+  const legacy = { ...plan, engine: 'memoly-1', fonts: 'dejavu-2_37_3' }
+  const bytes = await renderPhotoBook(legacy, 'pdf', read)
+  expect((await PDFDocument.load(bytes)).getPageCount()).toBe(legacy.pages.length)
+  await expect(renderPhotoBook({ ...legacy, fonts: 'other' }, 'pdf', read)).rejects.toMatchObject({ code: 'unsupported' })
+})
+
+test('feed emoji survive wrapping, page preview, PDF and print without changing the source', async () => {
+  const book = structuredClone(forest)
+  const story = book.chapters[0].stories[0]
+  const text = 'Прогулка 🤣💅🥰🥹🍁 🦄 ❤️ 👨‍👩‍👧‍👦 👍🏽 🇷🇺'
+  story.text = text
+  const plan = await layoutPhotoBook(book, read)
+  expect(plan.warnings.filter(w => w.code === 'unsupported')).toEqual([])
+  const page = plan.pages.find(p => p.lines.some(l => l.role === 'story'))!
+  expect(page.lines.filter(l => l.role === 'story').map(l => l.text).join('')).toBe(text)
+  expect(story.text).toBe(text)
+  await renderPhotoBookPage(plan, page.number, read)
+  const pdf = await PDFDocument.load(await renderPhotoBook(plan, 'pdf', read))
+  expect(pdf.getPageCount()).toBe(plan.pages.length)
+  const print = await PDFDocument.load(unzipSync(await renderPhotoBook(plan, 'print', read))['interior.pdf'])
+  // A subset can be searchable yet completely invisible in a PDF viewer.
+  for (const document of [pdf, print]) {
+    const streams = document.context.enumerateIndirectObjects().map(([, object]) => object)
+    expect(streams.some(object => object instanceof PDFRawStream && object.contents.length > 500_000 &&
+      object.dict.toString().includes('/FlateDecode') && inflateSync(object.contents).equals(face('emoji').bytes))).toBe(true)
+  }
+}, 20000)

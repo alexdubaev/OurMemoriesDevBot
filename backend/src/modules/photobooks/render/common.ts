@@ -43,7 +43,7 @@ export function runs(text: string, font: Line['font'], legacy = false) {
 }
 
 export function lineWidth(text: string, font: Line['font'], sizePt: number) {
-  return runWidth(text, font, sizePt)
+  return runs(text, font).reduce((sum, run) => sum + runWidth(run.text, run.font, sizePt), 0)
 }
 export function runWidth(text: string, font: Font, sizePt: number) {
   const { metrics } = face(font)

@@ -549,7 +549,7 @@ test('reopen preview, save a selected comment, print and revoke while an authori
   await createComment('Лишняя реплика')
   await drain()
   const original = (await f.request(url, token)).body
-  expect(original.plan.fonts).toBe('dejavu-2_37_3')
+  expect(original.plan.fonts).toBe('dejavu-2_37_3-noto-emoji-1')
   expect((await f.request(route, token)).body.items).toHaveLength(1)
   expect((await f.request(url, token, 'PATCH', { expectedRevision: 1, lastPage: 2 })).body.lastPage).toBe(2)
   expect((await f.request(url, token)).body.lastPage).toBe(2)

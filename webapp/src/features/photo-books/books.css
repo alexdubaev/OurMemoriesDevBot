@@ -376,7 +376,11 @@ html[data-cinema] .memoly-app-root .book-dialog .book-trim button[aria-pressed=t
   justify-items: center;
   color: var(--cinema-muted);
 }
-.book-endpaper { flex: 1; min-width: 0; background: var(--paper); }
+/* Keep the turn canvas stable while showing just the actual closed cover
+   or unpaired page. There is no facing paper or binding shadow here. */
+.book-spread[data-studio=true][data-single] { justify-content: center; box-shadow: none; }
+.book-spread[data-single] .book-page { flex: 0 0 50%; box-shadow: var(--astryx-shadow); }
+.book-spread[data-single] .book-page::after { content: none; }
 @media (orientation: portrait) {
   .book-editor[data-studio-open=true] :is(.book-fold-space, .book-fold-tools, .book-turn) { flex: none; height: 44px; }
   .book-editor[data-studio-open=true] .book-turn { flex-wrap: nowrap; width: min(100%, 16rem); }

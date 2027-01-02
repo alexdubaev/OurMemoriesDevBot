@@ -69,15 +69,25 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
   const carousel = !!select && !toolsOpen
   const spread = (carousel || (landscape && !zoom && !select)) && index > 1 && index < last
   const left = spread ? index - index % 2 : index
-  const pair = spread && left + 1 < last
-  const visible = pair ? [left, left + 1] : [left]
-  const rightOnly = carousel && left <= 1
+  const sheets = spread && left + 1 < last ? [left, left + 1] : [left]
+  const visible = carousel ? sheets.filter(n => plan?.pages[n]?.template !== 'spacer') : sheets
+  const pair = visible.length === 2
+  const single = carousel && !pair
+  const panorama = visible.some(n => plan?.pages[n]?.template.startsWith('panorama-'))
   const { spread: spreadRef, positions, cursor, change, cancel, failed } = useSheetTurn(carousel, left, last, turn,
     (root, from, to) => { if (plan) turnPaper(root, plan.pages, from, to) }, stopTurn)
   const opening = useOpening(spreadRef, carousel && book.role === 'author' && !!book.plan && last <= 8)
   const paired = carousel || (landscape && !zoom && !select)
-  const before = cursor > left ? left : paired ? previous(left, last) : Math.max(0, left - 1)
-  const after = cursor < left ? left : Math.min(last, left + (paired ? leaves(left, last).length : 1))
+  function adjacent(direction: -1 | 1) {
+    let n = left
+    do {
+      n = direction < 0 ? paired ? previous(n, last) : Math.max(0, n - 1)
+        : Math.min(last, n + (paired ? leaves(n, last).length : 1))
+    } while (select && n > 0 && n < last && (paired ? leaves(n, last) : [n]).every(i => plan?.pages[i]?.template === 'spacer'))
+    return n
+  }
+  const before = cursor > left ? left : adjacent(-1)
+  const after = cursor < left ? left : adjacent(1)
   const corners = useCorners(spreadRef, carousel ? plan?.pages : undefined, left, before, after, change, changePhoto, previewFold)
   const { touch, trial, picked, dragging } = usePhotoGesture(index, edits, corners.apply, previewPlacement, previewFold)
   const chosen = visible.map(n => plan?.pages[n]).find(page => page?.kind === 'story' && page.frames.some(f => f.photoId === picked))
@@ -126,9 +136,8 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
         if (Math.abs(dx) > Math.max(45, Math.abs(finger.clientY - start.y))) changePage(dx > 0 ? before : after)
       }}>
       {!select ? <button className="book-toggle" type="button" aria-label={hidden ? 'Показать управление' : 'Скрыть управление'} onClick={toggle} /> : null}
-      <div ref={spreadRef} data-preparing={opening.waiting || undefined} data-studio={carousel} data-pair={pair || carousel} className="book-spread"
+      <div ref={spreadRef} data-preparing={opening.waiting || undefined} data-studio={carousel} data-pair={pair} data-single={single || undefined} className="book-spread"
         style={{ aspectRatio: carousel ? ratio * 2 : undefined, width: zoom ? `max(150cqw, ${150 * ratio}cqh)` : carousel ? `min(var(--studio-width), calc(var(--studio-height) * ${ratio * 2}))` : `min(100cqw, ${100 * ratio * visible.length}cqh)` }}>
-        {rightOnly ? <div className="book-endpaper" aria-hidden="true" style={{ background: plan?.pages[left]?.background }} /> : null}
         <ImageQueue value={select ? queue : null}>
           {(carousel ? positions : visible).map(position => {
             const active = visible.includes(position)
@@ -138,7 +147,7 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
             const text = book.role === 'reader' ? book.pageText[position] : page?.lines.map(line => line.text).join('\n')
             // A printed cover title can wrap across several lines.
             const sameTitle = label.replace(/\s+/gu, ' ').trim() === text?.replace(/\s+/gu, ' ').trim()
-            return <div key={opening.attempt + ':' + position} data-sheet={position} data-story={page?.storyId} data-side={!rightOnly && position === left ? 'left' : 'right'}
+            return <div key={opening.attempt + ':' + position} data-sheet={position} data-story={page?.storyId} data-side={position === left ? 'left' : 'right'}
               data-panorama={page?.template.startsWith('panorama-') ? '' : undefined} hidden={!active} className={active ? 'book-page' : undefined} style={{ aspectRatio: ratio }}>
               {(preview || interactive) && page && book.role === 'author' ?
                 <DraftPage active={active} book={book} page={active && trial?.number === position ? trial : page} unavailable={unavailable} measure={measure} /> :
@@ -148,7 +157,6 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
             </div>
           })}
         </ImageQueue>
-        {carousel && !rightOnly && !pair ? <div className="book-endpaper" aria-hidden="true" style={{ background: plan?.pages[left]?.background }} /> : null}
       </div>
     </div>
     {opening.waiting ? <div className="book-preparing">
@@ -163,13 +171,13 @@ export function Pages({ book, index, turn, hidden, toggle, select, selected, una
           </Button>) : <Button variant="ghost" size="sm" data-leaf="both" aria-label="На разворот" onClick={() => corners.apply?.({
             id: picked, mode: 'wide', side: chosen.number === left ? 'left' : 'right',
           })}><span className="book-leaf-icon" aria-hidden /><Typography as="span" variant="memoryBodyMedium">На разворот</Typography></Button> :
-          <Typography as="span" variant="memoryBodyMedium">Удерживайте фото у сгиба для панорамы</Typography>}
+          <Typography as="span" variant="memoryBodyMedium">{panorama ? 'Проверьте, чтобы сгиб не проходил по лицам' : 'Удерживайте фото у сгиба для панорамы'}</Typography>}
       </div> : carousel && !overview ? <div aria-hidden="true" className="book-fold-space" /> : null}
     {!hidden && !opening.waiting ? <div className="book-turn">
       <Button variant="ghost" size="icon" aria-label="Предыдущая страница" disabled={cursor === 0} onClick={() => changePage(before)}><WebpIcon name="chevron" size={20} decorative /></Button>
       {failed !== undefined ? <Button variant="link" onClick={() => change(failed)}>Повторить</Button> :
       select ? <Typography as="span" aria-busy={cursor !== left} variant="memoryBodyMedium">{carousel ? left === 0 ? 'Обложка' : left === last ? 'Задняя обложка' :
-          (pair ? left + ' — ' + (left + 1) : left) + ' / ' + (last - 1) : (left + 1) + ' / ' + (last + 1)}</Typography> :
+          (pair ? left + ' — ' + (left + 1) : visible[0]) + ' / ' + (last - 1) : (left + 1) + ' / ' + (last + 1)}</Typography> :
       <Button variant="ghost" size="icon" aria-label={zoom ? 'Уменьшить страницу' : 'Увеличить страницу'} onClick={() => setZoom(value => !value)}>
         {number ? <span role="status"><Typography as="span" variant="memoryBodyMedium">{left + 1}</Typography></span> : <WebpIcon name="fullscreen" size={20} decorative />}
       </Button>}

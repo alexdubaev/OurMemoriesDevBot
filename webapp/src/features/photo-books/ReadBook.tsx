@@ -1,6 +1,6 @@
 import { Typography } from '@/components/typography'
 import { useState, useLayoutEffect, useEffect, useMemo, useRef, useEffectEvent, type RefCallback } from 'react'
-import type { PhotoBook, PhotoBookJob } from '@web-app-demo/contracts'
+import { photoBookLayout, type PhotoBook, type PhotoBookJob } from '@web-app-demo/contracts'
 import { Button } from '@/components/ui/button'
 import { WebpIcon } from '@/components/WebpIcon'
 import { ApiRequestError } from '@/platform/api'
@@ -52,19 +52,21 @@ export function ReadBook({ initial, fromShelf, confirmRemoval, back, close, revo
   const spine = author?.plan?.print.spine
   const job = exporting ?? author?.job
   const waiting = working(job)
-  // Only past drafts have a photo on the outside back. Never reflow a
-  // published edition. Reading and turning the new layout are local only.
+  // A back without a photo can still have an obsolete interior or font.
+  // Never update a published edition or save just because the book opened.
   const preview = useMemo(() => {
     const back = author?.plan?.pages.at(-1)
-    if (edition || !author?.pages.length || back?.kind !== 'back' || !back.frames.length) return null
+    if (edition || !author?.pages.length || !author.plan || back?.kind !== 'back') return null
+    if (!back.frames.length && author.plan.engine === photoBookLayout.engine &&
+      author.plan.fonts === photoBookLayout.fontVersion) return null
     return previewPlan(author.content, author.plan, new Map())
   }, [author, edition])
   const last = (preview?.pages.length ?? book.pages.length) - 1
   const index = Math.max(0, Math.min(page, last))
-  const preparePrint = panel === 'print' && !!preview
+  const prepare = preview && (panel === 'print' || panel === 'show') ? panel : undefined
   const warnings = author?.warnings ?? author?.plan?.warnings ?? []
   const printWarnings = warnings.filter(w => w.code === 'low_ppi' || w.code === 'blocked_ppi')
-  const symbolWarnings = !edition ? warnings.filter(w => w.code === 'unsupported') : []
+  const symbolWarnings = !edition && !preview ? warnings.filter(w => w.code === 'unsupported') : []
   const studio = enterStudio && !panel && !!author && !edition && !!book.pages.length && !waiting && !busy &&
     !error && !symbolWarnings.length && job?.state !== 'failed' && job?.state !== 'stale'
   const [retry, setRetry] = useState<(() => void) | null>(null)
@@ -101,10 +103,16 @@ export function ReadBook({ initial, fromShelf, confirmRemoval, back, close, revo
     setEditTarget(symbolTarget(author, warning))
     show('edit')
   }
-  const symbolNotice = symbolWarnings.map((warning, index) => <div key={index}>
-    <Typography as="span" variant="memoryBodyMedium">Страница {warning.page + 1}. Не удаётся напечатать «{warning.symbol}». Замените знак в тексте.</Typography>
-    <Button variant="link" onClick={() => fixSymbol(warning)}>Заменить знак</Button>
-  </div>)
+  const layout = preview ?? author?.plan
+  const blanks = layout?.pages.filter(p => p.template === 'spacer').map(p => p.number) ?? []
+  const emojiNotice = layout?.pages.some(p => p.lines.some(l => /[\p{Emoji_Presentation}\u20e3\ufe0f]/u.test(l.text))) ?
+    <Typography as="span" variant="memoryBodyMedium">В PDF эмодзи одноцветные. Оттенки кожи и некоторые варианты одного знака выглядят одинаково.</Typography> : null
+  const firstSymbol = symbolWarnings[0]
+  const symbolNotice = firstSymbol ? <div>
+    <Typography as="span" variant="memoryBodyMedium">{firstSymbol.page === 0 ? 'Обложка' : firstSymbol.page === last ? 'Задняя обложка' : 'Страница ' + firstSymbol.page}. Не удаётся напечатать «{firstSymbol.symbol}».
+      {symbolWarnings.length > 1 ? ' Всего замечаний к тексту — ' + symbolWarnings.length + '.' : ''}</Typography>
+    <Button variant="link" onClick={() => fixSymbol(firstSymbol)}>Заменить знак</Button>
+  </div> : null
   async function open(copy?: string) {
     const next = await api.open(id, copy)
     setEdition(copy); setBook(next); show()
@@ -118,7 +126,7 @@ export function ReadBook({ initial, fromShelf, confirmRemoval, back, close, revo
     else if (edition) void run(() => open())
     else close()
   }
-  useLayoutEffect(() => { if (!studio && !preparePrint && (!author || (panel !== 'edit' && panel !== 'check'))) back(goBack) })
+  useLayoutEffect(() => { if (!studio && !prepare && (!author || (panel !== 'edit' && panel !== 'check'))) back(goBack) })
   function turn(value: number) {
     setPage(value)
     if (author && !edition && !preview) {
@@ -204,11 +212,12 @@ export function ReadBook({ initial, fromShelf, confirmRemoval, back, close, revo
     <Button variant="ghost" onClick={close}>Назад</Button>
     <div role="alert"><Typography as="span" variant="memoryBodyMedium">Некоторые фото больше недоступны</Typography></div>
   </div>
-  // All print entry points converge here. Give the editor a fresh save cycle
-  // only on explicit print preparation, and wait for its authoritative pages.
-  if ((studio || panel === 'edit' || preparePrint) && author && !edition) return <Editor key={preparePrint ? 'print' : 'edit'}
-    initial={author} initialPreview={preview} preparePrint={preparePrint} back={back}
-    startPage={studio && (index < 2 || index === last) && last > 2 ? 2 : index}
+  // Prepare the same revision for printing or creating a new family copy.
+  // Sharing still requires the separate confirmation screen.
+  if ((studio || panel === 'edit' || prepare) && author && !edition) return <Editor key={prepare ?? 'edit'}
+    initial={author} initialPreview={preview} prepare={prepare} back={back}
+    startPage={studio && (index < 2 || index === last) && last > 2
+      ? layout?.pages[1]?.kind === 'story' && !blanks.includes(1) ? 1 : 2 : index}
     initialTarget={editTarget} unavailable={unavailable}
     done={(value, position, destination) => {
       if (studio && destination === 'reader') { close(); return }
@@ -265,14 +274,18 @@ export function ReadBook({ initial, fromShelf, confirmRemoval, back, close, revo
         <BookImage path={artifact(id, book.pages.at(-1)!)} alt="Задняя обложка" onUnavailable={unavailable} />
         <BookImage path={artifact(id, book.pages[0]!)} alt="Передняя обложка" onUnavailable={unavailable} />
       </div>
+      {blanks.length ? <Typography as="span" variant="memoryBodyMedium">
+        {blanks.length === 1 ? 'Для печати оставлена пустая страница ' : 'Для печати оставлены пустые страницы '}{blanks.join(', ')}. Это сохраняет расположение снимков на разворотах.
+      </Typography> : null}
       {author.plan?.print.blank ? <div className="book-print-blank">
         <span aria-hidden style={{ backgroundColor: trim?.background, aspectRatio: trim && trim.width / trim.height }} />
         <Typography as="span" variant="memoryBodyMedium">В конце блока перед задней обложкой будет пустая страница для печати.</Typography>
       </div> : null}
       {printWarnings.map((warning, i) => <div key={i}><Typography as="span" variant="memoryBodyMedium">
-        Страница {warning.page + 1}. При печати фото может получиться размытым.
+        {warning.page === 0 ? 'Обложка' : 'Страница ' + warning.page}. При печати фото может получиться размытым.
         </Typography><Button variant="link" onClick={() => { turn(warning.page); show(old ? undefined : 'edit') }}>Проверить</Button>
       </div>)}
+      <>{emojiNotice}</>
       <>{symbolNotice}</>
       <Button variant="secondary" disabled={waiting} loading={busy} onClick={() => run(() => start('pdf'))}>Скачать PDF</Button>
       <Button disabled={printWarnings.some(w => w.code === 'blocked_ppi') || waiting} loading={busy} onClick={() => run(() => start('print'))}>Скачать комплект</Button>
@@ -295,6 +308,7 @@ export function ReadBook({ initial, fromShelf, confirmRemoval, back, close, revo
     <>{message}</>
     {ready ? <Pages book={book} preview={preview} index={index} turn={turn} hidden={hidden} toggle={() => setHidden(value => !value)} unavailable={unavailable} /> : null}
     {!hidden && author ? <footer>
+      <>{emojiNotice}</>
       <>{symbolNotice}</>
       {waiting ? <div role="status"><Typography as="span" variant="memoryBodyMedium">{job?.kind === 'pdf' ? 'Готовим PDF…' : job?.kind === 'print' ? 'Готовим комплект…' : 'Собираем книгу…'}</Typography>
         {job?.actions.includes('cancel') ? <Button variant="ghost" onClick={() => run(cancel)}>Отменить</Button> : null}</div> : null}

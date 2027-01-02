@@ -21,20 +21,20 @@ function locate(pages: NonNullable<PhotoBookAuthor['plan']>['pages'] | undefined
 }
 
 const sections = { photos: 'Фото', theme: 'Оформление', captions: 'Подписи' } as const
-export function Editor({ initial, back, done, unavailable, startPage, initialTarget, initialPreview, preparePrint }: {
+export function Editor({ initial, back, done, unavailable, startPage, initialTarget, initialPreview, prepare }: {
   initialPreview: ReturnType<typeof previewPlan>
-  preparePrint: boolean
+  prepare?: 'print' | 'show'
   initialTarget?: Target
   initial: PhotoBookAuthor; back: RefCallback<() => void>; unavailable: () => void; startPage: number
-  done: (value: PhotoBookAuthor, page: number, destination: 'reader' | 'check' | 'print' | 'proof' | 'menu') => void
+  done: (value: PhotoBookAuthor, page: number, destination: 'reader' | 'check' | 'print' | 'show' | 'proof' | 'menu') => void
 }) {
   const [section, setSection] = useState<Section>(initialTarget?.type === 'cover' ? 'theme' : initialTarget?.type === 'comments' ? 'captions' : 'photos')
   const [target, setTarget] = useState<Target | undefined>(initialTarget)
   const [position, setPosition] = useState(() => locate((initialPreview ?? initial.plan)?.pages, startPage))
-  const { book, draft, changed, discard, apply, undo, redo, save, failed, dirty, saving, conflict, resolve, pollFailed, retryPoll } = useDraft(initial, currentPage, unavailable, preparePrint)
+  const { book, draft, changed, discard, apply, undo, redo, save, failed, dirty, saving, conflict, resolve, pollFailed, retryPoll } = useDraft(initial, currentPage, unavailable, !!prepare)
   const [overview, setOverview] = useState(false)
   const [tools, setTools] = useState(!!initialTarget)
-  const [exit, setExit] = useState<'reader' | 'check' | 'print' | 'proof' | 'menu' | undefined>(preparePrint ? 'print' : undefined)
+  const [exit, setExit] = useState<'reader' | 'check' | 'print' | 'show' | 'proof' | 'menu' | undefined>(prepare)
   const [confirm, setConfirm] = useState(false)
   const [compare, setCompare] = useState(false)
   const actions = useRef<HTMLDivElement>(null)
@@ -63,7 +63,8 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
   const count = pages?.length ?? book.pages.length
   const storyPages = position.storyId ? pages?.filter(p => p.storyId === position.storyId) : undefined
   const page = position.back ? count - 1 : storyPages?.[position.offset]?.number ?? storyPages?.at(-1)?.number ?? position.number
-  const index = Math.max(0, Math.min(page, count - 1))
+  const current = Math.max(0, Math.min(page, count - 1))
+  const index = pages?.[current]?.template === 'spacer' ? current === 1 || current % 2 === 0 ? current + 1 : current - 1 : current
   function currentPage() { return index }
   function turn(next: number) { setPosition(locate(pages, next)) }
   function measure(id: string, size: Size) {
@@ -78,7 +79,7 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
   }
   function collapse() { setOverview(false); setTools(false); setTarget(undefined) }
   const warnings = preview?.warnings ?? book.warnings ?? book.plan?.warnings ?? []
-  function finish(destination: 'reader' | 'check' | 'print' | 'proof' | 'menu' = 'reader') {
+  function finish(destination: 'reader' | 'check' | 'print' | 'show' | 'proof' | 'menu' = 'reader') {
     if (conflict) { setCompare(true); return }
     if (failed) void save()
     setExit(destination)
@@ -90,7 +91,7 @@ export function Editor({ initial, back, done, unavailable, startPage, initialTar
     const timer = setTimeout(() => {
       if (failed || conflict) setExit(undefined)
       else if (dirty) void save()
-      else if ((exit === 'print' || exit === 'proof' || exit === 'menu') && !book.pages.length) {
+      else if ((exit === 'print' || exit === 'show' || exit === 'proof' || exit === 'menu') && !book.pages.length) {
         if (pollFailed || !book.job || !['queued', 'running'].includes(book.job.state)) setExit(undefined)
       } else done(book, index, exit)
     }, 0)

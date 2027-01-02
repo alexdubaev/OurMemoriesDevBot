@@ -49,6 +49,33 @@ export function bookFixture(params: URLSearchParams) {
     id: crypto.randomUUID(), role: 'author', title: content.title, source, revision: 1, content, sharedEditionId: null,
     pages, plan: null, editions: [], lastPage: 0, job: null,
   }
+  if (params.has('beforePanorama')) {
+    const story = content.chapters[0]!.stories[0]!
+    ids.push(...Array.from({ length: 15 }, (_, i) => 'forest-' + (i + 4)))
+    story.photos = ids.map(id => ({ id }))
+    story.text = 'Вместе 🤣💅🥰🥹🍁'
+    content.edits = { format: 'portrait', photos: [
+      { id: ids[10]!, featured: true },
+      { id: ids[11]!, spread: { mode: 'wide', side: 'right', count: 4, focus: 1 } },
+    ] }
+    const plan = previewPlan(content, null, new Map())!
+    plan.engine = 'memoly-1'
+    plan.fonts = 'dejavu-2_37_3'
+    plan.pages[4]!.frames.push(...plan.pages[5]!.frames.splice(0))
+    plan.pages[5]!.template = 'spacer'
+    plan.pages.at(-1)!.lines = []
+    plan.warnings = [{ code: 'unsupported', page: 9, symbol: '🤣' }]
+    base.plan = plan
+    base.lastPage = 4
+    while (pages.length < plan.pages.length) pages.push(crypto.randomUUID())
+  }
+  if (params.has('noTitle')) {
+    content.settings.title = false
+    content.chapters[0]!.stories = ids.map(id => ({ id, photos: [{ id }] }))
+    content.edits = { photos: [{ id: ids[2]!, spread: { mode: 'wide', side: 'left', count: 1, focus: 0 } }] }
+    base.plan = previewPlan(content, null, new Map())!
+    while (pages.length < base.plan.pages.length) pages.push(crypto.randomUUID())
+  }
   if (params.has('legacyBook')) {
     const story = content.chapters[0]!.stories[0]!
     story.text = null
@@ -57,7 +84,9 @@ export function bookFixture(params: URLSearchParams) {
     content.coverId = ids[1]!
     content.edits = { format: 'portrait', removedIds: [ids[0]!], closing: 'До новых встреч' }
     base.plan = previewPlan({ ...content, edits: { ...content.edits, stories: [{ id: 'walk', layout: 'grid' }] } }, null, new Map())!
-    base.plan.pages.at(-1)!.frames.push(base.plan.pages[6]!.frames.at(-1)!)
+    base.plan.engine = 'memoly-1'
+    base.plan.fonts = 'dejavu-2_37_3'
+    if (!params.has('plainBack')) base.plan.pages.at(-1)!.frames.push(base.plan.pages[6]!.frames.at(-1)!)
     while (pages.length < 9) pages.push(crypto.randomUUID())
     base.lastPage = 6
     if (params.has('failedPrint')) base.job = {
@@ -79,10 +108,10 @@ export function bookFixture(params: URLSearchParams) {
     base.pages = pages.slice(0, base.plan.pages.length)
   }
   if (params.has('symbol')) {
-    content.chapters[0]!.stories[0]!.text += ' 🦄'
+    content.chapters[0]!.stories[0]!.text += ' 字'.repeat(12)
     const plan = previewPlan(content, null, new Map())!
     const page = plan.pages.find(p => p.lines.some(line => line.role === 'story'))!.number
-    plan.warnings = [{ page, code: 'unsupported', symbol: '🦄' }]
+    plan.warnings = Array.from({ length: 12 }, () => ({ page, code: 'unsupported', symbol: '字' }))
     base.plan = plan
     base.pages = pages.slice(0, plan.pages.length)
     base.warnings = plan.warnings

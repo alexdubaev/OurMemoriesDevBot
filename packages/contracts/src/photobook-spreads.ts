@@ -1,6 +1,6 @@
 import type { PhotoBookSpread, PhotoBookPage } from './photobooks'
 import type { stories } from './photobook-layout-stories'
-import { fit, paginate, pixels, type Box, type Photo, type Frame } from './photobook-layout-geometry'
+import { stripLayout, paginate, pixels, type Box, type Photo, type Frame } from './photobook-layout-geometry'
 
 type Story = ReturnType<typeof stories>[number]
 type Chunk = { photos: Photo[]; edit?: PhotoBookSpread; align?: boolean; paired?: boolean }
@@ -77,9 +77,7 @@ export function panorama(photos: Photo[], edit: PhotoBookSpread, pages: PhotoBoo
   })
   pages[0].frames.push(part(0, split))
   pages[1].frames.push(part(split, w - split))
-  const cell = (height + gap) / Math.max(1, rest.length) - gap
-  rest.forEach((photo, i) => pages[column].frames.push(fit(photo, {
-    x: boxes[column].x + (column ? boxes[column].width - strip : 0),
-    y: y + i * (cell + gap), width: strip, height: cell,
-  })))
+  if (rest.length) pages[column].frames.push(...stripLayout(rest, {
+    x: boxes[column].x + (column ? boxes[column].width - strip : 0), y, width: strip, height,
+  }, gap, false))
 }

@@ -9,7 +9,7 @@ export type Draft = Pick<PhotoBookContent, 'settings' | 'theme' | 'edits'>
 const project = ({ settings, theme, edits }: PhotoBookContent): Draft => ({ settings, theme, edits })
 const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right)
 
-export function useDraft(initial: PhotoBookAuthor, currentPage: () => number, unavailable: () => void, preparePrint: boolean) {
+export function useDraft(initial: PhotoBookAuthor, currentPage: () => number, unavailable: () => void, prepareRevision: boolean) {
   const { api } = useLibrary()
   const [book, setBook] = useState(initial)
   const [history, setHistory] = useState(() => [project(initial.content)])
@@ -22,7 +22,7 @@ export function useDraft(initial: PhotoBookAuthor, currentPage: () => number, un
   const draft = history[cursor]!
   // A saved book keeps its original print plan until the author requests
   // a new layout or edits it. Reuse normal revision and conflict handling.
-  const [reflow, setReflow] = useState(preparePrint)
+  const [reflow, setReflow] = useState(prepareRevision)
   const dirty = reflow || !same(draft, confirmed)
   const request = useRef<{ input: string; key: string } | null>(null)
   const inflight = useRef<Promise<PhotoBookAuthor | undefined> | null>(null)

@@ -27,10 +27,10 @@ export function Filmstrip({ root, pages, positions, index, change }: {
     return () => spread.removeEventListener('load', draw, true)
   }, [pages, positions, root])
   return <div ref={bar} className="book-film">
-    {positions.filter(n => n < 2 || n === last || n % 2 === 0).sort((a, b) => a - b).map(n =>
+    {positions.filter(n => n !== 1 || pages[n]?.template !== 'spacer').filter(n => n < 2 || n === last || n % 2 === 0).sort((a, b) => a - b).map(n =>
       <button key={n} type="button" aria-current={index === n} onClick={() => change(n)}
         aria-label={n === 0 ? 'К обложке' : n === last ? 'К задней обложке' : 'К странице ' + n}>
-        {leaves(n, last).map(i => <canvas key={i} data-mini={i} width={90} height={Math.round(90 * pages[i]!.height / pages[i]!.width)} />)}
+        {leaves(n, last).filter(i => pages[i]?.template !== 'spacer').map(i => <canvas key={i} data-mini={i} width={90} height={Math.round(90 * pages[i]!.height / pages[i]!.width)} />)}
       </button>)}
   </div>
 }
