@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
-import { photoBookContentSchema, createPhotoBookRequestSchema, updatePhotoBookRequestSchema } from '@web-app-demo/contracts'
+import { checkBookFormat } from '../application/revisions'
+import { photoBookContentSchema } from '@web-app-demo/contracts'
 import { PDFDict, PDFDocument, PDFName } from 'pdf-lib'
 import sharp from 'sharp'
 import { layoutPhotoBook, renderPhotoBook, renderPhotoBookPage } from './index'
@@ -34,12 +35,15 @@ test('recovery reader retains new book settings but only accepts the earlier wri
   }
   const input = { title: 'Book', chapters: [{ id: 'one', stories: [{ id: 'walk', photos: [{ id: 'one' }, { id: 'two' }] }] }] }
   expect(photoBookContentSchema.parse({ ...input, ...changes })).toMatchObject(changes)
-  const choice = { mode: 'all', selectionId: crypto.randomUUID() }
-  expect(createPhotoBookRequestSchema.safeParse(choice).success).toBe(true)
-  expect(updatePhotoBookRequestSchema.safeParse({ expectedRevision: 1, edits: { title: 'Book' } }).success).toBe(true)
+  const current = photoBookContentSchema.parse({ ...input, ...changes })
+  const old = photoBookContentSchema.parse(input)
+  expect(() => checkBookFormat(old)).not.toThrow()
+  expect(() => checkBookFormat({ ...current, edits: { ...current.edits, title: 'Family' } }, current)).not.toThrow()
   for (const change of [{ settings: changes.settings }, { edits: { chapters: changes.edits.chapters } },
     { edits: { photos: changes.edits.photos } }, { edits: { stories: [{ id: 'walk', captionStyle: { size: 14 } }] } }]) {
-    expect(createPhotoBookRequestSchema.safeParse({ ...choice, ...change }).success).toBe(false)
-    expect(updatePhotoBookRequestSchema.safeParse({ expectedRevision: 1, ...change }).success).toBe(false)
+    const next = photoBookContentSchema.parse({ ...input, ...change })
+    expect(() => checkBookFormat(next)).toThrow()
+    expect(() => checkBookFormat(next, old)).toThrow()
   }
+  expect(() => checkBookFormat({ ...current, edits: { photos: [{ id: 'two', captionStyle: current.edits.photos![0].captionStyle }] } }, current)).toThrow()
 })
